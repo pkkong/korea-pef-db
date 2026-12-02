@@ -8,13 +8,13 @@ Codex와 Claude가 번갈아 작업을 이어받는 기록이다. 맨 위 `현�
 
 - **담당·승인:** 12/2 사용자 지시로 Claude가 Codex에게서 LP 미션을 이어받았다. 11/17 자율 발행 승인과 11/15 원문 출처 우선순위를 그대로 따른다. Claude 쪽 반복 예약은 사용자가 Codex `lp-db` 예약을 끈 것을 확인한 뒤에만 켠다(아직 미확인, 예약 없음). GitHub Actions 정기 수집은 유지한다. 인계 직전 Codex의 현재 재개 지점(3e405d6, 12/2) 원문은 [11월 history](history/lp_resume_checkpoint/2026-11.md) 맨 위에 옮겼다.
 - **실제 운영(12/2 확인):** 최신 LP 수집 실행은 16:37 시작·17:02 종료한 [수동 수집 46834151033](https://github.com/pkkong/korea-pef-db/actions/runs/46834151033)이다. 발행·공개 확인 성공, 공개 run ID `749d290cf21d0db70f8cb662`가 운영 health와 일치하고(Codex 3e405d6 확인), **22기관 99사업·과거 공고 133건**, 기관·과거 검증 오류 0이다. 일일 수집 22곳 중 21곳 정상, 산재보험기금 삼성 모바일 목록 HTTP 403으로 마지막 장애 보고만 실패했다. 19:40 기준 Actions 목록에서 이보다 새 실행은 없었다. 11/27~12/1 실행도 모두 실패 표시이며 개별 원인은 다시 열어 보지 않았다.
-- **신한 2023년 2차 성장지원 매칭 — 로컬 완료, 운영 미반영:** 아래 항목 참고. 소스 묶음 `c9b8fd8`(브랜치 `claude/lp-history-kdb-growth-support-second-2023-import`), 코드 `b498aea`, 읽기 전용 검증 요청은 `data/lp_history_import_check_request.json`이다. **이 세션은 GitHub 계정이 연결되지 않아 push·워크플로 실행을 하지 못했다.** 저장소에 반영되면 다음 순서로 진행한다.
-  1. 브랜치와 `main`을 push한다. `main`의 요청 파일 변경이 `verify-lp-history-import`를 실행한다.
+- **신한 2023년 2차 성장지원 매칭 — 로컬 완료, 운영 미반영:** 아래 항목 참고. 소스 묶음 `c9b8fd8`(브랜치 `claude/lp-history-kdb-growth-support-second-2023-import`), 코드 `b7ade37`(판독 보강은 다음 커밋), 읽기 전용 검증 요청은 `data/lp_history_import_check_request.json`이다. 23:33 GitHub 연결 뒤 push했다. 남은 순서:
+  1. (완료) 소스 묶음 브랜치와 `main` push. 요청 파일 변경이 `verify-lp-history-import`를 실행한다.
   2. 그 artifact에서 100사업·과거 공고 139건, 기존 99개 주소·별칭·GP 이력 보존, 후보 지문 `c76064bc…`를 확인한다.
   3. `data/lp_history_import_request.json`에 `{"commit": "c9b8fd866a4492b88cf476801f95e2d2ee3b7e4d", "file": "candidate-import.json", "sha256": "c76064bcc7db72cc4fa886ff70e49c7fb7f840be1dadfc7511dd70721b4441b5"}`를 넣고 발행한다. 같은 실행이 돌고 있는지 먼저 확인한다.
   4. 공개 상세, 산업은행 2023년 연도 비교, 선정 GP 이력 두 곳, 기존 2023년 1차 대형·중형 상세를 확인한 뒤 요청 파일을 지운다.
 - **다음 데이터 작업:** B-3 성장금융 2020~2022년 판독(`lp-history-bundles-kgrowth` 보존 원문을 펀드별로 묶어 PE 범위·결과 표 판독), B-8 삼성 공식 데스크톱 채널의 실행기 검증과 고용보험기금 한국투자증권(2015.7~2023.6) 원문 탐색, 이어 수집 현황·백로그 순서대로 남은 연도. 연도 비교의 다음 단계는 기관 자체 출자 예정액·공동 예정액·실제 약정을 구분한 연간 합계다.
-- **로컬 검사 환경:** 이 세션의 Python 3.13에는 `olefile`이 없고 패키지 설치가 막혀 있다. 회귀 1,806개 중 HWP 판독을 쓰는 7개 파일(22건)이 그 때문에 실패하며, 변경 전 1,804개 기준에서도 같은 7개 파일이 실패했다. 새 테스트 2건과 구조 검사는 통과했다. CI(Python 3.12)는 push 뒤 확인한다.
+- **로컬 검사 환경:** 이 세션은 패키지 설치가 막혀 있어 CI와 같은 `pypdf==6.10.0`·`olefile==0.47`을 GitHub 원본에서 받아 `PYTHONPATH`로 썼다(Python 3.13). 이 환경에서 회귀 1,806개·구조 검사가 모두 통과한다. 첫 읽기 전용 검증 [46904077455](https://github.com/pkkong/korea-pef-db/actions/runs/46904077455)는 pypdf 6.10이 출자표 칸을 띄어쓰기 없이 붙여 읽어 출자표 판독에서 멈췄다(쓰기 없음). 두 판독 방식을 모두 받도록 고치고 재검증을 요청했다.
 
 ## 신한자산운용 주관 2023년 2차 성장지원 매칭 — 2026-12-02 (작성: Claude)
 

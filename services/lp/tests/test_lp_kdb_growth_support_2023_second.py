@@ -40,6 +40,10 @@ class GrowthSupportSecondTests(unittest.TestCase):
         self.assertEqual(first[0], again[0])
         self.assertEqual(first[0]['duty'], (2, 3, 500))
         self.assertEqual((first[1], again[1]), ((date(2023, 9, 25), '15:00'), (date(2023, 10, 23), '15:00')))
+        # pypdf 6.10 glues the cells without spaces; the same values must still be read.
+        glued = call_fixture('recruitment')[0].replace('한국산업은행\n700', '한국산업은행700').replace(
+            '성장지원\n일반 대형 700', '성장지원일반대형 700').replace('5,000 신한\n자산', '5,000신한자산')
+        self.assertEqual(growth._call_terms('recruitment', glued, call_fixture('recruitment')[1]), first)
         text, pages = call_fixture('reannouncement')
         for revised in (
             (text.replace('700 100 16.0%', '600 200 16.0%'), pages),

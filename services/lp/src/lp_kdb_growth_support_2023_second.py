@@ -181,8 +181,10 @@ def _read(source, checked_at):
 def _call_terms(role, text, pages):
     """Read one call's allocation, track label, deadline and duty from its own PDF."""
     first, second, third = (compact(page['text']) for page in pages[:3])
-    label = {'recruitment': r'일반\s+대형', 'reannouncement': r'매칭'}[role]
-    row = boards._one(re.finditer(r'성장지원\s*' + label + r'\s+([\d,]+)\s+([\d,]+)\s+(\d+\.\d)%\s+([\d,]+)\s+(\d+)\s+([\d,]+)\s+신한',
+    # pypdf versions differ only in the spaces around glued table cells:
+    # '성장지원\n일반 대형 700 … 5,000 신한' or '성장지원일반대형 700 … 5,000신한자산'.
+    label = {'recruitment': r'일반\s*대형', 'reannouncement': r'매칭'}[role]
+    row = boards._one(re.finditer(r'성장지원\s*' + label + r'\s*([\d,]+)\s+([\d,]+)\s+(\d+\.\d)%\s+([\d,]+)\s+(\d+)\s+([\d,]+)\s*신한',
                                   text), '성장지원 2차 분야별 출자표')
     government, own, per_fund, count, target = (int(row[i].replace(',', '')) for i in (1, 2, 4, 5, 6))
     ratio = row[3]
@@ -192,7 +194,7 @@ def _call_terms(role, text, pages):
     # label differs only in the track name, never in amounts.
     visual = {'recruitment': '대형' + numbers + '일반자산', 'reannouncement': numbers + '매칭자산'}[role]
     if (total * 1000 != target * int(ratio.replace('.', '')) or target != count * per_fund
-            or not re.search(rf'정부재정\s*재정모펀드\s*\(\s*\)\s*한국산업은행\s+{government}\s+{own}\s+{total}\s', text)
+            or not re.search(rf'정부재정\s*재정모펀드\s*\(\s*\)\s*한국산업은행\s*{government}\s+{own}\s+{total}\s', text)
             or f'정책출자자위탁운용금액:총{total:,}억원이내' not in first
             or f'정부재정(재정모펀드)한국산업은행합계금액{government}{own}{total}' not in first
             or visual not in first or '출자계획(기업투자블라인드펀드)' not in first
