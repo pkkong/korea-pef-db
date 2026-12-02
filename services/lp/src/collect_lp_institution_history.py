@@ -125,11 +125,57 @@ def row_index(rows, institution):
             for r in sorted(rows, key=lambda r: (r['date'], r['url']), reverse=True)]
 
 
-def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=1500, checked_at=None, fetch_factory=None):
+def _kexim_tools():
+    try:
+        from . import collect_kexim_programs as kexim
+    except ImportError:
+        import collect_kexim_programs as kexim
+    return kexim
+
+
+def kexim_notice(row, receipt, fetch, checked_at):
+    """One KEXIM fund notice: the daily collector's detail parser, retained detail bytes and
+    the first attachment's retained bytes (same proof kinds as the daily path, no review)."""
+    kexim = _kexim_tools()
+    match = re.search(r'/HPHKBI039M01/(\d+)', row['url'])
+    if not match:
+        raise ValueError('KEXIM listing row has no notice number')
+    source_id = match[1]
+    raw = fetch(f'{kexim.BOARD}/{source_id}')
+    notice = kexim.parse_detail(source_id, raw)
+    if notice['date'] != row['date']:
+        raise ValueError('official listing/detail date differs')
+    kexim.retain_detail_proof(notice, raw)
+    notice.update({'institution_id': 'kexim', 'checked_at': checked_at, 'source_channel': 'institution_board',
+                   'discovery_provenance': {'kind': 'kexim_history_listing_v1',
+                                            'listing': {'url': receipt['url'], 'sha256': receipt['sha256'], 'html': None}},
+                   'attachment_hashes': {}, 'attachment_texts': {}, 'attachment_bytes': {}})
+    if notice['attachments']:
+        url = notice['attachments'][0]['url']
+        kexim._attachment_identity(notice, url)
+        file = fetch(url)
+        if not isinstance(file, bytes) or len(file) > kexim.MAX_FILE_BYTES:
+            raise ValueError('KEXIM attachment exceeds raw evidence size limit')
+        notice['attachment_hashes'][url] = hashlib.sha256(file).hexdigest()
+        notice['attachment_bytes'][url] = base64.b64encode(file).decode('ascii')
+        proof = kexim.retain_attachment_proof(notice, file)
+        proof.pop('raw_base64', None)  # bytes travel once, in the attachment artifact
+        if file.startswith(b'%PDF'):
+            try:
+                notice['attachment_texts'][url] = kexim._pdf_text(file)
+            except Exception as error:
+                notice.setdefault('attachment_read_error', type(error).__name__)
+    return notice
+
+
+def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=1500, checked_at=None, fetch_factory=None,
+                         max_notices=400):
     """Board-listing institutions with a dedicated (non-history) collector: listing rows only.
 
     No detail page, attachment, DB write or publication. The bundle shows which official
-    notices exist in the window so the next step can target them."""
+    notices exist in the window so the next step can target them. KEXIM candidate rows
+    additionally get their detail page and first attachment (the daily collector only
+    reaches its rolling year), still without review, DB write or publication."""
     if institution not in inventory.CORE or institution == 'kgrowth':
         raise ValueError(f'{institution}: no listing-only history path')
     checked_at = checked_at or datetime.now(timezone.utc).isoformat()
@@ -146,13 +192,32 @@ def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=
                               fetch_factory=fetch_factory, independent=True, start=start)
     entry = listing['institutions'][0]
     rows = [r for r in entry['rows'] if r['date'] <= end]
-    return {'kind': KIND, 'institution_id': institution, 'window': listing['window'], 'checked_at': checked_at,
-            'listing_only': True,
-            'listing': {'status': entry['status'], 'queries': entry['queries'], 'holds': listing['holds'],
-                        'rows': len(entry['rows']), 'row_index': row_index(rows, institution)},
-            'listing_receipts': {}, 'notices': [], 'holds': [], 'skipped': [],
-            'candidate_count': sum(history_candidate(r, institution) for r in rows),
-            'coverage': {'detail_count': 0, 'attachment_count': 0}}
+    bundle = {'kind': KIND, 'institution_id': institution, 'window': listing['window'], 'checked_at': checked_at,
+              'listing_only': institution != 'kexim',
+              'listing': {'status': entry['status'], 'queries': entry['queries'], 'holds': listing['holds'],
+                          'rows': len(entry['rows']), 'row_index': row_index(rows, institution)},
+              'listing_receipts': {}, 'notices': [], 'holds': [], 'skipped': [],
+              'candidate_count': sum(history_candidate(r, institution) for r in rows),
+              'coverage': {'detail_count': 0, 'attachment_count': 0}}
+    if institution != 'kexim':
+        return bundle
+    fetch = (fetch_factory or (lambda *a: inventory.kexim_fetcher()))(None)
+    candidates = sorted((r for r in rows if history_candidate(r, institution)),
+                        key=lambda r: (r['date'], r['url']), reverse=True)
+    if len(candidates) > max_notices:
+        bundle['holds'].append({'stage': 'history_budget', 'error': f'{len(candidates)} candidates > {max_notices}; oldest left'})
+    for row in candidates[:max_notices]:
+        try:
+            notice = kexim_notice(row, listing['receipts'][row['receipt_index']], fetch, checked_at)
+        except Exception as exc:
+            bundle['holds'].append({'stage': 'history_detail', 'url': row['url'], 'date': row['date'],
+                                    'title': row['title'], 'error': str(exc)[:300]})
+            continue
+        notice['history_title_scope'] = row['title_scope']
+        bundle['notices'].append(notice)
+        bundle['coverage']['detail_count'] += 1
+        bundle['coverage']['attachment_count'] += len(notice['attachment_hashes'])
+    return bundle
 
 
 def collect_kgrowth(start, end, *, max_pages=150, page_budget=1500, max_notices=400, body_fetch=None,
@@ -201,7 +266,7 @@ def collect(institution, start, end, *, max_pages=150, page_budget=1500, max_not
     configs = boards.load_configs(include_pending=True)
     if institution not in configs and institution in inventory.CORE and fetch_factory is None:
         return collect_listing_only(institution, start, end, max_pages=max_pages, page_budget=page_budget,
-                                    checked_at=checked_at)
+                                    checked_at=checked_at, max_notices=max_notices)
     if institution not in configs:
         raise ValueError(f'{institution}: no daily board adapter; use its dedicated history path')
     config = configs[institution]

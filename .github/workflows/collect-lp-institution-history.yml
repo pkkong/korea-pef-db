@@ -20,8 +20,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    # The request may name ubuntu-latest when macOS runners are not being assigned;
+    # macOS stays the default because only it can OCR text-less official PDFs.
+    runs-on: ubuntu-latest
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: pick
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          runner = json.load(open('data/lp_history_collection_request.json')).get('runner', 'macos-latest')
+          if runner not in ('macos-latest', 'ubuntu-latest'):
+              raise SystemExit(f'unsupported runner {runner}')
+          print(f'runner={runner}')
+          PY
   collect:
-    runs-on: macos-latest
+    needs: plan
+    runs-on: ${{ needs.plan.outputs.runner }}
     timeout-minutes: 330
     env:
       LP_SOURCE_WORKER_TOKEN: ${{ secrets.LP_SOURCE_WORKER_TOKEN }}

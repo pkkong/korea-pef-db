@@ -49,6 +49,43 @@ class InstitutionHistoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             history.collect_listing_only('tp', '2024-01-01', '2025-12-31')
 
+    def test_kexim_history_keeps_fund_notice_details_and_first_attachment(self):
+        listing = ('<html><div class="notice-list">'
+                   '<div class="notice-list-item"><span class="subject"><a href="/HPHKBI039M01/107183?curPage=12">'
+                   '한국수출입은행 2024년 상반기 펀드 출자사업 공고</a></span><span title="작성일">2024.03.25</span></div>'
+                   '<div class="notice-list-item"><span class="subject"><a href="/HPHKBI039M01/107024?curPage=12">'
+                   '한국수출입은행 인터넷 서비스 작업 안내</a></span><span title="작성일">2024.03.15</span></div>'
+                   '</div></html>')
+        detail = ('<h1 class="detail-view-title">한국수출입은행 2024년 상반기 펀드 출자사업 공고</h1>'
+                  '<span title="작성일">2024.03.25</span><div class="detail-view-box"><p>출자사업 공고</p></div>'
+                  '<div class="detail-view-file"><a href="/comm/getFile?upperNo=107183&amp;fileNo=1">공고문.hwp</a></div>')
+        calls = []
+        def fetch(url):
+            calls.append(url)
+            if url.endswith('/107183'):
+                return detail.encode()
+            if 'getFile' in url:
+                return b'not a document'
+            return listing.encode()
+        bundle = history.collect_listing_only('kexim', '2024-01-01', '2025-12-31', max_pages=1, page_budget=2,
+                                              checked_at=STAMP, fetch_factory=lambda *a: fetch)
+        self.assertFalse(bundle['listing_only'])
+        self.assertEqual(len(bundle['notices']), 1, bundle['holds'])
+        n = bundle['notices'][0]
+        url = 'https://www.koreaexim.go.kr/comm/getFile?upperNo=107183&fileNo=1'
+        self.assertEqual(n['source_id'], '107183')
+        self.assertEqual(n['attachment_hashes'], {url: __import__('hashlib').sha256(b'not a document').hexdigest()})
+        self.assertNotIn('raw_base64', n['attachment_proofs'][url])
+        self.assertIn('attachment_read_error', n)
+        self.assertIn('detail_proof', n)
+        self.assertFalse(any(u.endswith('/107024') for u in calls))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = history.write_bundle(bundle, Path(tmp))
+            written = json.loads(path.read_text())
+            self.assertNotIn('attachment_bytes', written['notices'][0])
+            self.assertEqual(len(list((Path(tmp) / 'attachments').iterdir())), 1)
+        self.assertEqual(history.summary(bundle)['collected'], 1)
+
     def test_board_history_bundle_keeps_rows_the_title_filter_set_aside(self):
         fetch = tp_fetch()
         bundle = history.collect('tp', '2020-01-01', '2026-11-14', max_pages=3, page_budget=20,
