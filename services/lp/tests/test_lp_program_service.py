@@ -87,7 +87,7 @@ class ProgramListPresentation(unittest.TestCase):
         self.assertLess(index.index('program-open.html'), index.index('program-recent.html'))
         self.assertIn('2023.08.14 마감', index)
         self.assertIn('11.16 마감<span class="program-dday" data-lp-dday="2026-11-16">', index)
-        self.assertIn('<span class="program-status open">접수 중', index)
+        self.assertIn('<span data-phase="open" class="program-status open">접수 중', index)
         self.assertNotIn('서류심사 결과</', index); self.assertNotIn('선정 결과 발표', index)
         # Phase tabs replace the old status dropdown: 접수 중·심사 중·결과 발표 counts.
         self.assertNotIn('aria-label="진행 상태"', index)

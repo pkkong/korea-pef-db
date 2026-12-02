@@ -6,8 +6,10 @@ from datetime import date, datetime, timedelta, timezone
 
 try:
     from .lp_calendar import deadline_calendar_block
+    from .lp_program_board import phase as status_phase
 except ImportError:
     from lp_calendar import deadline_calendar_block
+    from lp_program_board import phase as status_phase
 
 
 def planned_until(event):
@@ -185,7 +187,7 @@ def render_detail_body(p, as_of=None):
     selection_recorded = bool(p.get('selected_gps')) or any(e['type'] in ('최종 선정', '선정 결과') for e in p['events'])
     original = next((e['url'] for e in p['events'] if e['type']=='모집 공고'), p['events'][0]['url'])
     original_title = f'<p class="source-title">공고명 {h(p["title"])}</p>' if clean_title(p['title']) != str(p['title']).strip() else ''
-    body = f'<a class="back" href="index.html">← 출자사업</a><header class="detail-header"><a class="institution" href="institution-{h(p["institution_id"])}.html">{h(p["institution_name"])}</a><h1>{h(p.get("public_title") or clean_title(p["title"]))}</h1>{original_title}<div class="detail-meta"><span class="badge">{h(p.get("display_status") or display_status(p["status"]))}</span>{"<span class=\"badge\">PE·VC 공동 모집</span>" if p.get("mixed_scope") else ""}{link(original,"출자 공고 원문")}</div>{deadline_calendar_block(p, as_of)}</header>'
+    body = f'<a class="back" href="index.html">← 출자사업</a><header class="detail-header"><a class="institution" href="institution-{h(p["institution_id"])}.html">{h(p["institution_name"])}</a><h1>{h(p.get("public_title") or clean_title(p["title"]))}</h1>{original_title}<div class="detail-meta"><span data-phase="{status_phase(p.get("display_status") or display_status(p["status"]))}" class="badge">{h(p.get("display_status") or display_status(p["status"]))}</span>{"<span class=\"badge\">PE·VC 공동 모집</span>" if p.get("mixed_scope") else ""}{link(original,"출자 공고 원문")}</div>{deadline_calendar_block(p, as_of)}</header>'
     if p.get('schedule_stages'):
         body += standardized_schedule(p['schedule_stages'], as_of, selection_recorded=selection_recorded)
     else:

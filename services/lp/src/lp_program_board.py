@@ -137,6 +137,25 @@ def board_table(programs, amount, mark_html):
             f'<tbody>{"".join(rows)}</tbody></table></div>')
 
 
+def gp_history_table(merged, mark_html):
+    """One row per official selection: 출자기관 · 출자사업 · 리그 · 공고 · 결과 · 근거."""
+    rows = []
+    for p, g in merged:
+        track = (p.get('gp_tracks') or {}).get(g['name'], '')
+        rows.append(
+            '<tr>'
+            f'<td class="gp-hist-program"><div class="board-program">{mark_html(p["institution_id"], p["institution_name"])}'
+            f'<div><a class="board-institution" href="institution-{h(p["institution_id"])}.html">{h(p["institution_name"])}</a>'
+            f'<a class="board-title" href="program-{h(p["id"])}.html">{h(p["list_title"])}</a></div></div></td>'
+            f'<td data-label="리그">{h(track)}</td>'
+            f'<td data-label="공고">{_dot(announced_day(p))}</td>'
+            f'<td data-label="결과">{_dot(result_day(p))}</td>'
+            f'<td data-label="근거"><a class="board-source" href="{h(g["source_url"])}" target="_blank" rel="noopener">선정 원문 ↗</a></td>'
+            '</tr>')
+    return ('<table class="gp-history"><thead><tr><th>출자사업</th><th>리그</th><th>공고</th><th>결과</th><th>근거</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table>')
+
+
 def phase_tabs(programs):
     counts = defaultdict(int)
     for p in programs:
@@ -154,11 +173,13 @@ BOARD_SCRIPT = '''<script>(function(){const q=document.querySelector('.controls 
 function setView(v){const t=v==='table';wrap.hidden=!t;lists.forEach(e=>e.classList.toggle('board-off',t));document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===v)));try{localStorage.setItem('lp-view',v)}catch(e){}}
 function match(r){return (r.textContent+' '+(r.dataset.search||'')).toLowerCase().includes(q.value.toLowerCase())&&(!inst.value||r.dataset.institution===inst.value)&&(ph==='all'||r.dataset.phase===ph)}
 function run(){let n=0;document.querySelectorAll('.program').forEach(r=>{r.hidden=!match(r);if(!r.hidden)n++});document.querySelectorAll('.program-section').forEach(sec=>{const k=sec.querySelectorAll('.program:not([hidden])').length;sec.hidden=k===0;sec.querySelector('.section-title span').textContent=k});document.querySelectorAll('.board-row').forEach(r=>{r.hidden=!match(r)});document.querySelector('#count').textContent=n+'개 사업';document.querySelector('#empty').hidden=n!==0}
-q.addEventListener('input',run);inst.addEventListener('change',run);
-document.querySelectorAll('[data-phase][role=tab]').forEach(b=>b.addEventListener('click',()=>{ph=b.dataset.phase;document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));run()}));
-document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
+const u=new URLSearchParams(location.search);if(u.get('q'))q.value=u.get('q');if(u.get('inst'))inst.value=u.get('inst');if(u.get('phase'))ph=u.get('phase');document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.phase===ph)));
+function save(){const n=new URLSearchParams();if(q.value)n.set('q',q.value);if(inst.value)n.set('inst',inst.value);if(ph!=='all')n.set('phase',ph);const v=document.querySelector('[data-view][aria-pressed=true]');if(v&&!wrap.hidden)n.set('view','table');history.replaceState(null,'',location.pathname+(n.toString()?'?'+n:''))}
+q.addEventListener('input',()=>{run();save()});inst.addEventListener('change',()=>{run();save()});
+document.querySelectorAll('[data-phase][role=tab]').forEach(b=>b.addEventListener('click',()=>{ph=b.dataset.phase;document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));run();save()}));
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{setView(b.dataset.view);save()}));
 let dir={};document.querySelectorAll('[data-sort-key]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.sortKey,num=b.hasAttribute('data-numeric'),body=document.querySelector('.board-table tbody');dir[i]=dir[i]===-1?1:-1;const rows=[...body.rows];rows.sort((a,c)=>{let x=a.cells[i].dataset.sort||'',y=c.cells[i].dataset.sort||'';if(!x&&y)return 1;if(x&&!y)return -1;if(num&&!/-/.test(x+y)){x=+x;y=+y}return (x<y?-1:x>y?1:0)*dir[i]});rows.forEach(r=>body.appendChild(r));document.querySelectorAll('[data-sort-key]').forEach(x=>x.removeAttribute('aria-sort'));b.setAttribute('aria-sort',dir[i]===1?'ascending':'descending')}));
-let v=null;try{v=localStorage.getItem('lp-view')}catch(e){}if(window.matchMedia('(max-width:600px)').matches){wrap.hidden=true;lists.forEach(e=>e.classList.remove('board-off'))}else{setView(v||(window.matchMedia('(min-width:900px)').matches?'table':'list'))}})();</script>'''
+let v=u.get('view')||null;if(!v){try{v=localStorage.getItem('lp-view')}catch(e){}}if(window.matchMedia('(max-width:600px)').matches){wrap.hidden=true;lists.forEach(e=>e.classList.remove('board-off'))}else{setView(v||(window.matchMedia('(min-width:900px)').matches?'table':'list'))}run()})();</script>'''
 
 
 def gp_matrix(groups, as_of):

@@ -495,7 +495,7 @@ def build(data, out, gp_profiles=None):
         fresh = (f'<span class="program-new" data-lp-new-until="{h(new_until)}">새 공고</span>'
                  if status not in RESULT_STATUSES and status != '공고' and new_until > str(as_of)[:10] else '')
         amount = list_amount(p)
-        return f'<article class="program" data-phase="{board.phase(status)}" data-status="{h(status)}" data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"] + " " + " ".join(g["name"] for g in p.get("selected_gps") or []))}"><a class="program-link" href="program-{h(p["id"])}.html">{institution_mark_html(p["institution_id"], p["institution_name"])}<div class="program-body"><div class="program-top"><span class="program-institution">{h(p["institution_name"])}{" · PE·VC 공동" if p.get("mixed_scope") else ""}{fresh}</span><span class="program-status{' open' if status == '접수 중' else ''}">{h(status)}</span></div><h2 class="program-title">{h(p["list_title"])}</h2><div class="program-bottom"><span>{h(amount)}</span><span>{h(timing)}{dday}</span></div></div></a></article>'
+        return f'<article class="program" data-phase="{board.phase(status)}" data-status="{h(status)}" data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"] + " " + " ".join(g["name"] for g in p.get("selected_gps") or []))}"><a class="program-link" href="program-{h(p["id"])}.html">{institution_mark_html(p["institution_id"], p["institution_name"])}<div class="program-body"><div class="program-top"><span class="program-institution">{h(p["institution_name"])}{" · PE·VC 공동" if p.get("mixed_scope") else ""}{fresh}</span><span data-phase="{board.phase(status)}" class="program-status{' open' if status == '접수 중' else ''}">{h(status)}</span></div><h2 class="program-title">{h(p["list_title"])}</h2><div class="program-bottom"><span>{h(amount)}</span><span>{h(timing)}{dday}</span></div></div></a></article>'
     options = ''.join(f'<option value="{h(k)}">{h(v[0]["institution_name"])}</option>' for k,v in institutions.items())
     shown = {p['display_status'] for p in programs}
     body = f'<header class="list-header"><p class="result-summary"><span id="count">{len(programs)}개 사업</span> · <a class="list-link" href="institution-directory.html">출자기관 {len(institutions)}곳</a></p></header><div class="controls index-controls"><input aria-label="사업 검색" placeholder="기관·사업·운용사 검색"><select aria-label="출자기관"><option value="">모든 기관</option>{options}</select></div>'
@@ -666,9 +666,11 @@ def build(data, out, gp_profiles=None):
         merged = list({p['id']: (p, g) for p, g in sorted(histories[find(f'k:{key}')], key=lambda pg: max(e['date'] for e in pg[0]['events']), reverse=True)}.values())
         profile = gp_profile_url(gp, profile_index) or next((u for u in (gp_profile_url(g, profile_index) for _, g in merged) if u), None)
         profile_link = f'<p><a class="gp-profile-link" href="{h(profile)}">GP 프로필 보기 →</a></p>' if profile else ''
-        body=f'<a class="back" href="institution-gp-matrix.html">← 운용사</a><header><div class="eyebrow">운용사 · 출자사업 선정 이력</div><h1>{h(gp["name"])}</h1><p>선정 이력 {len(merged)}건</p>{profile_link}</header><h2>선정된 사업</h2>'
-        for p,g in merged: body+=row(p)+f'<p>{source(g["source_url"],"공식 선정 근거")}</p>'
-        body+='<p class="muted">수록된 출자사업의 선정 이력입니다.</p>'
+        institutions_hit = len({p['institution_id'] for p, _ in merged})
+        body = (f'<a class="back" href="institution-gp-matrix.html">← 운용사</a><header><div class="eyebrow">운용사 · 출자사업 선정 이력</div>'
+                f'<h1>{h(gp["name"])}</h1><p>공식 선정 {len(merged)}건 · 출자기관 {institutions_hit}곳</p>{profile_link}</header>'
+                + board.gp_history_table(merged, institution_mark_html)
+                + '<p class="muted">공식 선정 결과 원문 기준입니다. 보도 기준 명단은 포함하지 않습니다.</p>')
         (out/f'selected-gp-{key}.html').write_text(shell(gp['name'],body,as_of,description=f"{gp['name']}의 출자사업 선정 이력 {len(merged)}건.",path=f'selected-gp-{key}.html'))
     return {'programs':len(programs),'institutions':len(institutions),'gps':len(gp_programs),'as_of':as_of,
             'public_notice_context': public_notice_context(programs, as_of)}

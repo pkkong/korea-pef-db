@@ -52,6 +52,13 @@ class BoardTests(unittest.TestCase):
         self.assertIn('가나파트너스', matrix)
         self.assertIn('data-year="2025" href="program-a-2025-1.html"', matrix)
         self.assertNotIn('교직원공제회</a></th>', matrix)
+        gp_page = pages['selected-gp-gp-a.html']
+        self.assertIn('class="gp-history"', gp_page)
+        self.assertIn('공식 선정 1건 · 출자기관 1곳', gp_page)
+        self.assertIn('href="institution-gp-matrix.html">← 운용사', gp_page)
+        self.assertIn('aria-current="page">운용사', gp_page)
+        self.assertIn("URLSearchParams(location.search)", index)
+        self.assertIn('data-phase="done" class="badge">선정 완료', pages['program-a-2025-1.html'])
 
     def test_result_without_structured_roster_links_to_the_official_result(self):
         url = 'https://www.example.go.kr/notice/'
