@@ -576,7 +576,7 @@ def build(data, out, gp_profiles=None):
                      '<table class="history-table"><caption class="history-caption">'
                      + year_label(year) + ' 출자사업 비교</caption><thead><tr>'
                      '<th scope="col">출자사업</th><th scope="col">출자 예정액</th>'
-                     '<th scope="col">전략·리그</th><th scope="col">공식 선정 운용사</th>'
+                     '<th scope="col">전략·리그</th><th scope="col">선정 운용사</th>'
                      '</tr></thead><tbody>')
             # Preserve open/nearest-deadline priority, then latest sourced stage.
             ordered = sorted(years[year], key=lambda p: (
