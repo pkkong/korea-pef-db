@@ -525,7 +525,7 @@ def prepare_historical_addition(payload, expected_run, checked_at):
         f"program-{p['id']}.html" for p in current['programs']}
     changed_pages = {f"program-{row['id']}.html" for row in updated}
     if added:
-        changed_pages.update({'index.html', 'institution-directory.html',
+        changed_pages.update({'index.html', 'institution-directory.html', 'institution-gp-matrix.html',
                               *(f"institution-{p['institution_id']}.html" for p in added)})
     new_pages = {f'program-{program_id}.html' for program_id in new_ids}
     if (not isinstance(old_pages, dict) or any(not old_pages.get(n) for n in required_pages)
@@ -543,6 +543,7 @@ def prepare_historical_addition(payload, expected_run, checked_at):
             data['public_notice_context'] = context
         if context != retained_context:
             changed_pages.update(p.name for p in out.glob('selected-gp-*.html'))
+            changed_pages.add('institution-gp-matrix.html')
         pages = {**old_pages, **{name: (out / name).read_text() for name in changed_pages | new_pages}}
 
     notices = data['history_notices'][summary['history_notices_before']:]

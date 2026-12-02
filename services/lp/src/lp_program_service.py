@@ -306,17 +306,25 @@ def institution_mark_html(institution_id, name):
 
 def service_header(path=None):
     """Same header as 브리프 and GP: service title and section tabs."""
-    on_institutions = str(path or '').startswith('institution')
+    on_matrix = str(path or '') == 'institution-gp-matrix.html'
+    on_institutions = str(path or '').startswith('institution') and not on_matrix
     tab = lambda label, href, active: (f'<a class="brief-section-tab{" active" if active else ""}" href="{href}"'
                                        + (' aria-current="page"' if active else '') + f'>{label}</a>')
     return ('<header class="app-header lp-app-header"><div class="service-bar"><strong class="service-title">LP</strong></div>'
             '<nav class="brief-section-tabs" aria-label="LP 메뉴">'
-            + tab('출자사업', 'index.html', not on_institutions)
-            + tab('출자기관', 'institution-directory.html', on_institutions) + '</nav></header>')
+            + tab('출자사업', 'index.html', not on_institutions and not on_matrix)
+            + tab('출자기관', 'institution-directory.html', on_institutions)
+            + tab('운용사별 선정', 'institution-gp-matrix.html', on_matrix) + '</nav></header>')
 
 
 def shell(title, body, as_of, description='', path=None):
     sample_css = (Path(__file__).with_name('lp_sample.css')).read_text()
+    if 'board-wrap' in body or 'matrix-wrap' in body:
+        try:
+            from .lp_program_board import BOARD_CSS
+        except ImportError:
+            from lp_program_board import BOARD_CSS
+        sample_css += BOARD_CSS
     newsletter_url = h(os.environ.get('NEWSLETTER_PUBLIC_URL', 'https://kpef-newsletter.vercel.app').rstrip('/'))
     gp_url = h(os.environ.get('GP_PUBLIC_URL', 'https://kpef-gp.vercel.app').rstrip('/'))
     lp_url = os.environ.get('LP_PUBLIC_URL', 'https://kpef-lp.vercel.app').rstrip('/')
@@ -369,8 +377,10 @@ def build(data, out, gp_profiles=None):
     as_of = data['as_of']
     try:
         from .lp_program_detail import render_detail_body, display_status, STATUS_ORDER, RESULT_STATUSES, clean_title
+        from . import lp_program_board as board
     except ImportError:
         from lp_program_detail import render_detail_body, display_status, STATUS_ORDER, RESULT_STATUSES, clean_title
+        import lp_program_board as board
     # One public name per institution: the most used stored name, then the shortest.
     names = defaultdict(list)
     for p in data['programs']:
@@ -444,6 +454,16 @@ def build(data, out, gp_profiles=None):
             gp['page_key'] = str(key)
             gp_index[str(key)] = gp
             gp_programs[str(key)].append((p, gp))
+    def list_amount(p):
+        amount = f"{p['commitment_amount_krw']/100000000:,.0f}억원" if p.get('commitment_amount_krw') else ''
+        amount = p.get('list_commitment_label') or p.get('commitment_label') or amount
+        if '미확인' in amount:
+            # A total that is not this PE track's allocation is not a list amount.
+            amount = ''
+        if not amount and p.get('per_fund_amount_krw'):
+            # No total in the notice, but a per-fund commitment: show that, labelled.
+            amount = f"펀드당 {p['per_fund_amount_krw']/100000000:,.0f}억원" + (f" {p['per_fund_qualifier']}" if p.get('per_fund_qualifier') else '')
+        return amount
     def row(p):
         status = p['display_status']
         last = max(p['events'], key=lambda e:e['date'])
@@ -474,19 +494,13 @@ def build(data, out, gp_profiles=None):
         new_until = (date.fromisoformat(first) + timedelta(days=NEW_NOTICE_DAYS)).isoformat()
         fresh = (f'<span class="program-new" data-lp-new-until="{h(new_until)}">새 공고</span>'
                  if status not in RESULT_STATUSES and status != '공고' and new_until > str(as_of)[:10] else '')
-        amount = f"{p['commitment_amount_krw']/100000000:,.0f}억원" if p.get('commitment_amount_krw') else ''
-        amount = p.get('list_commitment_label') or p.get('commitment_label') or amount
-        if '미확인' in amount:
-            # A total that is not this PE track's allocation is not a list amount.
-            amount = ''
-        if not amount and p.get('per_fund_amount_krw'):
-            # No total in the notice, but a per-fund commitment: show that, labelled.
-            amount = f"펀드당 {p['per_fund_amount_krw']/100000000:,.0f}억원" + (f" {p['per_fund_qualifier']}" if p.get('per_fund_qualifier') else '')
-        return f'<article class="program" data-status="{h(status)}" data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"])}"><a class="program-link" href="program-{h(p["id"])}.html">{institution_mark_html(p["institution_id"], p["institution_name"])}<div class="program-body"><div class="program-top"><span class="program-institution">{h(p["institution_name"])}{" · PE·VC 공동" if p.get("mixed_scope") else ""}{fresh}</span><span class="program-status{' open' if status == '접수 중' else ''}">{h(status)}</span></div><h2 class="program-title">{h(p["list_title"])}</h2><div class="program-bottom"><span>{h(amount)}</span><span>{h(timing)}{dday}</span></div></div></a></article>'
+        amount = list_amount(p)
+        return f'<article class="program" data-phase="{board.phase(status)}" data-status="{h(status)}" data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"])}"><a class="program-link" href="program-{h(p["id"])}.html">{institution_mark_html(p["institution_id"], p["institution_name"])}<div class="program-body"><div class="program-top"><span class="program-institution">{h(p["institution_name"])}{" · PE·VC 공동" if p.get("mixed_scope") else ""}{fresh}</span><span class="program-status{' open' if status == '접수 중' else ''}">{h(status)}</span></div><h2 class="program-title">{h(p["list_title"])}</h2><div class="program-bottom"><span>{h(amount)}</span><span>{h(timing)}{dday}</span></div></div></a></article>'
     options = ''.join(f'<option value="{h(k)}">{h(v[0]["institution_name"])}</option>' for k,v in institutions.items())
     shown = {p['display_status'] for p in programs}
     statuses = ''.join(f'<option>{h(s)}</option>' for s in [*[s for s in STATUS_ORDER if s in shown], *sorted(shown - set(STATUS_ORDER))])
     body = f'<header class="list-header"><p class="result-summary"><span id="count">{len(programs)}개 사업</span> · <a class="list-link" href="institution-directory.html">출자기관 {len(institutions)}곳</a></p></header><div class="controls"><input aria-label="사업 검색" placeholder="기관·사업명 검색"><select aria-label="진행 상태"><option value="">모든 상태</option>{statuses}</select><select aria-label="출자기관"><option value="">모든 기관</option>{options}</select></div>'
+    body += f'<div class="board-bar">{board.phase_tabs(programs)}</div>'
     # Use the activity date readers see, including an actual deadline or press result.
     ordered = sorted(other, key=lambda p: (-date.fromisoformat(p['activity_date'][:10]).toordinal(), p['id']))
     recent_cutoff = (as_of_day - timedelta(days=RECENT_NOTICE_DAYS)).isoformat()
@@ -497,7 +511,7 @@ def build(data, out, gp_profiles=None):
         if group:
             body += f'<section class="program-section"><h2 class="section-title">{h(label)} <span>{len(group)}</span></h2>' + ''.join(row(p) for p in group) + '</section>'
     body += '<p id="empty" hidden>조건에 맞는 사업이 없습니다.</p>'
-    body += '''<script>const q=document.querySelector('input'),s=document.querySelectorAll('select');function filter(){let n=0;document.querySelectorAll('.program').forEach(r=>{r.hidden=!((r.textContent+" "+r.dataset.search).toLowerCase().includes(q.value.toLowerCase())&&(!s[0].value||r.dataset.status===s[0].value)&&(!s[1].value||r.dataset.institution===s[1].value));if(!r.hidden)n++});document.querySelectorAll('.program-section').forEach(sec=>{const k=sec.querySelectorAll('.program:not([hidden])').length;sec.hidden=k===0;sec.querySelector('.section-title span').textContent=k});document.querySelector('#count').textContent=n+'개 사업';document.querySelector('#empty').hidden=n!==0}q.addEventListener('input',filter);s.forEach(e=>e.addEventListener('change',filter));(function(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const today=Date.parse(p+'T00:00:00Z');document.querySelectorAll('[data-lp-new-until]').forEach(e=>{e.hidden=Date.parse(e.dataset.lpNewUntil+'T00:00:00Z')<=today});document.querySelectorAll('[data-lp-dday]').forEach(e=>{const n=Math.round((Date.parse(e.dataset.lpDday+'T00:00:00Z')-today)/86400000);e.textContent=n>0?' · D-'+n:(n===0?' · 오늘 마감':'')})})();</script>'''
+    body += board.board_table(programs, list_amount, institution_mark_html) + board.BOARD_SCRIPT
     (out/'index.html').write_text(shell('출자사업',body,as_of,path=''))
     for p in programs:
         urls = {}
@@ -640,6 +654,13 @@ def build(data, out, gp_profiles=None):
                  f'<div class="program-bottom"><span>{h(meta)}</span><span>{h(short_date(last))} 최근 공고·결과</span></div></div></a></article>')
     body = f'<header class="list-header"><p class="result-summary">출자기관 {len(directory)}곳</p></header>{rows}'
     (out/'institution-directory.html').write_text(shell('출자기관', body, as_of, description='기관전용 사모펀드 출자사업을 공고한 출자기관 목록입니다.', path='institution-directory.html'))
+    matrix_groups = []
+    for root, entries in histories.items():
+        unique = list({p['id']: (p, g) for p, g in entries}.values())
+        display = min((g for _, g in unique), key=lambda g: (g['name'], g['page_key']))
+        matrix_groups.append((display, unique))
+    (out/'institution-gp-matrix.html').write_text(shell('운용사별 선정', board.gp_matrix(matrix_groups, as_of), as_of,
+        description='출자기관별 공식 선정 운용사를 모집 연도와 함께 비교합니다.', path='institution-gp-matrix.html'))
     for key,group in gp_programs.items():
         gp=gp_index[key]
         merged = list({p['id']: (p, g) for p, g in sorted(histories[find(f'k:{key}')], key=lambda pg: max(e['date'] for e in pg[0]['events']), reverse=True)}.values())
