@@ -117,6 +117,36 @@ def _kgrowth_notice(row, listing_receipt, body_fetch, session_factory, checked_a
     return n
 
 
+def row_index(rows, institution):
+    """Every listing row in the window (title, date, URL, title scope) so a reviewer can tell
+    a notice that was never on the board from one the title filter set aside."""
+    return [{'date': r['date'], 'title': r['title'], 'url': r['url'], 'title_scope': r.get('title_scope'),
+             'relevant': bool(r.get('relevant')), 'candidate': history_candidate(r, institution)}
+            for r in sorted(rows, key=lambda r: (r['date'], r['url']), reverse=True)]
+
+
+def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=1500, checked_at=None, fetch_factory=None):
+    """Board-listing institutions with a dedicated (non-history) collector: listing rows only.
+
+    No detail page, attachment, DB write or publication. The bundle shows which official
+    notices exist in the window so the next step can target them."""
+    if institution not in inventory.CORE or institution == 'kgrowth':
+        raise ValueError(f'{institution}: no listing-only history path')
+    checked_at = checked_at or datetime.now(timezone.utc).isoformat()
+    listing = inventory.audit({'programs': []}, as_of=end, max_pages=max_pages, page_budget=page_budget,
+                              configs={}, scope={'confirmed_institution_ids': [institution], 'priority_verification_ids': []},
+                              fetch_factory=fetch_factory, independent=True, start=start)
+    entry = listing['institutions'][0]
+    rows = [r for r in entry['rows'] if r['date'] <= end]
+    return {'kind': KIND, 'institution_id': institution, 'window': listing['window'], 'checked_at': checked_at,
+            'listing_only': True,
+            'listing': {'status': entry['status'], 'queries': entry['queries'], 'holds': listing['holds'],
+                        'rows': len(entry['rows']), 'row_index': row_index(rows, institution)},
+            'listing_receipts': {}, 'notices': [], 'holds': [], 'skipped': [],
+            'candidate_count': sum(history_candidate(r, institution) for r in rows),
+            'coverage': {'detail_count': 0, 'attachment_count': 0}}
+
+
 def collect_kgrowth(start, end, *, max_pages=150, page_budget=1500, max_notices=400, body_fetch=None,
                     session_factory=None, checked_at=None):
     """성장금융 board since `start` (its 2023+ originals already come from the existing history path)."""
@@ -134,7 +164,7 @@ def collect_kgrowth(start, end, *, max_pages=150, page_budget=1500, max_notices=
     entry, receipts = listing['institutions'][0], listing['receipts']
     bundle = {'kind': KIND, 'institution_id': 'kgrowth', 'window': listing['window'], 'checked_at': checked_at,
               'listing': {'status': entry['status'], 'queries': entry['queries'], 'holds': listing['holds'],
-                          'rows': len(entry['rows'])},
+                          'rows': len(entry['rows']), 'row_index': row_index(entry['rows'], 'kgrowth')},
               'listing_receipts': {}, 'notices': [], 'holds': [], 'skipped': []}
     candidates = [r for r in entry['rows'] if r['date'] <= end and history_candidate(r, 'kgrowth')]
     bundle['candidate_count'] = len(candidates)
@@ -161,6 +191,9 @@ def collect(institution, start, end, *, max_pages=150, page_budget=1500, max_not
         return collect_kgrowth(start, end, max_pages=max_pages, page_budget=page_budget,
                                max_notices=max_notices, checked_at=checked_at)
     configs = boards.load_configs(include_pending=True)
+    if institution not in configs and institution in inventory.CORE and fetch_factory is None:
+        return collect_listing_only(institution, start, end, max_pages=max_pages, page_budget=page_budget,
+                                    checked_at=checked_at)
     if institution not in configs:
         raise ValueError(f'{institution}: no daily board adapter; use its dedicated history path')
     config = configs[institution]
@@ -181,7 +214,7 @@ def collect(institution, start, end, *, max_pages=150, page_budget=1500, max_not
     receipts = listing['receipts']
     bundle = {'kind': KIND, 'institution_id': institution, 'window': listing['window'], 'checked_at': checked_at,
               'listing': {'status': entry['status'], 'queries': entry['queries'], 'holds': listing['holds'],
-                          'rows': len(entry['rows'])},
+                          'rows': len(entry['rows']), 'row_index': row_index(entry['rows'], institution)},
               'listing_receipts': {}, 'notices': [], 'holds': [], 'skipped': []}
     coverage = {'detail_count': 0, 'attachment_count': 0}
     resolver_cache = {}
@@ -245,7 +278,9 @@ def summary(bundle):
     return {'institution_id': bundle['institution_id'], 'listing_status': bundle['listing']['status'],
             'candidates': bundle['candidate_count'], 'collected': len(bundle['notices']),
             'attachments': bundle['coverage'].get('attachment_count', 0), 'holds': len(bundle['holds']),
-            'by_year': dict(sorted(years.items()))}
+            'by_year': dict(sorted(years.items())),
+            'listing_rows': len(bundle['listing'].get('row_index', [])),
+            'listing_only': bool(bundle.get('listing_only'))}
 
 
 def main():
@@ -278,6 +313,17 @@ def main():
         else:
             lines.append(f"| {r['institution_id']} | {r['listing_status']} | {r['candidates']} | {r['collected']} | "
                          f"{r['attachments']} | {r['holds']} | " + ', '.join(f'{y}:{n}' for y, n in r['by_year'].items()) + ' |')
+    lines += ['', '기간 안 공식 목록 행 전체입니다. `후보`가 아닌 행은 제목 범위 판단(VC·범위 외 등)으로 원문을 받지 않았습니다. 목록만 읽은 기관은 상세·첨부를 받지 않았습니다.', '']
+    for path in sorted(args.out.glob('*.json')):
+        if path.name == 'summary.json':
+            continue
+        b = json.loads(path.read_text())
+        lines += [f"## {b['institution_id']}{' (목록만)' if b.get('listing_only') else ''} 목록 ({len(b['listing']['row_index'])}행)", '']
+        for r in b['listing']['row_index']:
+            mark = '후보' if r['candidate'] else (r['title_scope'] or '-')
+            title = r['title'].replace('|', ' ')
+            lines.append(f"- {r['date']} · {mark} · [{title}]({r['url']})")
+        lines.append('')
     (args.out / 'README.md').write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
 

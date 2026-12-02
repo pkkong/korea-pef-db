@@ -25,6 +25,38 @@ def tp_fetch(detail=TP_DETAIL):
 
 
 class InstitutionHistoryTests(unittest.TestCase):
+    def test_listing_only_board_keeps_every_window_row_without_detail_requests(self):
+        from urllib.parse import parse_qs, urlsplit
+        calls = []
+        def fetch(url):
+            calls.append(url)
+            q = parse_qs(urlsplit(url).query)
+            controls = (f'<input name="keySDate" value="{q["keySDate"][0]}">'
+                        f'<input name="keyEDate" value="{q["keyEDate"][0]}">')
+            rows = ('<table><tr><td><a href="/board.es?bid=0041&act=view&list_no=21" title="2025년 우체국보험 국내 블라인드 PEF 위탁운용사 선정 공고">a</a></td><td>2025-06-02</td></tr>'
+                    '<tr><td><a href="/board.es?bid=0041&act=view&list_no=20" title="우체국예금 국내주식 위탁운용사 선정 공고">b</a></td><td>2024-03-04</td></tr></table>')
+            return ('<html><form>' + controls + '</form>' + rows + '</html>').encode()
+        bundle = history.collect_listing_only('koreapost', '2024-01-01', '2025-12-31', max_pages=1, page_budget=2,
+                                              checked_at=STAMP, fetch_factory=lambda *a: fetch)
+        self.assertTrue(bundle['listing_only'])
+        self.assertEqual(bundle['notices'], [])
+        self.assertTrue(all('act=view' not in u for u in calls))
+        index = bundle['listing']['row_index']
+        self.assertEqual([r['date'] for r in index], ['2025-06-02', '2024-03-04'])
+        self.assertTrue(index[0]['candidate'])
+        self.assertEqual(bundle['candidate_count'], sum(r['candidate'] for r in index))
+        self.assertEqual(history.summary(bundle)['listing_rows'], 2)
+        with self.assertRaises(ValueError):
+            history.collect_listing_only('tp', '2024-01-01', '2025-12-31')
+
+    def test_board_history_bundle_keeps_rows_the_title_filter_set_aside(self):
+        fetch = tp_fetch()
+        bundle = history.collect('tp', '2020-01-01', '2026-11-14', max_pages=3, page_budget=20,
+                                 fetch_factory=lambda c: fetch, checked_at=STAMP)
+        index = bundle['listing']['row_index']
+        self.assertEqual(len(index), bundle['listing']['rows'])
+        self.assertEqual(sum(r['candidate'] for r in index), bundle['candidate_count'])
+
     def test_history_walk_collects_and_validates_with_shared_daily_steps(self):
         fetch = tp_fetch()
         bundle = history.collect('tp', '2020-01-01', '2026-11-14', max_pages=3, page_budget=20,
