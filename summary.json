@@ -1,0 +1,66 @@
+[
+  {
+    "institution_id": "koreapost",
+    "listing_status": "source_error",
+    "candidates": 0,
+    "collected": 0,
+    "attachments": 0,
+    "holds": 0,
+    "by_year": {},
+    "listing_rows": 0,
+    "listing_only": true
+  },
+  {
+    "institution_id": "kbiz",
+    "listing_status": "observed_query_boundary",
+    "candidates": 7,
+    "collected": 7,
+    "attachments": 6,
+    "holds": 1,
+    "by_year": {
+      "2024": 5,
+      "2025": 2
+    },
+    "listing_rows": 11,
+    "listing_only": false
+  },
+  {
+    "institution_id": "kexim",
+    "listing_status": "observed_query_boundary",
+    "candidates": 20,
+    "collected": 0,
+    "attachments": 0,
+    "holds": 0,
+    "by_year": {},
+    "listing_rows": 85,
+    "listing_only": true
+  },
+  {
+    "institution_id": "kamco",
+    "listing_status": "observed_query_boundary",
+    "candidates": 15,
+    "collected": 15,
+    "attachments": 15,
+    "holds": 0,
+    "by_year": {
+      "2024": 8,
+      "2025": 7
+    },
+    "listing_rows": 17,
+    "listing_only": false
+  },
+  {
+    "institution_id": "kfcc",
+    "listing_status": "observed_query_boundary",
+    "candidates": 5,
+    "collected": 5,
+    "attachments": 4,
+    "holds": 0,
+    "by_year": {
+      "2024": 3,
+      "2025": 2
+    },
+    "listing_rows": 5,
+    "listing_only": false
+  }
+]
