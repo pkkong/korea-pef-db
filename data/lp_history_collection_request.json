@@ -1,14 +1,15 @@
 {
-  "label": "koreapost-2024-2025",
-  "attempt": 25,
+  "label": "koreapost-kgrowth-2024-2025",
+  "attempt": 26,
   "runner": "ubuntu-latest",
   "start": "2024-01-01",
   "end": "2025-12-31",
-  "reason": "우정사업본부 2025 국내 PEF 위탁운용사 선정 공고(list_no=338)·1차 정량평가(340)·우선협상(341)과 2024 국내 PEF 메자닌전략(242·245·269) 원문 상세·첨부를 받는다(크레딧 범위 결정 대비 보존). DB 쓰기·공개 없음.",
+  "reason": "우정사업본부 2025 국내 PEF(338·340·341)·2024 메자닌전략(242·245·269) 원문 재요청(25번째 요청 46975440823은 대기 중 정기 수집에 밀려 취소)과 성장금융 2024·2025 공식 게시판 원문(밸류업 1·2차, IBK 혁신, 기술혁신전문 6호, 하나기업성장 등)을 받는다. 검토 묶음만 만들며 DB 쓰기·공개 없음.",
   "institutions": [
-    "koreapost"
+    "koreapost",
+    "kgrowth"
   ],
-  "max_pages": 30,
-  "page_budget": 300,
-  "max_notices": 40
+  "max_pages": 60,
+  "page_budget": 400,
+  "max_notices": 150
 }
