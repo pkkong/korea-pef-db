@@ -13,6 +13,25 @@ _COUNT = re.compile(r'(\d+)\s*개사\s*(이내|이하)?')
 _RANGE = re.compile(r'펀드별\s*([\d,]+)\s*~\s*([\d,]+)\s*억\s*원')
 
 
+# The selection overview names each offered track: "(1) PEF 항 목 내 용", "(2) 벤처펀드 항 목 내용",
+# "1. 선정 개요 Credit·Distressed 펀드 항 목 내 용" (2024-2호) or "항 목 벤처펀드 위탁운용금액" (2020-2호).
+# PEF mentions elsewhere (출자조건 "PEF/Credit·Distressed 펀드", eligibility examples) are not offers.
+_TRACK = re.compile(r'(PEF|벤처\s*펀드|Credit\s*[·ㆍ]\s*Distressed\s*펀드)\s*항\s*목\s*내\s*용'
+                    r'|항\s*목\s*(PEF|벤처\s*펀드)\s*위탁\s*운용\s*금액', re.I)
+
+
+def offered_tracks(n):
+    """Tracks offered in a 국민연금 국내 사모투자 notice: subset of {'pef', 'venture', 'credit'}."""
+    if n.get('institution_id') != 'nps':
+        return set()
+    tracks = set()
+    for text in [n.get('body', ''), *n.get('attachment_texts', {}).values()]:
+        for m in _TRACK.finditer(text):
+            name = re.sub(r'\s+', '', m[1] or m[2]).lower()
+            tracks.add('pef' if name == 'pef' else 'venture' if name.startswith('벤처') else 'credit')
+    return tracks
+
+
 def _int(value):
     return int(value.replace(',', ''))
 

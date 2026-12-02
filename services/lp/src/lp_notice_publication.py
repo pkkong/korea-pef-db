@@ -250,6 +250,11 @@ def _scope(n):
             and re.search(r'(?<![A-Za-z])VC(?![A-Za-z])', n['title'], re.I)
             and not re.search(r'(?<![A-Za-z])PEF?(?![A-Za-z])', n['title'], re.I)):
         return 'vc_only'
+    # 국민연금 "국내 사모투자" notices offer PEF, 벤처펀드 and Credit·Distressed tracks under one
+    # title; years without a PEF track (2020-2호·2025-1호·2026-1호 벤처펀드, 2024-2호 Credit) are not PE.
+    tracks = nps_terms.offered_tracks(n)
+    if tracks and 'pef' not in tracks:
+        return 'vc_only' if tracks == {'venture'} else 'outside'
     # Co-investments, project funds and private debt are distinct product scope.
     if re.search(r'공동투자|프로젝트|사모대출|대출형|크레딧|부동산|인프라|헤지펀드|private\s*debt|평가\s*기관\s*선정'
                  r'|개발\s*(?:블라인드\s*)?펀드|개발사업|PF\s*사업장', n['title'], re.I):
