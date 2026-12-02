@@ -133,6 +133,14 @@ def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=
     if institution not in inventory.CORE or institution == 'kgrowth':
         raise ValueError(f'{institution}: no listing-only history path')
     checked_at = checked_at or datetime.now(timezone.utc).isoformat()
+    if fetch_factory is None and institution == 'koreapost':
+        # The default session is refused at the TLS handshake (observed 2026-12-03); the daily
+        # collector's fetch keeps certificate verification and adds the older server ciphers.
+        try:
+            from .collect_koreapost_program import _get as koreapost_get
+        except ImportError:
+            from collect_koreapost_program import _get as koreapost_get
+        fetch_factory = lambda *a: koreapost_get
     listing = inventory.audit({'programs': []}, as_of=end, max_pages=max_pages, page_budget=page_budget,
                               configs={}, scope={'confirmed_institution_ids': [institution], 'priority_verification_ids': []},
                               fetch_factory=fetch_factory, independent=True, start=start)
