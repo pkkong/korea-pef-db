@@ -96,7 +96,14 @@ def board_table(programs, amount, mark_html):
             count = f'{len(reported["managers"])}곳<small>보도 기준</small>'
             count_sort = len(reported['managers'])
         else:
-            gps = ''
+            result_urls = [e['url'] for e in p['events'] if e['type'] in ('선정 결과', '최종 선정')]
+            if status == '선정 없음':
+                gps = '<span class="board-none">선정 없음</span>'
+            elif result_urls:
+                # The official result exists but its roster is not yet structured: point to it.
+                gps = f'<a class="board-source" href="{h(result_urls[-1])}" target="_blank" rel="noopener">결과 원문 ↗</a>'
+            else:
+                gps = ''
             count = h(planned) + ('<small>예정</small>' if planned else '')
             count_sort = 0
         scope = '<small class="board-scope">PE·VC 공동</small>' if p.get('mixed_scope') else ''
@@ -217,6 +224,7 @@ BOARD_CSS = '''
 .lp-sample .board-gps{list-style:none;margin:0;padding:0;white-space:normal;min-width:180px}.lp-sample .board-gps li{line-height:1.45}
 .lp-sample .board-gps a{text-decoration:none;color:var(--text)}.lp-sample .board-gps small{display:inline!important;margin-left:4px}
 .lp-sample .board-gps.reported li{color:var(--secondary)}
+.lp-sample .board-source{font-size:12.5px;color:var(--secondary);text-decoration:none}.lp-sample .board-source:hover{text-decoration:underline}.lp-sample .board-none{font-size:12.5px;color:var(--secondary)}
 .lp-sample .matrix-gp{position:sticky;left:0;z-index:1;background:#fff;text-align:left!important;min-width:170px}.lp-sample .matrix-table thead th:not(.matrix-gp){min-width:64px;max-width:96px;white-space:normal;word-break:keep-all;line-height:1.3}
 .lp-sample .matrix-table thead th{text-align:center}.lp-sample .matrix-table thead th a{text-decoration:none;color:var(--secondary)}
 .lp-sample .matrix-table tbody th a{text-decoration:none;font-weight:600;color:var(--text)}

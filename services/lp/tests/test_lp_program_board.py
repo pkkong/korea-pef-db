@@ -53,6 +53,14 @@ class BoardTests(unittest.TestCase):
         self.assertIn('data-year="2025" href="program-a-2025-1.html"', matrix)
         self.assertNotIn('교직원공제회</a></th>', matrix)
 
+    def test_result_without_structured_roster_links_to_the_official_result(self):
+        url = 'https://www.example.go.kr/notice/'
+        unnamed = program('c-2026-1', 'kdb', '산업은행', '선정 결과 발표',
+                          [{'date': '2026-04-15', 'type': '모집 공고', 'title': '모집', 'url': url + '4'},
+                           {'date': '2026-05-27', 'type': '선정 결과', 'title': '결과', 'url': url + '5'}])
+        index = self.render([unnamed])['index.html']
+        self.assertIn(f'class="board-source" href="{url}5"', index)
+
 
 if __name__ == '__main__':
     unittest.main()
