@@ -39,6 +39,7 @@ try:
     from . import lp_kdb_policy_reopen as kdb_reopen
     from . import lp_kdb_nuclear_terms as kdb_nuclear
     from . import lp_kdb_media_terms as kdb_media
+    from . import lp_result_tables as result_tables
     from . import lp_kdb_innovation_terms as kdb_innovation
     from . import lp_kdb_growth_support_terms as kdb_growth_support
     from . import lp_kdb_growth_support_2024 as kdb_growth_support_2024
@@ -72,6 +73,7 @@ except ImportError:
     import lp_kdb_policy_reopen as kdb_reopen
     import lp_kdb_nuclear_terms as kdb_nuclear
     import lp_kdb_media_terms as kdb_media
+    import lp_result_tables as result_tables
     import lp_kdb_innovation_terms as kdb_innovation
     import lp_kdb_growth_support_terms as kdb_growth_support
     import lp_kdb_growth_support_2024 as kdb_growth_support_2024
@@ -756,7 +758,8 @@ def _attach_result_roster(p, members, holds, known=frozenset()):
         else:
             tables = [kdb_result_roster(text, known) or kdb_reopen.result_roster(result, text, p)
                       or kdb_nuclear.result_roster(result, text, p, split_names)
-                      or kdb_media.result_roster(result, text, p, split_names) for text in texts]
+                      or kdb_media.result_roster(result, text, p, split_names)
+                      or result_tables.size_table_roster(text, split_names, GP_SUFFIX_WORDS) for text in texts]
         tables = [t for t in tables if t]
         if len(tables) != 1:
             if tables:
