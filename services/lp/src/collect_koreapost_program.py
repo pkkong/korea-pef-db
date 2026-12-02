@@ -26,6 +26,9 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = ROOT / "data/koreapost_program_review.json"
+# Finished past programs reviewed from pinned official originals (2025~). Each
+# source keeps its own hash; nothing here is inferred from titles or dates.
+HISTORY_REGISTRY = ROOT / "data/koreapost_history_reviews.json"
 BASE = "https://www.kpasset.go.kr"
 LIST_URL = BASE + "/board.es?mid=a10510000000&bid=0041"
 SOURCE_ID = "0041:400"
@@ -259,6 +262,120 @@ def _explicit_empty_listing(raw):
         r"(?:등록된|검색된|조회된)\s*게시물(?:이|은)?\s*없습니다[.]?", _text(html))))
 
 
+def _history_recipes():
+    if not HISTORY_REGISTRY.exists():
+        return []
+    payload = json.loads(HISTORY_REGISTRY.read_text())
+    if payload.get("kind") != "koreapost_history_reviews_v1":
+        raise ValueError("Unexpected Korea Post history review registry")
+    return payload["programs"]
+
+
+def _history_source_ids(recipes=None):
+    recipes = _history_recipes() if recipes is None else recipes
+    return {source["source_id"] for recipe in recipes for source in recipe["sources"]}
+
+
+def _squash(text):
+    return re.sub(r"\s+", "", text or "")
+
+
+_HISTORY_STAGES = {"모집 공고": ("announcement", "모집 공고"),
+                   "서류심사 결과": ("screening", "1차 심사 결과"),
+                   "우선협상대상자": ("preferred", "우선협상대상자")}
+
+
+def _history_project_one(recipe, by_id, checked_at):
+    """Rebuild one reviewed past program from hash-pinned originals only.
+
+    A preferred-bidder roster is never promoted to a final selection, and any
+    changed source, attachment, quote or roster holds the whole program.
+    """
+    sources, seen_events = {}, set()
+    for approved in recipe["sources"]:
+        n = by_id.get(approved["source_id"])
+        if not n:
+            raise ValueError(f"공식 공고 {approved['source_id']} 수집 실패")
+        if (n["title"] != approved["title"] or n["date"] != approved["date"]
+                or _fingerprint(n) != approved["sha256"] or n.get("sha256") != approved["sha256"]):
+            raise ValueError(f"공식 공고 {approved['source_id']} 원문 변경")
+        if n.get("attachment_hashes", {}) != approved["attachment_hashes"]:
+            raise ValueError(f"공식 공고 {approved['source_id']} 첨부 변경")
+        if approved["event"] not in _HISTORY_STAGES or approved["event"] in seen_events:
+            raise ValueError("검토된 단계 유형이 잘못되거나 중복됨")
+        seen_events.add(approved["event"])
+        sources[approved["source_id"]] = (approved, n)
+    for fact in recipe["facts"]:
+        approved, n = sources[fact["source_id"]]
+        location = fact["location"]
+        text = n["body"] if location == "body" else n.get("attachment_texts", {}).get(location, "")
+        if location != "body" and location not in approved["attachment_hashes"]:
+            raise ValueError(f"{fact['field']} 근거 첨부가 검토 원문에 없음")
+        if not fact["quote"] or _squash(fact["quote"]) not in _squash(text):
+            raise ValueError(f"검토된 문구 변경: {fact['field']}")
+    ordered = sorted(sources.values(), key=lambda pair: pair[1]["date"])
+    if ordered[0][0]["event"] != "모집 공고":
+        raise ValueError("모집 공고보다 앞선 후속 단계")
+    year = recipe["year"]
+    if any(n["date"][:4] != year for _, n in ordered):
+        raise ValueError("검토 연도 밖의 단계")
+    p = copy.deepcopy(recipe["program"])
+    p.update({"id": recipe["id"], "institution_id": "koreapost", "institution_name": "우정사업본부",
+              "asset_scope": "국내 PE", "events": [], "schedule_stages": [], "selected_gps": [],
+              "applicants_gps": [], "shortlisted_gps": [], "checked_at": checked_at,
+              "collection_checked_at": checked_at, "status": "모집 공고"})
+    for approved, n in ordered:
+        stage, label = _HISTORY_STAGES[approved["event"]]
+        p["events"].append({"date": n["date"], "type": approved["event"], "title": n["title"], "url": n["url"]})
+        entry = {"stage": stage, "label": label, "original_label": approved["event"], "date": n["date"],
+                 "precision": "date", "status": "confirmed", "source_url": n["url"]}
+        if approved.get("detail"):
+            entry["detail"] = approved["detail"]
+        p["schedule_stages"].append(entry)
+    recruitment = ordered[0][1]
+    if p.get("deadline"):
+        if not p["deadline"].startswith(year):
+            raise ValueError("접수 마감 연도 불일치")
+        p["schedule_stages"].append({"stage": "application", "label": "접수 마감", "original_label": "제안서 접수 마감",
+                                     "date": p["deadline"], "precision": "datetime",
+                                     "status": "announced_deadline", "source_url": recruitment["url"]})
+        p["status"] = "접수 마감" if _deadline_passed(checked_at, p["deadline"]) else "모집 공고"
+    p["schedule_stages"].sort(key=lambda item: (str(item["date"])[:10], item["status"] != "announced_deadline"))
+    if any(approved["event"] == "서류심사 결과" for approved, _ in ordered):
+        p["status"] = "1차 심사 결과"
+    preferred = recipe.get("preferred")
+    if preferred:
+        approved, n = sources[preferred["source_id"]]
+        if approved["event"] != "우선협상대상자":
+            raise ValueError("우선협상 명단이 우선협상 단계 원문이 아님")
+        body = _squash(n["body"])
+        if not all(_squash(q) in body for q in preferred["quotes"]):
+            raise ValueError("우선협상 근거 문구 변경")
+        if "최종선정" not in body or re.search(r"최종선정(?:완료|결과|확정)", body):
+            raise ValueError("우선협상 단계의 최종 여부 불명확")
+        names = [name for league in preferred["rosters"].values() for name in league]
+        if (not names or len(set(map(_squash, names))) != len(names)
+                or any(_squash(name) not in body for name in names)):
+            raise ValueError("우선협상 명단 근거 불일치")
+        p["preferred_gps"] = names
+        p["gp_tracks"] = {name: league for league, members in preferred["rosters"].items() for name in members}
+        p["manager_list_sources"] = {"preferred_gps": n["url"]}
+        p["status"] = "우선협상대상자"
+    p["review_evidence"] = recipe["facts"]
+    return p
+
+
+def _history_project(notices, checked_at):
+    by_id = {n["source_id"]: n for n in notices}
+    programs, holds = [], []
+    for recipe in _history_recipes():
+        try:
+            programs.append(_history_project_one(recipe, by_id, checked_at))
+        except (ValueError, KeyError, TypeError, IndexError) as error:
+            holds.append({"program_id": recipe["id"], "reason": str(error)})
+    return programs, holds
+
+
 def _related(title):
     compact = re.sub(r"\s+", "", title).casefold()
     return ("우체국" in compact and "국내" in compact and "블라인드pef" in compact
@@ -284,7 +401,8 @@ def _recruitment_title(title):
 
 def discovery_candidates(notices):
     recipe = json.loads(REGISTRY.read_text())
-    approved = {SOURCE_ID} | {s["source_id"] for s in recipe.get("stages", [])}
+    approved = ({SOURCE_ID} | {s["source_id"] for s in recipe.get("stages", [])}
+                | _history_source_ids())
     return [{"institution_id": "koreapost", "source_id": n["source_id"],
              "title": n["title"], "date": n["date"], "url": n["url"]}
             for n in notices if n["source_id"] not in approved
@@ -443,7 +561,8 @@ def _reviewed_project(notices: list[dict], checked_at: str) -> tuple[list[dict],
         text = pdf_text if fact["source"] == "pdf" else source["body"]
         if fact["quote"] not in text:
             return hold(f"검토된 문구 변경: {fact['field']}")
-    approved_ids = {SOURCE_ID} | {s["source_id"] for s in recipe.get("stages", [])}
+    approved_ids = ({SOURCE_ID} | {s["source_id"] for s in recipe.get("stages", [])}
+                    | _history_source_ids())
     if any(n["source_id"] not in approved_ids and _current_program_title(n["title"]) for n in notices):
         return hold("새 단계 공고 연결·GP 명단 검토 필요")
     program = copy.deepcopy(recipe["program"])
@@ -502,6 +621,8 @@ def _reviewed_project(notices: list[dict], checked_at: str) -> tuple[list[dict],
 
 def project(notices: list[dict], checked_at: str) -> tuple[list[dict], list[dict]]:
     programs, holds = _reviewed_project(notices, checked_at)
+    history_programs, history_holds = _history_project(notices, checked_at)
+    programs, holds = programs + history_programs, holds + history_holds
     try:
         from .koreapost_coinvestment_preferred import validate_detail_proof, validate_attachment_proof
     except ImportError:
@@ -523,7 +644,8 @@ def project(notices: list[dict], checked_at: str) -> tuple[list[dict], list[dict
 
 def _suggestions(notices):
     candidates = []
-    approved_ids = {SOURCE_ID} | {s["source_id"] for s in json.loads(REGISTRY.read_text()).get("stages", [])}
+    approved_ids = ({SOURCE_ID} | {s["source_id"] for s in json.loads(REGISTRY.read_text()).get("stages", [])}
+                    | _history_source_ids())
     for notice in notices:
         if notice["source_id"] in approved_ids or not _current_program_title(notice["title"]):
             continue
@@ -585,8 +707,11 @@ def collect(seed_program: dict, checked_at: str, fetch=None) -> dict:
     discovered.setdefault("400", seed_program["title"])
     for stage in recipe.get("stages", []):
         discovered.setdefault(stage["source_id"].split(":")[-1], stage["title"])
+    history_ids = _history_source_ids()
+    for source_id in history_ids:
+        discovered.setdefault(source_id.split(":")[-1], "")
     notices = []
-    reviewed_ids = {SOURCE_ID} | {s["source_id"] for s in recipe.get("stages", [])}
+    reviewed_ids = {SOURCE_ID} | {s["source_id"] for s in recipe.get("stages", [])} | history_ids
     for number in sorted(discovered, key=int):
         url = f"{BASE}/board.es?mid=a10510000000&bid=0041&act=view&list_no={number}"
         raw_detail = fetch(url)

@@ -95,13 +95,15 @@ class CapturePreferredTests(unittest.TestCase):
     def test_priority_reload_keeps_raw_failure_signal_and_other_public_program(self):
         from services.lp.src import collect_koreapost_program as collector
         source,p=fixture();source['notices'][0]['attachment_proofs'][source['notices'][0]['attachments'][0]]['sha256']='f'*64
-        with patch.object(collector,'_reviewed_project',return_value=([p],[])):
+        with patch.object(collector,'_reviewed_project',return_value=([p],[])), \
+                patch.object(collector,'_history_recipes',return_value=[]):
             programs,holds=collector.project(source['notices'],'2026-11-10T03:00:00+09:00')
         self.assertEqual(programs,[p]);self.assertEqual(len(holds),1)
         self.assertEqual(holds[0]['stage'],'institution_attachment_text')
         for n in source['notices']:
             n.pop('detail_proof');n.pop('attachment_proofs',None)
-        with patch.object(collector,'_reviewed_project',return_value=([p],[])):
+        with patch.object(collector,'_reviewed_project',return_value=([p],[])), \
+                patch.object(collector,'_history_recipes',return_value=[]):
             self.assertEqual(collector.project(source['notices'],'2026-11-10T03:00:00+09:00'),([p],[]))
 
     def test_success_counts_and_approval_flags_cannot_be_forged(self):

@@ -1,0 +1,188 @@
+{
+  "kind": "koreapost_history_reviews_v1",
+  "programs": [
+    {
+      "id": "koreapost-2025-domestic-pe",
+      "year": "2025",
+      "reviewed_at": "2026-12-03",
+      "review_note": "과거 수집 46978485630(브랜치 lp-history-bundles-koreapost-kgrowth-2024-2025)의 우본 원문과 첨부 지문으로 검토. 최종 선정 공고는 2025-01-01~2025-12-31 공식 목록에 없음.",
+      "sources": [
+        {
+          "source_id": "0041:338",
+          "event": "모집 공고",
+          "title": "[우정사업본부 공고 2025-90호] 2025년 우체국금융 국내 PEF 위탁운용사 선정 공고",
+          "date": "2025-09-10",
+          "sha256": "7e134470d792ceb83364fb29928be04aad535f8725ba36f100d2a6d71acaf9fa",
+          "attachment_hashes": {
+            "https://www.kpasset.go.kr/download.es?filename=1757464021616.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20PEF%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=1": "75dbcd0712d4eb0de5ccad39989633bb9742fb1dbc420d76183eeb75bc6e000b",
+            "https://www.kpasset.go.kr/download.es?filename=1757464021626.hwp&filenameOrg=%28%EB%B3%84%EC%B2%A81%29%202025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20PEF%20%EC%A0%9C%EC%95%88%EC%84%9C.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=2": "c465bb94034d481c90d48548e47e0967ad225480a9afab2d42c815062f65a535",
+            "https://www.kpasset.go.kr/download.es?filename=1757464021632.xlsx&filenameOrg=%28%EB%B3%84%EC%B2%A82%29%202025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20PEF%20%EC%97%91%EC%85%80%20%EC%A0%9C%EC%B6%9C%EC%96%91%EC%8B%9D.xlsx&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=3": "f5063059e1c1a9d383b431a4fb40844bb8b0b68680328a59d78079879720112c"
+          }
+        },
+        {
+          "source_id": "0041:340",
+          "event": "서류심사 결과",
+          "title": "우체국금융 국내 블라인드 PEF 위탁운용사 선정 1차 정량평가 결과 안내",
+          "date": "2025-10-02",
+          "sha256": "8de53e76f7f33c60b0e17645a956750a2156072ed7ccf014177e66dec7de6480",
+          "attachment_hashes": {},
+          "detail": "2차 정성평가 대상 개별 통지(명단 비공개)"
+        },
+        {
+          "source_id": "0041:341",
+          "event": "우선협상대상자",
+          "title": "우체국금융 국내 블라인드 PEF 위탁운용사 선정 우선협상대상자 안내",
+          "date": "2025-10-20",
+          "sha256": "1e6f8f07daf66d43d68a66f12c3a2cb5c67757d50a34c6de9e2de0972de3edc1",
+          "attachment_hashes": {}
+        }
+      ],
+      "facts": [
+        {
+          "field": "investment_structure",
+          "source_id": "0041:338",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1757464021616.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20PEF%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=1",
+          "quote": "기관전용 사모집합투자기구 및 이를 운용할 수 있는 업무집행사원"
+        },
+        {
+          "field": "venture_fund_excluded",
+          "source_id": "0041:338",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1757464021616.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20PEF%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=1",
+          "quote": "창업·벤처전문 사모집합투자기구 제외"
+        },
+        {
+          "field": "blind",
+          "source_id": "0041:338",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1757464021616.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20PEF%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=1",
+          "quote": "(펀드구조) 블라인드 방식"
+        },
+        {
+          "field": "commitment_amount",
+          "source_id": "0041:338",
+          "location": "body",
+          "quote": "투자규모 : 총 2,500억원 이내(우체국예금·보험)"
+        },
+        {
+          "field": "manager_count",
+          "source_id": "0041:338",
+          "location": "body",
+          "quote": "선정 운용사 수 : 중형 및 소형리그 총 7개사 내외"
+        },
+        {
+          "field": "strategy",
+          "source_id": "0041:338",
+          "location": "body",
+          "quote": "투자전략 : 경영권인수(Buyout) 및 성장금융(Growth Capital) 전략"
+        },
+        {
+          "field": "deadline",
+          "source_id": "0041:338",
+          "location": "body",
+          "quote": "제안서 접수 마감일 : 2025. 9. 22.(월) 15시"
+        },
+        {
+          "field": "league_mid",
+          "source_id": "0041:338",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1757464021616.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20PEF%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=1",
+          "quote": "중형2,500억 초과"
+        },
+        {
+          "field": "league_small",
+          "source_id": "0041:338",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1757464021616.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20PEF%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=1",
+          "quote": "소형1,000억 ~ 2,500억 이하"
+        },
+        {
+          "field": "allocation",
+          "source_id": "0041:338",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1757464021616.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20PEF%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=1",
+          "quote": "리그별 순위별 차등 약정(투자심의회를 통해 최종 확정 예정)"
+        },
+        {
+          "field": "minimum_fund",
+          "source_id": "0041:338",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1757464021616.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20PEF%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=1",
+          "quote": "최소 결성규모 1,000억원 이상"
+        },
+        {
+          "field": "small_league_loc",
+          "source_id": "0041:338",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1757464021616.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20PEF%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=1",
+          "quote": "소형리그 운용사는 공적 금융 및 정책 투자기관(국책은행, 연기금, 공제회, 중앙회 등) 출자 확약(LOC) 확보 필수"
+        },
+        {
+          "field": "sme",
+          "source_id": "0041:338",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1757464021616.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20PEF%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=1",
+          "quote": "중소·중견기업 50% 이상 투자"
+        },
+        {
+          "field": "ai",
+          "source_id": "0041:338",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1757464021616.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EA%B8%88%EC%9C%B5%20%EA%B5%AD%EB%82%B4%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20PEF%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=338&seq=1",
+          "quote": "‘AI 관련 산업 분야’에 우체국금융 약정액의 40% 이상 투자"
+        },
+        {
+          "field": "screening_notice",
+          "source_id": "0041:340",
+          "location": "body",
+          "quote": "2차 정성평가 대상 운용사에게 개별 통지하였습니다"
+        }
+      ],
+      "program": {
+        "title": "2025년 우체국금융 국내 블라인드 PEF 위탁운용사 선정",
+        "display_title": "2025 국내 블라인드 PEF",
+        "commitment_amount_krw": 250000000000,
+        "commitment_label": "총 2,500억원 이내",
+        "manager_count_label": "7개사 내외",
+        "deadline": "2025-09-22T15:00:00+09:00",
+        "summary": "중형·소형리그 총 2,500억원 이내 · 7개사 내외 · 2025년 10월 우선협상대상자 7곳",
+        "verification_method": "기관 공식 게시글 본문·공고 PDF 직접 확인",
+        "verifiedfacts": [
+          "우체국예금·보험 총 2,500억원 이내, 중형·소형리그 총 7개사 내외",
+          "중형리그 결성규모 2,500억원 초과, 소형리그 1,000억~2,500억원 이하(설정목표액 기준)",
+          "운용사별 약정은 리그별 순위에 따라 차등(투자심의회에서 최종 확정)",
+          "기관전용 사모집합투자기구·블라인드 방식, 창업·벤처전문 사모집합투자기구 제외",
+          "공식 접수마감 2025-09-22 15시"
+        ],
+        "unknowns": [
+          "최종 선정 결과와 운용사별 약정액은 공식 게시판에서 확인되지 않음(우선협상대상자 안내까지 확인)",
+          "1차 정량평가 통과 운용사는 개별 통지로 명단 비공개"
+        ],
+        "primary_investment": {
+          "text": "경영권인수(Buyout) 및 성장금융(Growth Capital). 중소·중견기업 50% 이상, AI 관련 산업에 우체국금융 약정액의 40% 이상.",
+          "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0041&act=view&list_no=338",
+          "source_page": "공고 PDF 1~2페이지",
+          "verified": true,
+          "items": [
+            "Buyout·Growth Capital 전략",
+            "중소·중견기업 50% 이상",
+            "AI 관련 산업에 우체국금융 약정액의 40% 이상",
+            "최소 결성규모 1,000억원, 소형리그는 공적 출자기관 LOC 필수"
+          ]
+        }
+      },
+      "preferred": {
+        "source_id": "0041:341",
+        "quotes": [
+          "(중형리그) bnw인베스트먼트, H&Q에쿼티파트너스, KCGI, 케이엘앤파트너스, 헬리오스PE (가나다 순)",
+          "(소형리그) 에이치PE, 이상파트너스-IBK캐피탈 (가나다 순)",
+          "운용사 실사 및 투자심의회를 거쳐 최종 선정 예정"
+        ],
+        "rosters": {
+          "중형리그": [
+            "bnw인베스트먼트",
+            "H&Q에쿼티파트너스",
+            "KCGI",
+            "케이엘앤파트너스",
+            "헬리오스PE"
+          ],
+          "소형리그": [
+            "에이치PE",
+            "이상파트너스-IBK캐피탈"
+          ]
+        }
+      }
+    }
+  ]
+}

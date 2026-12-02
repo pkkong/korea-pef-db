@@ -22,6 +22,10 @@ class KoreaPostReviewTests(unittest.TestCase):
                        "body": r["source_body"], "sha256": r["sha256"],
                        "attachment_hashes": r["attachment_hashes"],
                        "attachment_texts": {r["pdf_url"]: " ".join(f["quote"] for f in r["facts"] if f["source"] == "pdf")}}
+        # Past reviewed programs have their own tests below.
+        patcher = patch.object(post, "_history_recipes", return_value=[])
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_approved_notice_has_deadline_schedule_and_no_gp(self):
         programs, holds = project([self.notice], "2026-10-03T00:00:00+09:00")
@@ -157,7 +161,8 @@ class KoreaPostReviewTests(unittest.TestCase):
             return (f'<p class="title">{title}</p><th>작성일시</th><td>{date_value} 09:00</td>'
                     '<td colspan="4" class="tb_contents">공식 본문</td>').encode()
         seed = {'id': post.PROGRAM_ID, 'title': self.recipe['program']['title']}
-        with patch.object(post, 'project', return_value=([], [])):
+        with patch.object(post, 'project', return_value=([], [])), \
+                patch.object(post, '_history_recipes', return_value=[]):
             return post.collect(seed, checked, fetch=fetch), requests
 
     def test_rolling_window_uses_aware_korean_dates_and_exactly_365_days(self):
@@ -327,3 +332,66 @@ class KoreaPostTlsFallbackTests(unittest.TestCase):
              patch.object(post.time, 'sleep'), self.assertRaises(URLError):
             post._get(post.LIST_URL)
         self.assertEqual(opener.call_count, 4)
+
+
+class KoreaPostHistoryReviewTests(unittest.TestCase):
+    """Reviewed past programs are rebuilt only from their pinned originals."""
+
+    def setUp(self):
+        self.recipe = post._history_recipes()[0]
+        quotes = {}
+        for fact in self.recipe["facts"]:
+            quotes.setdefault((fact["source_id"], fact["location"]), []).append(fact["quote"])
+        preferred = self.recipe["preferred"]
+        quotes.setdefault((preferred["source_id"], "body"), []).extend(preferred["quotes"])
+        self.notices = []
+        for source in self.recipe["sources"]:
+            number = source["source_id"].split(":")[1]
+            n = {"source_id": source["source_id"], "title": source["title"], "date": source["date"],
+                 "url": f"{post.BASE}/board.es?mid=a10510000000&bid=0041&act=view&list_no={number}",
+                 "body": "\n".join(quotes.get((source["source_id"], "body"), [])),
+                 "attachments": list(source["attachment_hashes"]),
+                 "attachment_hashes": dict(source["attachment_hashes"]),
+                 "attachment_texts": {url: " ".join(quotes.get((source["source_id"], url), []))
+                                      for url in source["attachment_hashes"]}}
+            n["sha256"] = post._fingerprint(n)
+            source["sha256"] = n["sha256"]
+            self.notices.append(n)
+        patcher = patch.object(post, "_history_recipes", return_value=[self.recipe])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_preferred_roster_is_published_as_pre_final_with_leagues(self):
+        programs, holds = post._history_project(self.notices, "2026-12-03T00:00:00+09:00")
+        self.assertEqual(holds, [])
+        p = programs[0]
+        self.assertEqual(p["id"], "koreapost-2025-domestic-pe")
+        self.assertEqual(p["status"], "우선협상대상자")
+        self.assertEqual(p["selected_gps"], [])
+        self.assertEqual(len(p["preferred_gps"]), 7)
+        self.assertEqual(p["gp_tracks"]["이상파트너스-IBK캐피탈"], "소형리그")
+        self.assertEqual(p["manager_list_sources"]["preferred_gps"], self.notices[2]["url"])
+        self.assertEqual([e["type"] for e in p["events"]], ["모집 공고", "서류심사 결과", "우선협상대상자"])
+        self.assertEqual(p["commitment_amount_krw"], 250000000000)
+
+    def test_changed_source_attachment_quote_or_roster_holds_program(self):
+        def mutate(index, key, value, refresh=True):
+            notices = copy.deepcopy(self.notices)
+            notices[index][key] = value
+            if refresh:
+                notices[index]["sha256"] = post._fingerprint(notices[index])
+            return notices
+        pdf = next(iter(self.notices[0]["attachment_hashes"]))
+        cases = [mutate(2, "body", self.notices[2]["body"].replace("KCGI", "KCG")),
+                 mutate(0, "attachment_hashes", {**self.notices[0]["attachment_hashes"], pdf: "0" * 64}, False),
+                 mutate(0, "attachment_texts", {pdf: "창업·벤처전문 사모집합투자기구 포함"}, False),
+                 mutate(2, "body", self.notices[2]["body"].replace("최종 선정 예정", "최종 선정 완료")),
+                 self.notices[:2]]
+        for notices in cases:
+            programs, holds = post._history_project(notices, "2026-12-03T00:00:00+09:00")
+            self.assertEqual(programs, [])
+            self.assertEqual(holds[0]["program_id"], "koreapost-2025-domestic-pe")
+
+    def test_reviewed_history_notices_do_not_hold_current_program_or_become_candidates(self):
+        self.assertEqual(post.discovery_candidates(self.notices), [])
+        self.assertEqual(post._suggestions(self.notices), [])
