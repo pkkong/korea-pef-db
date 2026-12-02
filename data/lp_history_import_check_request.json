@@ -1,9 +1,9 @@
 {
   "kind": "lp_history_import_check_request_v1",
-  "institution_id": "kdb",
-  "bundle_commit": "c9b8fd866a4492b88cf476801f95e2d2ee3b7e4d",
-  "bundle_sha256": "27cc9055b22fed472be820d19a5b6d048031da23ce5a969aa2f1da62ecdfdcc3",
-  "candidate_sha256": "c76064bcc7db72cc4fa886ff70e49c7fb7f840be1dadfc7511dd70721b4441b5",
-  "candidate_checked_at": "2026-12-02T10:30:00+00:00",
-  "reason": "신한자산운용 주관 2023년 2차 성장지원 매칭의 최초 공고·지원 현황·재공고·최종 접수·서류심사·선정 2팀을 한 사업으로 읽기 전용 검증한다. pypdf 6.10의 붙은 출자표 판독을 반영한 재검증이며 기존 사업 주소·별칭·운용사 이력·저장 크기 보존을 확인한다."
+  "institution_id": "kfcc",
+  "bundle_commit": "f9225e09aba47213cce871519316e56f6038e6bd",
+  "bundle_sha256": "5ec74ce2228f9278c1528e62cff0f8de2fd201d5ab538080b6373fb47f81d6a6",
+  "candidate_sha256": "567a98f36ac6066091f44fccdea5af886e443ef924417e895b83aca89deaf8c0",
+  "candidate_checked_at": "2026-12-02T20:00:00+00:00",
+  "reason": "새마을금고 2024-08-30 위탁펀드형 대체투자 공고의 국내 Equity(Buyout·Growth) 1,000억원 이내·2개사 리그만 PE로 공개하는지(Credit 4,000억원 제외), 2025 공개 사업과 기존 사업 주소·별칭·운용사 이력·저장 크기 보존을 읽기 전용으로 검증한다."
 }
