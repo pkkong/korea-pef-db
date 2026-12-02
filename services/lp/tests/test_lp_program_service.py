@@ -89,10 +89,11 @@ class ProgramListPresentation(unittest.TestCase):
         self.assertIn('11.16 마감<span class="program-dday" data-lp-dday="2026-11-16">', index)
         self.assertIn('<span class="program-status open">접수 중', index)
         self.assertNotIn('서류심사 결과</', index); self.assertNotIn('선정 결과 발표', index)
-        options = index.split('aria-label="진행 상태">', 1)[1].split('</select>', 1)[0]
-        self.assertEqual(options.count('<option>'), 4)
-        self.assertLess(options.index('접수 중'), options.index('1차 심사 결과'))
-        self.assertLess(options.index('1차 심사 결과'), options.index('선정 완료'))
+        # Phase tabs replace the old status dropdown: 접수 중·심사 중·결과 발표 counts.
+        self.assertNotIn('aria-label="진행 상태"', index)
+        self.assertIn('data-phase="open" aria-selected="false">접수 중 <span>1</span>', index)
+        self.assertIn('data-phase="review" aria-selected="false">심사 중 <span>2</span>', index)
+        self.assertIn('data-phase="done" aria-selected="false">결과 발표 <span>1</span>', index)
         self.assertIn('class="badge">1차 심사 결과<', pages['program-recent.html'])
 
     def test_one_institution_name_and_unallocated_total_hidden(self):
@@ -341,7 +342,8 @@ class InstitutionYearComparison(unittest.TestCase):
             self.assertNotIn(value, other)
             self.assertNotIn(value, self.row(page, 'press'))
         self.assertIn('결과 보도', self.row(page, 'press'))
-        self.assertIn('<h2>선정 운용사</h2>', page)
+        self.assertIn('<summary><h2>선정 운용사 <span>', page)
+        self.assertLess(page.index('연도별'), page.index('class="institution-gps"'))
 
     def test_year_rows_keep_open_deadline_priority_and_escape_source_words(self):
         early = self.program('early', '접수 중', 'test', '테스트기관', '2026-11-20', event='2026-10-01')

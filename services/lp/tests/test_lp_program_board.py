@@ -47,7 +47,7 @@ class BoardTests(unittest.TestCase):
         self.assertIn('2025.04.01', index)
         self.assertIn('3,000억원', index)
         self.assertIn('href="selected-gp-gp-a.html">가나파트너스', index)
-        self.assertIn('운용사별 선정', index)
+        self.assertIn('href="institution-gp-matrix.html"', index)
         matrix = pages['institution-gp-matrix.html']
         self.assertIn('가나파트너스', matrix)
         self.assertIn('data-year="2025" href="program-a-2025-1.html"', matrix)

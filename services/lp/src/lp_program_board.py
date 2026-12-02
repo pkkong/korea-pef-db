@@ -65,6 +65,16 @@ def _won(label):
     return float(found[1].replace(',', '')) * 10000 if found else 0
 
 
+def _amount_html(label):
+    """'총 350억원 이내' → <b>350억원</b><small>총 · 이내</small>: the figure first, wording kept."""
+    found = re.search(r'[\d,]+(?:\.\d+)?\s*(?:조\s*)?(?:[\d,]+\s*)?억\s*원', label or '')
+    if not found:
+        return h(label or '')
+    rest = (label[:found.start()] + ' ' + label[found.end():]).strip()
+    rest = re.sub(r'\s+', ' ', rest)
+    return f'<b>{h(found[0].replace(" ", ""))}</b>' + (f'<small>{h(rest)}</small>' if rest else '')
+
+
 def board_table(programs, amount, mark_html):
     """A sortable row per program. `amount(p)` returns the list amount already shown in rows."""
     head = ''.join(
@@ -114,12 +124,12 @@ def board_table(programs, amount, mark_html):
             f'<tr class="board-row" data-phase="{phase(status)}" data-status="{h(status)}" '
             f'data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"] + " " + p["institution_name"] + " " + " ".join(g["name"] for g in selected))}">'
             + _cell(title, p['list_title'], cls='board-first')
-            + _cell(f'<span class="board-status{" open" if status == "접수 중" else ""}">{h(status)}</span>', status, '상태')
+            + _cell(f'<span class="board-status {phase(status)}">{h(status)}</span>', status, '상태')
             + _cell(_dot(announced), announced, '공고')
             + _cell(_dot(deadline), deadline, '마감')
             + _cell(_dot(result), result, '결과')
-            + _cell(h(money), _won(money), '출자 예정액', 'board-num')
-            + _cell(h(target), _won(target), '결성 목표', 'board-num')
+            + _cell(_amount_html(money), _won(money), '출자 예정액', 'board-num')
+            + _cell(_amount_html(target), _won(target), '결성 목표', 'board-num')
             + _cell(count, count_sort, '선정', 'board-num')
             + _cell(gps, ' '.join(g['name'] for g in selected), '선정 운용사')
             + '</tr>')
@@ -140,15 +150,15 @@ def phase_tabs(programs):
               '<button type="button" data-view="table" aria-pressed="false">표</button></div>')
 
 
-BOARD_SCRIPT = '''<script>(function(){const q=document.querySelector('.controls input'),s=document.querySelectorAll('.controls select');let ph='all';const wrap=document.querySelector('.board-wrap'),lists=document.querySelectorAll('.program-section');
+BOARD_SCRIPT = '''<script>(function(){const q=document.querySelector('.controls input'),inst=document.querySelector('.controls select');let ph='all';const wrap=document.querySelector('.board-wrap'),lists=document.querySelectorAll('.program-section');
 function setView(v){const t=v==='table';wrap.hidden=!t;lists.forEach(e=>e.classList.toggle('board-off',t));document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===v)));try{localStorage.setItem('lp-view',v)}catch(e){}}
-function match(r){return (r.textContent+' '+r.dataset.search).toLowerCase().includes(q.value.toLowerCase())&&(!s[0].value||r.dataset.status===s[0].value)&&(!s[1].value||r.dataset.institution===s[1].value)&&(ph==='all'||r.dataset.phase===ph)}
+function match(r){return (r.textContent+' '+(r.dataset.search||'')).toLowerCase().includes(q.value.toLowerCase())&&(!inst.value||r.dataset.institution===inst.value)&&(ph==='all'||r.dataset.phase===ph)}
 function run(){let n=0;document.querySelectorAll('.program').forEach(r=>{r.hidden=!match(r);if(!r.hidden)n++});document.querySelectorAll('.program-section').forEach(sec=>{const k=sec.querySelectorAll('.program:not([hidden])').length;sec.hidden=k===0;sec.querySelector('.section-title span').textContent=k});document.querySelectorAll('.board-row').forEach(r=>{r.hidden=!match(r)});document.querySelector('#count').textContent=n+'개 사업';document.querySelector('#empty').hidden=n!==0}
-q.addEventListener('input',run);s.forEach(e=>e.addEventListener('change',run));
+q.addEventListener('input',run);inst.addEventListener('change',run);
 document.querySelectorAll('[data-phase][role=tab]').forEach(b=>b.addEventListener('click',()=>{ph=b.dataset.phase;document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));run()}));
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 let dir={};document.querySelectorAll('[data-sort-key]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.sortKey,num=b.hasAttribute('data-numeric'),body=document.querySelector('.board-table tbody');dir[i]=dir[i]===-1?1:-1;const rows=[...body.rows];rows.sort((a,c)=>{let x=a.cells[i].dataset.sort||'',y=c.cells[i].dataset.sort||'';if(!x&&y)return 1;if(x&&!y)return -1;if(num&&!/-/.test(x+y)){x=+x;y=+y}return (x<y?-1:x>y?1:0)*dir[i]});rows.forEach(r=>body.appendChild(r));document.querySelectorAll('[data-sort-key]').forEach(x=>x.removeAttribute('aria-sort'));b.setAttribute('aria-sort',dir[i]===1?'ascending':'descending')}));
-let v=null;try{v=localStorage.getItem('lp-view')}catch(e){}setView(v||(window.matchMedia('(min-width:900px)').matches?'table':'list'))})();</script>'''
+let v=null;try{v=localStorage.getItem('lp-view')}catch(e){}if(window.matchMedia('(max-width:600px)').matches){wrap.hidden=true;lists.forEach(e=>e.classList.remove('board-off'))}else{setView(v||(window.matchMedia('(min-width:900px)').matches?'table':'list'))}})();</script>'''
 
 
 def gp_matrix(groups, as_of):
@@ -195,14 +205,17 @@ q.addEventListener('input',run);document.querySelectorAll('.matrix-years button'
 
 
 BOARD_CSS = '''
-.lp-sample .board-bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin:-8px 0 12px}
-.lp-sample .board-phases,.lp-sample .board-views{display:flex;flex-wrap:wrap;gap:6px}
+.lp-sample .index-controls{grid-template-columns:minmax(0,1fr) 200px}
+.lp-sample .board-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 12px}
+.lp-sample .board-phases,.lp-sample .board-views{display:flex;gap:6px;flex-shrink:0}
+.lp-sample .board-bar .board-phases{overflow-x:auto;scrollbar-width:none;flex-shrink:1;min-width:0}.lp-sample .board-bar .board-phases::-webkit-scrollbar{display:none}
+.lp-sample .board-phases button,.lp-sample .board-views button{white-space:nowrap}
 .lp-sample .board-phases button,.lp-sample .board-views button{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--separator);background:#fff;color:var(--secondary);border-radius:999px;padding:5px 12px;cursor:pointer}
 .lp-sample .board-phases button span{color:var(--tertiary);font-weight:600;margin-left:2px}
 .lp-sample .board-phases [aria-selected=true],.lp-sample .board-phases [aria-pressed=true],.lp-sample .board-views [aria-pressed=true]{background:var(--text);border-color:var(--text);color:#fff}
 .lp-sample .board-phases [aria-selected=true] span,.lp-sample .board-phases [aria-pressed=true] span{color:#d4d4d4}
 .lp-sample .board-off{display:none}
-.lp-sample .board-wrap,.lp-sample .matrix-wrap{overflow:auto;border-top:1px solid var(--separator);max-height:calc(100vh - 150px)}
+.lp-sample .board-wrap,.lp-sample .matrix-wrap{overflow:auto;border-top:1px solid var(--separator);max-height:calc(100vh - 190px);margin-bottom:24px}
 .lp-sample .board-wrap{width:min(1320px,calc(100vw - 32px));margin-left:calc(50% - min(660px,50vw - 16px))}
 .lp-sample table.board-table,.lp-sample table.matrix-table{table-layout:auto;border-collapse:separate;border-spacing:0}
 .lp-sample table.board-table{min-width:1180px;width:100%}.lp-sample table.matrix-table{width:auto;min-width:0}
@@ -219,7 +232,9 @@ BOARD_CSS = '''
 .lp-sample .board-institution{display:block;font-size:11.5px;color:var(--secondary);text-decoration:none}
 .lp-sample .board-title{display:block;font-weight:600;font-size:13.5px;line-height:1.38;text-decoration:none;color:var(--text)}
 .lp-sample .board-title:hover,.lp-sample .board-gps a:hover,.lp-sample .matrix-table a:hover{text-decoration:underline}
-.lp-sample .board-status{font-size:12px;font-weight:600;color:var(--secondary)}.lp-sample .board-status.open{color:#c4322a}
+.lp-sample .board-status{font-size:12px;font-weight:600;color:var(--secondary)}.lp-sample .board-status:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:2px;background:#c8c8cc}
+.lp-sample .board-status.open{color:#c4322a}.lp-sample .board-status.open:before{background:#c4322a}.lp-sample .board-status.review:before{background:#d08a1a}.lp-sample .board-status.done:before{background:#2f7d4f}
+.lp-sample .board-num b{font-weight:600}.lp-sample .board-num small{white-space:normal}
 .lp-sample .board-num{text-align:right;font-variant-numeric:tabular-nums}
 .lp-sample .board-gps{list-style:none;margin:0;padding:0;white-space:normal;min-width:180px}.lp-sample .board-gps li{line-height:1.45}
 .lp-sample .board-gps a{text-decoration:none;color:var(--text)}.lp-sample .board-gps small{display:inline!important;margin-left:4px}
@@ -232,5 +247,5 @@ BOARD_CSS = '''
 .lp-sample .matrix-total{font-weight:700;text-align:center}
 .lp-sample .matrix-note{font-size:12px;color:var(--secondary);margin:10px 0}
 .lp-sample .matrix-years{margin:0 0 4px}
-@media(max-width:600px){.lp-sample .board-first{min-width:200px;max-width:220px}.lp-sample .board-wrap,.lp-sample .matrix-wrap{max-height:none;width:100vw;margin-left:-14px}.lp-sample table.board-table{min-width:980px}}
+@media(max-width:600px){.lp-sample .board-views{display:none}.lp-sample .board-phases button{padding:5px 10px;font-size:12.5px}.lp-sample .index-controls{grid-template-columns:minmax(0,1fr) 128px}.lp-sample .index-controls input{grid-column:auto}.lp-sample .board-first{min-width:200px;max-width:220px}.lp-sample .board-wrap,.lp-sample .matrix-wrap{max-height:none;width:100vw;margin-left:-14px}.lp-sample table.board-table{min-width:980px}}
 '''

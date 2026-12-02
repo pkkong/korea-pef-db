@@ -306,7 +306,7 @@ def institution_mark_html(institution_id, name):
 
 def service_header(path=None):
     """Same header as 브리프 and GP: service title and section tabs."""
-    on_matrix = str(path or '') == 'institution-gp-matrix.html'
+    on_matrix = str(path or '') == 'institution-gp-matrix.html' or str(path or '').startswith('selected-gp-')
     on_institutions = str(path or '').startswith('institution') and not on_matrix
     tab = lambda label, href, active: (f'<a class="brief-section-tab{" active" if active else ""}" href="{href}"'
                                        + (' aria-current="page"' if active else '') + f'>{label}</a>')
@@ -314,7 +314,7 @@ def service_header(path=None):
             '<nav class="brief-section-tabs" aria-label="LP 메뉴">'
             + tab('출자사업', 'index.html', not on_institutions and not on_matrix)
             + tab('출자기관', 'institution-directory.html', on_institutions)
-            + tab('운용사별 선정', 'institution-gp-matrix.html', on_matrix) + '</nav></header>')
+            + tab('운용사', 'institution-gp-matrix.html', on_matrix) + '</nav></header>')
 
 
 def shell(title, body, as_of, description='', path=None):
@@ -495,11 +495,10 @@ def build(data, out, gp_profiles=None):
         fresh = (f'<span class="program-new" data-lp-new-until="{h(new_until)}">새 공고</span>'
                  if status not in RESULT_STATUSES and status != '공고' and new_until > str(as_of)[:10] else '')
         amount = list_amount(p)
-        return f'<article class="program" data-phase="{board.phase(status)}" data-status="{h(status)}" data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"])}"><a class="program-link" href="program-{h(p["id"])}.html">{institution_mark_html(p["institution_id"], p["institution_name"])}<div class="program-body"><div class="program-top"><span class="program-institution">{h(p["institution_name"])}{" · PE·VC 공동" if p.get("mixed_scope") else ""}{fresh}</span><span class="program-status{' open' if status == '접수 중' else ''}">{h(status)}</span></div><h2 class="program-title">{h(p["list_title"])}</h2><div class="program-bottom"><span>{h(amount)}</span><span>{h(timing)}{dday}</span></div></div></a></article>'
+        return f'<article class="program" data-phase="{board.phase(status)}" data-status="{h(status)}" data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"] + " " + " ".join(g["name"] for g in p.get("selected_gps") or []))}"><a class="program-link" href="program-{h(p["id"])}.html">{institution_mark_html(p["institution_id"], p["institution_name"])}<div class="program-body"><div class="program-top"><span class="program-institution">{h(p["institution_name"])}{" · PE·VC 공동" if p.get("mixed_scope") else ""}{fresh}</span><span class="program-status{' open' if status == '접수 중' else ''}">{h(status)}</span></div><h2 class="program-title">{h(p["list_title"])}</h2><div class="program-bottom"><span>{h(amount)}</span><span>{h(timing)}{dday}</span></div></div></a></article>'
     options = ''.join(f'<option value="{h(k)}">{h(v[0]["institution_name"])}</option>' for k,v in institutions.items())
     shown = {p['display_status'] for p in programs}
-    statuses = ''.join(f'<option>{h(s)}</option>' for s in [*[s for s in STATUS_ORDER if s in shown], *sorted(shown - set(STATUS_ORDER))])
-    body = f'<header class="list-header"><p class="result-summary"><span id="count">{len(programs)}개 사업</span> · <a class="list-link" href="institution-directory.html">출자기관 {len(institutions)}곳</a></p></header><div class="controls"><input aria-label="사업 검색" placeholder="기관·사업명 검색"><select aria-label="진행 상태"><option value="">모든 상태</option>{statuses}</select><select aria-label="출자기관"><option value="">모든 기관</option>{options}</select></div>'
+    body = f'<header class="list-header"><p class="result-summary"><span id="count">{len(programs)}개 사업</span> · <a class="list-link" href="institution-directory.html">출자기관 {len(institutions)}곳</a></p></header><div class="controls index-controls"><input aria-label="사업 검색" placeholder="기관·사업·운용사 검색"><select aria-label="출자기관"><option value="">모든 기관</option>{options}</select></div>'
     body += f'<div class="board-bar">{board.phase_tabs(programs)}</div>'
     # Use the activity date readers see, including an actual deadline or press result.
     ordered = sorted(other, key=lambda p: (-date.fromisoformat(p['activity_date'][:10]).toordinal(), p['id']))
@@ -639,9 +638,10 @@ def build(data, out, gp_profiles=None):
         selected = selection_count(group)
         summary = f'출자사업 {len(group)}건' + (f' · 선정 운용사 {selected}곳' if selected else '')
         body=f'<a class="back" href="institution-directory.html">← 출자기관</a>{institution_header_html(key, title, summary)}'
-        if selected:
-            body += f'<section class="institution-gps"><h2>선정 운용사</h2><ul class="gp-names">{gp_links(group)}</ul></section>'
         body += institution_history(group)
+        if selected:
+            body += (f'<details class="institution-gps"><summary><h2>선정 운용사 <span>{selected}곳</span></h2></summary>'
+                     f'<ul class="gp-names">{gp_links(group)}</ul></details>')
         (out/f'institution-{key}.html').write_text(shell(title,body,as_of,description=f'{title}의 기관전용 사모펀드 출자사업 {summary}.',path=f'institution-{key}.html'))
     rows = ''
     for key, group in directory:
@@ -666,7 +666,7 @@ def build(data, out, gp_profiles=None):
         merged = list({p['id']: (p, g) for p, g in sorted(histories[find(f'k:{key}')], key=lambda pg: max(e['date'] for e in pg[0]['events']), reverse=True)}.values())
         profile = gp_profile_url(gp, profile_index) or next((u for u in (gp_profile_url(g, profile_index) for _, g in merged) if u), None)
         profile_link = f'<p><a class="gp-profile-link" href="{h(profile)}">GP 프로필 보기 →</a></p>' if profile else ''
-        body=f'<a href="index.html">← 출자사업</a><header><div class="eyebrow">GP / 출자사업 선정 이력</div><h1>{h(gp["name"])}</h1><p>선정 이력 {len(merged)}건</p>{profile_link}</header><h2>선정된 사업</h2>'
+        body=f'<a class="back" href="institution-gp-matrix.html">← 운용사</a><header><div class="eyebrow">운용사 · 출자사업 선정 이력</div><h1>{h(gp["name"])}</h1><p>선정 이력 {len(merged)}건</p>{profile_link}</header><h2>선정된 사업</h2>'
         for p,g in merged: body+=row(p)+f'<p>{source(g["source_url"],"공식 선정 근거")}</p>'
         body+='<p class="muted">수록된 출자사업의 선정 이력입니다.</p>'
         (out/f'selected-gp-{key}.html').write_text(shell(gp['name'],body,as_of,description=f"{gp['name']}의 출자사업 선정 이력 {len(merged)}건.",path=f'selected-gp-{key}.html'))
