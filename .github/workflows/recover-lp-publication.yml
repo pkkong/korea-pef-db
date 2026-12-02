@@ -267,9 +267,13 @@ jobs:
           (root/'baseline.json').write_text(json.dumps(old,ensure_ascii=False))
           data,pages=prepare(copy.deepcopy(old),report)
           validate(data)
-          assert_selected_gp_history(old['programs'],data['programs'])
+          # Reviewed scope errors (data/lp_program_withdrawals.json) leave with a notice page.
+          withdrawn=set(data.get('program_withdrawals',{}))
+          assert all(f'program-{i}.html' in pages for i in withdrawn), 'Withdrawn program notice missing'
+          retained=[p for p in old['programs'] if p['id'] not in withdrawn]
+          assert_selected_gp_history(retained,data['programs'])
           after={p['id']:p for p in data['programs']}
-          for previous in old['programs']:
+          for previous in retained:
               assert previous['id'] in after, 'Previously published program missing'
               current=after[previous['id']]
               assert {e['url'] for e in previous['events']} <= {e['url'] for e in current['events']}, 'Existing source URL missing'

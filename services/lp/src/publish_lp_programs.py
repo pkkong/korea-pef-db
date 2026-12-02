@@ -27,6 +27,7 @@ from lp_notice_publication import publish_basic_notices
 from collect_lp_institution_boards import update_catalog as update_institution_catalog
 from lp_history_notices import update_catalog as update_history_catalog
 from lp_program_aliases import update_aliases, alias_pages, load_seeds as load_alias_seeds
+import lp_program_withdrawals as withdrawals
 from lp_state_storage import pack_state, unpack_state
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -384,6 +385,9 @@ def prepare(current, report, gp_profiles=None):
     data['programs'], basic_holds = publish_basic_notices(data, growth_notices, report['checked_at'],
                                                           known_gp_names=frozenset((gp_profiles or {}).values()))
     data['basic_publication_holds'] = basic_holds
+    # A reviewed scope error leaves the lists; its old URL explains why.
+    institution_names = {p['institution_id']: p.get('institution_name', '') for p in current.get('programs', [])}
+    data['programs'], data['program_withdrawals'] = withdrawals.apply(current, data['programs'], withdrawals.load())
     # A merged duplicate's published URL stays as an alias of the kept program.
     data['program_aliases'] = update_aliases(current, data['programs'], basic_holds, load_alias_seeds())
     data['as_of'] = str(report['checked_at'])[:10]
@@ -404,6 +408,10 @@ def prepare(current, report, gp_profiles=None):
         for name, html in alias_pages(data['programs'], data['program_aliases']).items():
             if name in pages:
                 raise ValueError('Program alias collides with a published page')
+            pages[name] = html
+        for name, html in withdrawals.pages(data['program_withdrawals'], institution_names).items():
+            if name in pages:
+                raise ValueError('Program withdrawal notice collides with a published page')
             pages[name] = html
         from lp_review_preview import render_review
         pages['review.html'] = render_review(data, report, current)
@@ -648,6 +656,7 @@ def main():
 def print_receipt(run_id, report, data):
     print(json.dumps({'run_id':run_id,'programs':len(data['programs']),'program_ids':[p['id'] for p in data['programs']],
                       'program_aliases':data.get('program_aliases',{}),
+                      'program_withdrawals':sorted(data.get('program_withdrawals',{})),
                       'programs_by_institution':dict(sorted(Counter(p['institution_id'] for p in data['programs']).items())),
                       'notices':len(report['notices']),'review':len(report.get('review',[])),
                       'institution_notices':len(data.get('institution_notices',[])),

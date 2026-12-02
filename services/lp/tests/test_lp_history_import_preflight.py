@@ -120,9 +120,10 @@ class ImportPreflightTests(unittest.TestCase):
 
     def test_alias_or_unrelated_program_id_collision_fails(self):
         new = p.proposal(self.current, self.payload, STAMP)[0]['programs'][-1]
-        for collision in ('alias', 'program'):
+        for collision in ('alias', 'program', 'withdrawn'):
             current = copy.deepcopy(self.current)
             if collision == 'alias': current['program_aliases'][new['id']] = current['programs'][0]['id']
+            elif collision == 'withdrawn': current['program_withdrawals'] = {new['id']: {'reason': 'not PE'}}
             else: current['programs'][0]['id'] = new['id']
             with self.subTest(collision=collision), self.assertRaises(ValueError):
                 p.proposal(current, self.payload, STAMP)

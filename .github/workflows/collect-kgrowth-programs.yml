@@ -317,8 +317,11 @@ jobs:
           baseline_ids = {p['id'] for p in json.load(open('/tmp/lp-baseline.json'))['programs']}
           # A merged duplicate keeps its URL as an alias page of the kept program.
           aliases = publication['program_aliases']
-          assert baseline_ids <= set(ids) | set(aliases), 'Previously published LP programs must be retained'
-          checks = [(i, '진행 일정') for i in ids] + [(old, f'program-{new}.html') for old, new in aliases.items()]
+          # A reviewed scope error keeps its URL as a withdrawal notice page.
+          withdrawn = publication['program_withdrawals']
+          assert baseline_ids <= set(ids) | set(aliases) | set(withdrawn), 'Previously published LP programs must be retained'
+          checks = ([(i, '진행 일정') for i in ids] + [(old, f'program-{new}.html') for old, new in aliases.items()]
+                    + [(i, f'data-program-withdrawn="{i}"') for i in withdrawn])
           for program_id, marker in checks:
               url = f'https://kpef-lp.vercel.app/program-{program_id}.html'
               for attempt in range(3):

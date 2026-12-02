@@ -1,0 +1,16 @@
+{
+  "withdrawals": [
+    {
+      "program_id": "nps-2025-a021493d0d23958b",
+      "institution_id": "nps",
+      "title": "2025년 국민연금기금 국내 사모투자 위탁운용사 선정",
+      "reason": "벤처펀드만 모집한 공고로 PE 출자사업이 아닙니다. 선정 개요에 PEF 부문이 없습니다.",
+      "source_url": "https://fund.nps.or.kr/impa/dlnginstslctnpbancdtl/getOHEF0018M0.do?pstId=ZZ202500000000001247&hmpgBbsCd=BS20240066",
+      "attachment_url": "https://fund.nps.or.kr/fileDown.do?atchFileId=FL25002698&atchFileSn=1",
+      "attachment_sha256": "05f0d6353e207085b006c576aa05637056465a4758664a70dcee54ac8b835d9b",
+      "evidence": "1. 선정 개요 (1) 벤처펀드 항 목 내 용 위탁운용금액 … (PEF 부문 없음)",
+      "reviewed_at": "2026-12-03",
+      "reviewed_by": "Claude"
+    }
+  ]
+}

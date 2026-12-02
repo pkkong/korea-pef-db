@@ -272,7 +272,8 @@ def proposal(current, payload, checked_at):
                 raise ValueError('반도체 2025년 공동 모집과 단일 기존 공개 사업의 관계 미확인')
             if old['institution_id'] == p['institution_id'] and (same_key or shared_url):
                 matches.append(old)
-        if len(matches) > 1 or (p['id'] in ids and not matches) or p['id'] in aliases:
+        if (len(matches) > 1 or (p['id'] in ids and not matches) or p['id'] in aliases
+                or p['id'] in (current.get('program_withdrawals') or {})):
             raise ValueError('기존 사업·공개 별칭과 후보 식별자 충돌')
         if matches:
             reused.append(matches[0]['id'])
