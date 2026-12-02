@@ -1,5 +1,770 @@
 [
   {
+    "id": "kexim-2024-h1-strategic-pe",
+    "title": "2024년 상반기 첨단전략산업 펀드",
+    "match_groups": [
+      [
+        "2024",
+        "상반기",
+        "펀드출자사업"
+      ]
+    ],
+    "sources": [
+      {
+        "source_id": "107183",
+        "date": "2024-03-25",
+        "event": "모집 공고",
+        "sha256": "97c63630dff499acb39af51c41e6d8be22c18a58cc5af74cb9ac46378ce10d10",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=107183&fileTy=ATTACH&fileNo=1": "db88fcfde25ceaead564e13212d927a50d9b039aacd3795579da75372f5eb74a"
+        }
+      },
+      {
+        "source_id": "107670",
+        "date": "2024-04-22",
+        "event": "접수 현황",
+        "sha256": "586990d0d0fd54ab6c3d45fb7a82c420938731b5db503e39bb2edd44c009a692",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=107670&fileTy=ATTACH&fileNo=1": "735b373afad0f18cf36878bd6c5adff1c11aaf676369f0a8ed02cce34e2970d6"
+        },
+        "team_count": 14
+      },
+      {
+        "source_id": "107846",
+        "date": "2024-05-08",
+        "event": "서류심사 결과",
+        "sha256": "f73f9322f954df6d79b48ff98b52b27dcb5f42fdae845e2417440d15d4e2baf5",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=107846&fileTy=ATTACH&fileNo=1": "00d219a4068363a885a799460d24ccd649bf84c6f214333a6ca570918d6eab1d"
+        },
+        "team_count": 7
+      },
+      {
+        "source_id": "108185",
+        "date": "2024-06-05",
+        "event": "최종 선정",
+        "sha256": "0d89b727880c2e9d61f62ff14ab7b10adf63e68cbf91e0b6461561c2e80e600d",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=108185&fileTy=ATTACH&fileNo=1": "ef2dc7d3dbdaf5d76117383b89b16a361c81fa1043e99b6ecb7424e5740f6765"
+        },
+        "team_count": 3
+      }
+    ],
+    "facts": {
+      "commitment_amount_krw": {
+        "source_id": "107183",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=107183&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 1,500억원 3개사",
+        "value": 150000000000
+      },
+      "commitment_label": {
+        "source_id": "107183",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=107183&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 1,500억원 3개사",
+        "value": "1,500억원"
+      },
+      "manager_count_label": {
+        "source_id": "107183",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=107183&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 1,500억원 3개사",
+        "value": "3개사"
+      },
+      "deadline": {
+        "source_id": "107183",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=107183&fileTy=ATTACH&fileNo=1",
+        "quote": "’24. 4. 19. (금), 16:00시까지",
+        "value": "2024-04-19T16:00:00+09:00"
+      },
+      "primary_investment": {
+        "source_id": "107183",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=107183&fileTy=ATTACH&fileNo=1",
+        "quote": "수은 약정액의 2배 이상을 첨단전략산업 분야 품목*(전후방 연관산업 포함)을 영위하는 우리 기업(해외현지법인 포함)에 투자",
+        "value": {
+          "text": "첨단전략산업(배터리·반도체·바이오·미래 모빌리티·첨단 전기전자)과 연관산업의 우리 기업에 투자하고 해외진출 지원"
+        }
+      },
+      "segments": {
+        "source_id": "107183",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=107183&fileTy=ATTACH&fileNo=1",
+        "quote": "대형 800억원 1개사",
+        "value": [
+          {
+            "name": "대형",
+            "amount_krw": 80000000000,
+            "manager_count": "1개사"
+          },
+          {
+            "name": "중소형",
+            "amount_krw": 70000000000,
+            "manager_count": "2개사"
+          }
+        ]
+      },
+      "linkage_note": {
+        "source_id": "108185",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=108185&fileTy=ATTACH&fileNo=1",
+        "quote": "최종선정은 수출입은행 및 기획재정부 승인절차가 완료된 후 확정 예정",
+        "value": "선정 결과는 수출입은행·기획재정부 승인 후 확정 예정입니다."
+      }
+    },
+    "manager_lists": {
+      "applicants": {
+        "대형": [
+          "도미누스인베스트먼트-도미누스에쿼티파트너스 (공동운용)",
+          "센트로이드인베스트먼트파트너스",
+          "제이케이엘파트너스",
+          "프리미어파트너스",
+          "한국투자프라이빗에쿼티"
+        ],
+        "중소형": [
+          "노틱인베스트먼트",
+          "대신프라이빗에쿼티",
+          "더블유더블유지자산운용",
+          "어펄마캐피탈매니져스코리아",
+          "엘비프라이빗에쿼티",
+          "웰투시인베스트먼트",
+          "이앤에프프라이빗에퀴티",
+          "코스톤아시아",
+          "큐캐피탈파트너스"
+        ]
+      },
+      "shortlist": {
+        "대형": [
+          "제이케이엘파트너스",
+          "프리미어파트너스",
+          "한국투자프라이빗에쿼티"
+        ],
+        "중소형": [
+          "대신프라이빗에쿼티",
+          "어펄마캐피탈매니져스코리아",
+          "이앤에프프라이빗에퀴티",
+          "큐캐피탈파트너스"
+        ]
+      },
+      "selected": {
+        "대형": [
+          "프리미어파트너스"
+        ],
+        "중소형": [
+          "대신프라이빗에쿼티",
+          "큐캐피탈파트너스"
+        ]
+      }
+    },
+    "manager_evidence": {
+      "applicants": {
+        "source_id": "107670",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=107670&fileTy=ATTACH&fileNo=1",
+        "quote": "14 ( 5, 9)개사대형 중소형"
+      },
+      "shortlist": {
+        "source_id": "107846",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=107846&fileTy=ATTACH&fileNo=1",
+        "quote": "7개사(대형 3*, 중소형 4)"
+      },
+      "selected": {
+        "source_id": "108185",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=108185&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 1,500억원 8,000억원 3개사"
+      }
+    },
+    "allocation_evidence": {
+      "source_id": "108185",
+      "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=108185&fileTy=ATTACH&fileNo=1",
+      "quote": "400억원 2,000억원 대신프라이빗에쿼티",
+      "per_gp_krw": {
+        "대형": 80000000000
+      },
+      "per_gp_name_krw": {
+        "대신프라이빗에쿼티": 40000000000,
+        "큐캐피탈파트너스": 30000000000
+      }
+    }
+  },
+  {
+    "id": "kexim-2024-h2-supply-chain-pe",
+    "title": "2024년 하반기 공급망안정화 펀드",
+    "match_groups": [
+      [
+        "2024",
+        "하반기",
+        "공급망안정화",
+        "펀드"
+      ]
+    ],
+    "sources": [
+      {
+        "source_id": "109116",
+        "date": "2024-09-12",
+        "event": "모집 공고",
+        "sha256": "f52587811ebf639851f0133ab894e6369ca7fc87154c9f2c6b14c60aea0030d1",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109116&fileTy=ATTACH&fileNo=1": "f7e30879a69d86693257aa27a767ee0d0c2cf53feb156b3497589e0f9d7af514"
+        }
+      },
+      {
+        "source_id": "109184",
+        "date": "2024-10-07",
+        "event": "접수 현황",
+        "sha256": "754b06ad272083e01145fe7d14909898c8ff7b5f57f1ac3d5a130ca7b75c413d",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109184&fileTy=ATTACH&fileNo=1": "3f1d567b863a6e0f59217bc66ff56d485049f71e578664b98b6e49466bf6f779"
+        },
+        "team_count": 15
+      },
+      {
+        "source_id": "109245",
+        "date": "2024-10-21",
+        "event": "서류심사 결과",
+        "sha256": "659abc254af6af08a7088b27362996b00dd251af572bcd6295812ab8ba443f65",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109245&fileTy=ATTACH&fileNo=1": "0e80670fbb7f047aedc73865eb215d67c6141a7870682723acd25e0148e42e40"
+        },
+        "team_count": 8
+      },
+      {
+        "source_id": "109428",
+        "date": "2024-11-22",
+        "event": "최종 선정",
+        "sha256": "f73604d9088dacabe400a73583b0c0e3e84f4f2e49b20a5d17c17545b5a7edc6",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109428&fileTy=ATTACH&fileNo=2": "0fb3802f211ad98cffb95e4f37e720bb946ab5aece1136fb00ff704abe8a93f7"
+        },
+        "team_count": 4
+      }
+    ],
+    "facts": {
+      "commitment_amount_krw": {
+        "source_id": "109116",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109116&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 1,000 1,000 20% - 4 10,000",
+        "value": 200000000000
+      },
+      "commitment_label": {
+        "source_id": "109116",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109116&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 1,000 1,000 20% - 4 10,000",
+        "value": "2,000억원"
+      },
+      "commitment_detail": {
+        "source_id": "109116",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109116&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 1,000 1,000 20% - 4 10,000",
+        "value": "수은 1,000억원 · 공급망안정화기금 1,000억원 공동 출자 예정"
+      },
+      "contribution_note": {
+        "source_id": "109116",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109116&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 1,000 1,000 20% - 4 10,000",
+        "value": "운용사별 출자 예정액은 두 출자자 합산 금액입니다."
+      },
+      "manager_count_label": {
+        "source_id": "109116",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109116&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 1,000 1,000 20% - 4 10,000",
+        "value": "4개사"
+      },
+      "fund_target_label": {
+        "source_id": "109116",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109116&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 1,000 1,000 20% - 4 10,000",
+        "value": "1조원(펀드별 대형 3,500억원·중소형 1,500억원)"
+      },
+      "deadline": {
+        "source_id": "109116",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109116&fileTy=ATTACH&fileNo=1",
+        "quote": "’24. 10. 4.(금), 16:00시까지",
+        "value": "2024-10-04T16:00:00+09:00"
+      },
+      "primary_investment": {
+        "source_id": "109116",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109116&fileTy=ATTACH&fileNo=1",
+        "quote": "수은 및 공급망안정화기금 합산 약정액의 1.5배 이상을 경제안보 품목/서비스*를 영위하는 우리 기업(해외현지법인 포함)에 투자",
+        "value": {
+          "text": "경제안보 품목·서비스(소부장·첨단전략·핵심자원 등) 영위 기업에 투자하고 중소·중견기업 해외진출 지원"
+        }
+      },
+      "segments": {
+        "source_id": "109116",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109116&fileTy=ATTACH&fileNo=1",
+        "quote": "대형 700 700 20% 3,500 2 7,000",
+        "value": [
+          {
+            "name": "대형",
+            "amount_krw": 140000000000,
+            "manager_count": "2개사"
+          },
+          {
+            "name": "중소형",
+            "amount_krw": 60000000000,
+            "manager_count": "2개사"
+          }
+        ]
+      },
+      "linkage_note": {
+        "source_id": "109428",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109428&fileTy=ATTACH&fileNo=2",
+        "quote": "최종선정은 기획재정부 및 수출입은행 승인절차와 공급망안정화기금운용 심의회 의결이 완료된 후 확정 예정",
+        "value": "선정 결과는 기획재정부·수출입은행 승인과 공급망안정화기금운용심의회 의결 후 확정 예정입니다."
+      }
+    },
+    "manager_lists": {
+      "applicants": {
+        "대형": [
+          "아이엠엠인베스트먼트",
+          "아이엠엠크레딧앤솔루션",
+          "제이케이엘파트너스",
+          "프랙시스캐피탈파트너스",
+          "한국투자프라이빗에쿼티"
+        ],
+        "중소형": [
+          "노앤파트너스",
+          "더블유더블유지자산운용",
+          "센트로이드인베스트먼트파트너스",
+          "시냅틱인베스트먼트",
+          "알케미스트캐피탈파트너스코리아",
+          "에임인베스트먼트",
+          "엘비프라이빗에쿼티",
+          "코스톤아시아",
+          "키스톤프라이빗에쿼티",
+          "파라투스인베스트먼트"
+        ]
+      },
+      "shortlist": {
+        "대형": [
+          "아이엠엠인베스트먼트",
+          "제이케이엘파트너스",
+          "프랙시스캐피탈파트너스",
+          "한국투자프라이빗에쿼티"
+        ],
+        "중소형": [
+          "노앤파트너스",
+          "코스톤아시아",
+          "키스톤프라이빗에쿼티",
+          "파라투스인베스트먼트"
+        ]
+      },
+      "selected": {
+        "대형": [
+          "아이엠엠인베스트먼트",
+          "한국투자프라이빗에쿼티"
+        ],
+        "중소형": [
+          "코스톤아시아",
+          "파라투스인베스트먼트"
+        ]
+      }
+    },
+    "manager_evidence": {
+      "applicants": {
+        "source_id": "109184",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109184&fileTy=ATTACH&fileNo=1",
+        "quote": "15개사(대형 5, 중소형 10)"
+      },
+      "shortlist": {
+        "source_id": "109245",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109245&fileTy=ATTACH&fileNo=1",
+        "quote": "8개사(대형 4, 중소형 4)"
+      },
+      "selected": {
+        "source_id": "109428",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109428&fileTy=ATTACH&fileNo=2",
+        "quote": "합계 2,000억원 10,000억원 4개사"
+      }
+    },
+    "allocation_evidence": {
+      "source_id": "109428",
+      "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=109428&fileTy=ATTACH&fileNo=2",
+      "quote": "700억원 3,500억원 아이엠엠인베스트먼트",
+      "per_gp_krw": {
+        "대형": 70000000000,
+        "중소형": 30000000000
+      }
+    }
+  },
+  {
+    "id": "kexim-2025-h1-strategic-pe",
+    "title": "2025년 상반기 첨단전략산업 펀드",
+    "match_groups": [
+      [
+        "2025",
+        "상반기",
+        "첨단전략산업",
+        "펀드"
+      ]
+    ],
+    "sources": [
+      {
+        "source_id": "110002",
+        "date": "2025-02-14",
+        "event": "모집 공고",
+        "sha256": "cca4687360c160fcbf52b6d75798444475e1de8e920dcbd609e54646b8c64953",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110002&fileTy=ATTACH&fileNo=1": "7fda4b5a179c0eb9e9cddc8b223bac191fa7dbdb47d4694974eaab98b33c4570"
+        }
+      },
+      {
+        "source_id": "110153",
+        "date": "2025-03-06",
+        "event": "접수 현황",
+        "sha256": "67a955cecc1d6c5779746100c67c91f0afe7602093dce56e73c6ba5b6fb0e292",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110153&fileTy=ATTACH&fileNo=1": "4f8ad456ce808f29ff44eaf41d74711d9e7950f0dea82df48ebe772ea0ab5284"
+        },
+        "team_count": 19
+      },
+      {
+        "source_id": "110241",
+        "date": "2025-03-19",
+        "event": "서류심사 결과",
+        "sha256": "f8fe9388ac6a8afa79c1ddf5deaafdfe7d7c177aea4d0fc6bf27ff197d3d819d",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110241&fileTy=ATTACH&fileNo=1": "4cf688373c86b8c2701ccd38c699998c2f10a5511720892010daea908fe178f9"
+        },
+        "team_count": 9
+      },
+      {
+        "source_id": "110565",
+        "date": "2025-04-24",
+        "event": "최종 선정",
+        "sha256": "2151cdcdfdd73c98ba088d4554b94c5ace0b84d821bfb42f1123f1dab6d1657e",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110565&fileTy=ATTACH&fileNo=1": "664f953c1dea51698d156f7157ad91b66f3c8fc20912ba54b0f92542324ea6e3"
+        },
+        "team_count": 4
+      }
+    ],
+    "facts": {
+      "commitment_amount_krw": {
+        "source_id": "110002",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110002&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 2,000 20% - 4 10,000",
+        "value": 200000000000
+      },
+      "commitment_label": {
+        "source_id": "110002",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110002&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 2,000 20% - 4 10,000",
+        "value": "2,000억원"
+      },
+      "manager_count_label": {
+        "source_id": "110002",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110002&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 2,000 20% - 4 10,000",
+        "value": "4개사"
+      },
+      "fund_target_label": {
+        "source_id": "110002",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110002&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 2,000 20% - 4 10,000",
+        "value": "1조원(펀드별 대형 3,500억원·중소형 1,500억원)"
+      },
+      "deadline": {
+        "source_id": "110002",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110002&fileTy=ATTACH&fileNo=1",
+        "quote": "’25. 3. 5.(수), 16:00시까지",
+        "value": "2025-03-05T16:00:00+09:00"
+      },
+      "primary_investment": {
+        "source_id": "110002",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110002&fileTy=ATTACH&fileNo=1",
+        "quote": "수은 약정액의 2배 이상을 첨단전략산업 분야 품목(전후방 연관산업 포함)을 영위하는 우리 기업(해외현지법인 포함)에 투자",
+        "value": {
+          "text": "첨단전략산업과 연관산업의 우리 기업에 투자하고, 친환경·저탄소 사업전환과 해외진출 지원"
+        }
+      },
+      "segments": {
+        "source_id": "110002",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110002&fileTy=ATTACH&fileNo=1",
+        "quote": "대형 1,400 20% 3,500 2 7,000",
+        "value": [
+          {
+            "name": "대형",
+            "amount_krw": 140000000000,
+            "manager_count": "2개사"
+          },
+          {
+            "name": "중소형",
+            "amount_krw": 60000000000,
+            "manager_count": "2개사"
+          }
+        ]
+      },
+      "linkage_note": {
+        "source_id": "110565",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110565&fileTy=ATTACH&fileNo=1",
+        "quote": "최종선정은 수출입은행 및 기획재정부 승인절차가 완료된 후 확정 예정",
+        "value": "선정 결과는 수출입은행·기획재정부 승인 후 확정 예정입니다."
+      }
+    },
+    "manager_lists": {
+      "applicants": {
+        "대형": [
+          "아이엠엠크레딧앤솔루션",
+          "에스제이엘파트너스",
+          "우리프라이빗에퀴티자산운용, 엔에이치투자증권 (공동운용)",
+          "원익투자파트너스",
+          "이음프라이빗에쿼티",
+          "제네시스프라이빗에쿼티",
+          "제이케이엘파트너스",
+          "케이스톤파트너스",
+          "프랙시스캐피탈파트너스"
+        ],
+        "중소형": [
+          "노앤파트너스",
+          "린드먼아시아인베스트먼트",
+          "미래에셋벤처투자",
+          "시냅틱인베스트먼트",
+          "아르게스프라이빗에쿼티",
+          "아주아이비투자",
+          "에버베스트파트너스, 하버브릭스파트너스 (공동운용)",
+          "에이치프라이빗에쿼티",
+          "키스톤프라이빗에쿼티",
+          "헬리오스프라이빗에쿼티"
+        ]
+      },
+      "shortlist": {
+        "대형": [
+          "우리프라이빗에쿼티자산운용, 엔에이치투자증권 (공동운용)",
+          "이음프라이빗에쿼티",
+          "제이케이엘파트너스",
+          "케이스톤파트너스",
+          "프랙시스캐피탈파트너스"
+        ],
+        "중소형": [
+          "린드먼아시아인베스트먼트",
+          "아주아이비투자",
+          "키스톤프라이빗에쿼티",
+          "헬리오스프라이빗에쿼티"
+        ]
+      },
+      "selected": {
+        "대형": [
+          "제이케이엘파트너스",
+          "케이스톤파트너스"
+        ],
+        "중소형": [
+          "아주아이비투자",
+          "헬리오스프라이빗에쿼티"
+        ]
+      }
+    },
+    "name_aliases": {
+      "우리프라이빗에쿼티자산운용, 엔에이치투자증권 (공동운용)": "우리프라이빗에퀴티자산운용, 엔에이치투자증권 (공동운용)"
+    },
+    "manager_evidence": {
+      "applicants": {
+        "source_id": "110153",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110153&fileTy=ATTACH&fileNo=1",
+        "quote": "19개사(대형 9, 중소형 10)"
+      },
+      "shortlist": {
+        "source_id": "110241",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110241&fileTy=ATTACH&fileNo=1",
+        "quote": "9개사(대형 5, 중소형 4)"
+      },
+      "selected": {
+        "source_id": "110565",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110565&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 2,000억원 10,000억원 4개사"
+      }
+    },
+    "allocation_evidence": {
+      "source_id": "110565",
+      "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=110565&fileTy=ATTACH&fileNo=1",
+      "quote": "700억원 3,500억원 제이케이엘파트너스",
+      "per_gp_krw": {
+        "대형": 70000000000,
+        "중소형": 30000000000
+      }
+    }
+  },
+  {
+    "id": "kexim-2025-h2-overseas-pe",
+    "title": "2025년 하반기 중소중견기업 해외진출 펀드",
+    "match_groups": [
+      [
+        "2025",
+        "하반기",
+        "해외진출",
+        "펀드"
+      ]
+    ],
+    "sources": [
+      {
+        "source_id": "111518",
+        "date": "2025-08-12",
+        "event": "모집 공고",
+        "sha256": "1cc140339a67397b319656151a1be37ab642648a6036f86cd660aaf778178574",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111518&fileTy=ATTACH&fileNo=5": "c728deca9461f2f51e902cfce77644710bb72de9ad320f641989a59ad0b1587f"
+        }
+      },
+      {
+        "source_id": "111652",
+        "date": "2025-09-04",
+        "event": "접수 현황",
+        "sha256": "8243dbf0732c6b68df28c0bc6912cced569a77154213027b45ad84a1a7c7f885",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111652&fileTy=ATTACH&fileNo=1": "b32aaf67ba590367c349165a15026863b2fb8d82f37177de7a8e923f630d3b18"
+        },
+        "team_count": 11
+      },
+      {
+        "source_id": "111724",
+        "date": "2025-09-17",
+        "event": "서류심사 결과",
+        "sha256": "5f31c0f2860101e77aa9902623e4b0b8cbdea090861f6dee10211247c42f7a43",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111724&fileTy=ATTACH&fileNo=1": "48fd1fe6b1d0134e925dcfcf3e0af83d998cb65f466943bdcfe4019cf1681e81"
+        },
+        "team_count": 8
+      },
+      {
+        "source_id": "111866",
+        "date": "2025-10-02",
+        "event": "최종 선정",
+        "sha256": "e0f01da73718ff009bfddd5eb401425f226becf6468783c248f3c4af776b1fee",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111866&fileTy=ATTACH&fileNo=1": "b67c6c33b5ae071a29c9b419efc95c007bd685b3048f4adc09daffd9dd59a003"
+        },
+        "team_count": 4
+      }
+    ],
+    "facts": {
+      "commitment_amount_krw": {
+        "source_id": "111518",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111518&fileTy=ATTACH&fileNo=5",
+        "quote": "합계 2,000 20% - 4 10,000",
+        "value": 200000000000
+      },
+      "commitment_label": {
+        "source_id": "111518",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111518&fileTy=ATTACH&fileNo=5",
+        "quote": "합계 2,000 20% - 4 10,000",
+        "value": "2,000억원"
+      },
+      "manager_count_label": {
+        "source_id": "111518",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111518&fileTy=ATTACH&fileNo=5",
+        "quote": "합계 2,000 20% - 4 10,000",
+        "value": "4개사"
+      },
+      "fund_target_label": {
+        "source_id": "111518",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111518&fileTy=ATTACH&fileNo=5",
+        "quote": "합계 2,000 20% - 4 10,000",
+        "value": "1조원(펀드별 대형 3,500억원·중소형 1,500억원)"
+      },
+      "deadline": {
+        "source_id": "111518",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111518&fileTy=ATTACH&fileNo=5",
+        "quote": "’25. 9. 3.(수), 16:00시까지",
+        "value": "2025-09-03T16:00:00+09:00"
+      },
+      "primary_investment": {
+        "source_id": "111518",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111518&fileTy=ATTACH&fileNo=5",
+        "quote": "수은 약정액의 2배 이상을 우리 중소중견기업의 수출ㆍ해외투자 등 해외진출 지원에 투자",
+        "value": {
+          "text": "중소·중견기업의 수출·해외투자 등 해외진출 지원에 투자(비수도권 투자 인센티브)"
+        }
+      },
+      "segments": {
+        "source_id": "111518",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111518&fileTy=ATTACH&fileNo=5",
+        "quote": "대형 1,400 20% 3,500 2 7,000",
+        "value": [
+          {
+            "name": "대형",
+            "amount_krw": 140000000000,
+            "manager_count": "2개사"
+          },
+          {
+            "name": "중소형",
+            "amount_krw": 60000000000,
+            "manager_count": "2개사"
+          }
+        ]
+      },
+      "linkage_note": {
+        "source_id": "111866",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111866&fileTy=ATTACH&fileNo=1",
+        "quote": "최종선정은 수출입은행 및 기획재정부 승인절차가 완료된 후 확정 예정",
+        "value": "선정 결과는 수출입은행·기획재정부 승인 후 확정 예정입니다."
+      }
+    },
+    "manager_lists": {
+      "applicants": {
+        "대형": [
+          "비엔더블유인베스트먼트",
+          "스톤브릿지캐피탈",
+          "우리프라이빗에쿼티자산운용, 엔에이치투자증권 (공동운용)",
+          "이음프라이빗에쿼티",
+          "케이씨지아이",
+          "케이엘앤파트너스"
+        ],
+        "중소형": [
+          "노앤파트너스",
+          "에이치프라이빗에쿼티",
+          "에이티유파트너스",
+          "원익투자파트너스",
+          "유진프라이빗에쿼티"
+        ]
+      },
+      "shortlist": {
+        "대형": [
+          "비엔더블유인베스트먼트",
+          "스톤브릿지캐피탈",
+          "우리프라이빗에쿼티자산운용, 엔에이치투자증권 (공동운용)",
+          "이음프라이빗에쿼티"
+        ],
+        "중소형": [
+          "노앤파트너스",
+          "에이치프라이빗에쿼티",
+          "원익투자파트너스",
+          "유진프라이빗에쿼티"
+        ]
+      },
+      "selected": {
+        "대형": [
+          "비엔더블유인베스트먼트",
+          "이음프라이빗에쿼티"
+        ],
+        "중소형": [
+          "노앤파트너스",
+          "원익투자파트너스"
+        ]
+      }
+    },
+    "manager_evidence": {
+      "applicants": {
+        "source_id": "111652",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111652&fileTy=ATTACH&fileNo=1",
+        "quote": "11개사(대형 6, 중소형 5)"
+      },
+      "shortlist": {
+        "source_id": "111724",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111724&fileTy=ATTACH&fileNo=1",
+        "quote": "8 ( 4, 4)개사대형 중소형"
+      },
+      "selected": {
+        "source_id": "111866",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111866&fileTy=ATTACH&fileNo=1",
+        "quote": "합계 2,000억원 10,000억원 4개사"
+      }
+    },
+    "allocation_evidence": {
+      "source_id": "111866",
+      "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=111866&fileTy=ATTACH&fileNo=1",
+      "quote": "700억원 3,500억원 비엔더블유인베스트먼트",
+      "per_gp_krw": {
+        "대형": 70000000000,
+        "중소형": 30000000000
+      }
+    }
+  },
+  {
     "id": "kexim-2026-h1-supply-chain-pe",
     "title": "2026년 상반기 핵심광물·에너지 공급망안정화 펀드",
     "match_groups": [

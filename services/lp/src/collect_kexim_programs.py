@@ -484,18 +484,26 @@ def _project_one(recipe: dict, by_id: dict[str, dict], notices: list[dict], chec
         final_approved, final_source = next((a,n) for a,n in sources if a["event"] == "최종 선정")
         allocation = recipe.get("allocation_evidence", {})
         per_gp = allocation.get("per_gp_krw", {})
+        # A league whose selected GPs received different amounts (2024 H1 small/mid:
+        # 400억원 and 300억원) is stated per GP name instead of per league.
+        per_name = allocation.get("per_gp_name_krw", {})
+        selected_names = [name for names in selected.values() for name in names]
         if (allocation.get("source_id") != final_approved["source_id"] or
                 allocation.get("attachment_url") not in final_approved["attachment_hashes"] or
-                not allocation.get("quote") or set(per_gp) != set(selected)):
+                not allocation.get("quote") or
+                set(per_gp) | {track for track, names in selected.items() if set(names) <= set(per_name)} != set(selected) or
+                set(per_gp) & {track for track, names in selected.items() if set(names) & set(per_name)} or
+                not set(per_name) <= set(selected_names)):
             raise ValueError("GP별 출자 예정액의 공식 선정 근거 없음")
-        if sum(len(names) * per_gp[track] for track, names in selected.items()) != p.get("commitment_amount_krw"):
+        amount = lambda track, name: per_name[name] if name in per_name else per_gp[track]
+        if sum(amount(track, name) for track, names in selected.items() for name in names) != p.get("commitment_amount_krw"):
             raise ValueError("GP별 출자 예정액 합계 불일치")
         for track, names in selected.items():
             for name in names:
                 p["selected_gps"].append({"id": "kexim-" + hashlib.sha256(name.encode()).hexdigest()[:16],
                                           "name": name, "source_url": final_source["url"],
                                           "asset_scope": track,
-                                          "commitment_amount_krw": per_gp[track]})
+                                          "commitment_amount_krw": amount(track, name)})
         # Both 2026 final-result PDFs explicitly defer formal confirmation to
         # an approval/body decision; the page must not say that approval occurred.
         p["status"] = "선정 결과 발표"

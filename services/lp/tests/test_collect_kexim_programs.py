@@ -208,7 +208,15 @@ class KeximCollectorTests(unittest.TestCase):
     def test_real_review_registry_separates_pe_from_vc_and_joint_program(self):
         rows=json.loads((kexim.ROOT/'data/kexim_program_reviews.json').read_text())
         self.assertEqual({r['id'] for r in rows},{'kexim-2026-h1-supply-chain-pe',
-                         'kexim-2026-h1-regional-growth-pe','kexim-2026-h2-global-growth-pe'})
+                         'kexim-2026-h1-regional-growth-pe','kexim-2026-h2-global-growth-pe',
+                         # 2024-2025 history reviewed 2026-12-03 from run 46967737682: every
+                         # announcement names only 기관전용 사모집합투자기구 (경영참여목적).
+                         'kexim-2024-h1-strategic-pe','kexim-2024-h2-supply-chain-pe',
+                         'kexim-2025-h1-strategic-pe','kexim-2025-h2-overseas-pe'})
+        h24=next(r for r in rows if r['id']=='kexim-2024-h2-supply-chain-pe')
+        # KEXIM 1,000억원 + 공급망안정화기금 1,000억원: the joint amount is kept with its split.
+        self.assertEqual(h24['facts']['commitment_amount_krw']['value'],200000000000)
+        self.assertIn('공급망안정화기금 1,000억원',h24['facts']['commitment_detail']['value'])
         h2=next(r for r in rows if r['id'].endswith('h2-global-growth-pe'))
         self.assertEqual(sum(map(len,h2['manager_lists']['applicants'].values())),14)
         # 11/9 official result reviewed 2026-11-14: screening 116666, final selection 117142.
@@ -222,8 +230,35 @@ class KeximCollectorTests(unittest.TestCase):
         for r in rows:
             selected=r['manager_lists']['selected']
             allocations=r['allocation_evidence']['per_gp_krw']
-            self.assertEqual(sum(len(names)*allocations[track] for track,names in selected.items()),
+            per_name=r['allocation_evidence'].get('per_gp_name_krw',{})
+            self.assertEqual(sum(per_name.get(name) or allocations[track]
+                                 for track,names in selected.items() for name in names),
                              r['facts']['commitment_amount_krw']['value'])
+            for stage in ('applicants','shortlist','selected'):
+                team_count=next(s.get('team_count') for s in r['sources']
+                                if s['event']=={'applicants':'접수 현황','shortlist':'서류심사 결과','selected':'최종 선정'}[stage])
+                self.assertEqual(sum(map(len,r['manager_lists'][stage].values())),team_count,(r['id'],stage))
+
+    def test_per_gp_name_allocation_must_cover_its_league_and_sum(self):
+        notices,recipe=fixture()
+        final=detail('3','2026년 하반기 글로벌 성장펀드 운용사 선정 결과','2026.10.01','PE 선정','/comm/getFile?upperNo=3&fileNo=1')
+        final['attachment_hashes']={final['attachments'][0]['url']:hashlib.sha256(b'%PDFthird').hexdigest()}
+        notices.append(final)
+        recipe['sources'].append({'source_id':'3','date':final['date'],'event':'최종 선정','sha256':final['sha256'],
+                                  'attachment_hashes':final['attachment_hashes'],'team_count':2})
+        recipe['facts']['commitment_amount_krw']={'source_id':'1','attachment_url':notices[0]['attachments'][0]['url'],
+                                                  'quote':'출자액 100억원','value':10000000000}
+        recipe['manager_lists']['selected']={'중형':['가GP','나GP']}
+        recipe['manager_evidence']['selected']={'source_id':'3','attachment_url':final['attachments'][0]['url'],'quote':'2개사'}
+        recipe['allocation_evidence']={'source_id':'3','attachment_url':final['attachments'][0]['url'],'quote':'60억원 40억원',
+                                       'per_gp_krw':{},'per_gp_name_krw':{'가GP':6000000000,'나GP':4000000000}}
+        self.set_recipe(recipe)
+        programs,holds=kexim.project(notices,'2026-10-03T12:00:00+09:00')
+        self.assertEqual([(g['name'],g['commitment_amount_krw']) for g in programs[0]['selected_gps']],
+                         [('가GP',6000000000),('나GP',4000000000)],holds)
+        for broken in ({'가GP':6000000000},{'가GP':6000000000,'나GP':3000000000}):
+            recipe['allocation_evidence']['per_gp_name_krw']=broken;self.set_recipe(recipe)
+            self.assertFalse(kexim.project(notices,'2026-10-03T12:00:00+09:00')[0])
 
 
 
