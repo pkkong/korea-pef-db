@@ -810,5 +810,377 @@
         "evidence_mode": "file_hash_reviewed"
       }
     }
+  },
+  {
+    "id": "ibk-2024-innovation-fund",
+    "institution_id": "ibk",
+    "title": "2024 IBK 혁신펀드",
+    "source_title": "2024 IBK 혁신펀드",
+    "match_terms": [
+      "2024 IBK 혁신펀드"
+    ],
+    "asset_scope": "PE·VC 공동 모집",
+    "tracks": {
+      "미래선도": "미래선도",
+      "인공지능": "전문분야 · 인공지능",
+      "모빌리티": "전문분야 · 모빌리티",
+      "에너지·환경": "전문분야 · 에너지·환경",
+      "중견도약": "중견도약"
+    },
+    "review_note": "IBK기업은행 자체 게시판은 2024-12-20 이전 글이 없어(과거 수집 46998075936) IBK·성장금융 공동 명의로 성장금융 게시판에 실린 원문으로 IBK 사업을 만든다. 860의 제출서식 ZIP(Notice2)은 어떤 사실에도 쓰지 않아 지문을 고정하지 않는다.",
+    "joint_issuer": {
+      "source_id": "860",
+      "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+      "quote": "IBK기업은행(이하 “IBK”) 및 한국성장금융(이하 “성장금융”)은 혁신산업 육성 등을 목적으로 하는 펀드의 위탁운용사 선정계획을 아래와 같이 공고합니다."
+    },
+    "sources": [
+      {
+        "source_id": "860",
+        "sha256": "7b459be4317f65253abe2d329adad8ceb45a17370b143aa41a09061fb806d510",
+        "attachment_hashes": {
+          "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1": "e0bb881a0db8e19ac8a2bbc451f26fd16ee3736fef841e9ae06fe408995f92a9"
+        },
+        "event": "모집 공고",
+        "text_attachments": [],
+        "unpinned_attachments": [
+          "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice2"
+        ]
+      },
+      {
+        "source_id": "868",
+        "sha256": "a77079ebe36aaf169f5c3093df57e09dd274417276ed5c183c28f3dfe70012d4",
+        "attachment_hashes": {
+          "https://www.kgrowth.or.kr/down_file.asp?idx=868&SelType=Notice1": "b407eb98137028f0bb31128fd9789ff48c144340c475c19d7232615ef9974bfa"
+        },
+        "event": "접수 현황",
+        "text_attachments": [],
+        "attachment_table": {
+          "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=868&SelType=Notice1",
+          "after": "지원운용사명(가나다순)",
+          "total": 34,
+          "rows": [
+            {
+              "track": "미래선도",
+              "prefix": "미래선도(2)1,000(총2,000)7",
+              "names": [
+                "노앤파트너스",
+                "린드먼아시아인베스트먼트",
+                "아주아이비투자",
+                "에스브이인베스트먼트",
+                "에이치비인베스트먼트",
+                "위벤처스",
+                "인터베스트"
+              ]
+            },
+            {
+              "track": "인공지능",
+              "prefix": "전문분야인공지능(1)2508",
+              "names": [
+                "대교인베스트먼트",
+                "데브시스터즈벤처스",
+                "브릿지폴인베스트먼트",
+                "수이제네리스파트너스",
+                "스케일업파트너스",
+                "스타셋인베스트먼트",
+                "트랜스링크인베스트먼트",
+                "한국자산캐피탈"
+              ]
+            },
+            {
+              "track": "모빌리티",
+              "prefix": "모빌리티(1)2506",
+              "names": [
+                "디에이밸류인베스트먼트",
+                "알바트로스인베스트먼트",
+                "에이에프더블유파트너스-씨엘에스에이캐피탈파트너스코리아",
+                "케이런벤처스",
+                "쿼드벤처스",
+                "타임웍스인베스트먼트-아이피파트너스"
+              ]
+            },
+            {
+              "track": "에너지·환경",
+              "prefix": "에너지·환경(1)2009",
+              "names": [
+                "디쓰리쥬빌리파트너스",
+                "마그나인베스트먼트",
+                "바로벤처스",
+                "비하이인베스트먼트",
+                "삼천리인베스트먼트",
+                "서울투자파트너스",
+                "에스앤에스인베스트먼트",
+                "오픈워터인베스트먼트",
+                "현대차증권-피아이에이인베스트먼트파트너스"
+              ]
+            },
+            {
+              "track": "중견도약",
+              "prefix": "중견도약(2)1,150(총2,300)4",
+              "names": [
+                "에스케이에스크레딧",
+                "우리프라이빗에퀴티자산운용-엔에이치투자증권",
+                "컴퍼니케이파트너스",
+                "한국투자파트너스"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "source_id": "870",
+        "sha256": "80923a9c22506636bdee4d3ea2e18b303bf3308b7469324eda23ba8916523e78",
+        "attachment_hashes": {
+          "https://www.kgrowth.or.kr/down_file.asp?idx=870&SelType=Notice1": "6b0cd68103b95d7d0f8210c3dddf7866e0cbebbda1e965eca000024caad15ef6"
+        },
+        "event": "서류심사 결과",
+        "text_attachments": [],
+        "attachment_table": {
+          "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=870&SelType=Notice1",
+          "after": "지원운용사명(가나다순)",
+          "rows": [
+            {
+              "track": "미래선도",
+              "prefix": "미래선도(2)1,000(총2,000)",
+              "names": [
+                "아주아이비투자",
+                "에이치비인베스트먼트",
+                "인터베스트"
+              ]
+            },
+            {
+              "track": "인공지능",
+              "prefix": "전문분야인공지능(1)250",
+              "names": [
+                "스케일업파트너스",
+                "스타셋인베스트먼트"
+              ]
+            },
+            {
+              "track": "모빌리티",
+              "prefix": "모빌리티(1)250",
+              "names": [
+                "디에이밸류인베스트먼트",
+                "케이런벤처스"
+              ]
+            },
+            {
+              "track": "에너지·환경",
+              "prefix": "에너지·환경(1)200",
+              "names": [
+                "디쓰리쥬빌리파트너스",
+                "삼천리인베스트먼트"
+              ]
+            },
+            {
+              "track": "중견도약",
+              "prefix": "중견도약(2)1,150(총2,300)",
+              "names": [
+                "우리프라이빗에퀴티자산운용-엔에이치투자증권",
+                "컴퍼니케이파트너스",
+                "한국투자파트너스"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "source_id": "877",
+        "sha256": "6ffd24b98bcdee19f713f95b90ccffc167f302828cd0c360b2b4978057f92fa1",
+        "attachment_hashes": {
+          "https://www.kgrowth.or.kr/down_file.asp?idx=877&SelType=Notice1": "647a01b3857ace9d9850883adf3bb645cf6c5692311dc65840c2cb092aaad9e7"
+        },
+        "event": "최종 선정",
+        "text_attachments": [],
+        "attachment_table": {
+          "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=877&SelType=Notice1",
+          "after": "선정운용사명(가나다순)",
+          "rows": [
+            {
+              "track": "미래선도",
+              "prefix": "미래선도(2)1,000(총2,000)",
+              "names": [
+                "아주아이비투자",
+                "인터베스트"
+              ]
+            },
+            {
+              "track": "인공지능",
+              "prefix": "전문분야인공지능(1)250",
+              "names": [
+                "스타셋인베스트먼트"
+              ]
+            },
+            {
+              "track": "모빌리티",
+              "prefix": "모빌리티(1)250",
+              "names": [
+                "케이런벤처스"
+              ]
+            },
+            {
+              "track": "에너지·환경",
+              "prefix": "에너지·환경(1)200",
+              "names": [
+                "삼천리인베스트먼트"
+              ]
+            },
+            {
+              "track": "중견도약",
+              "prefix": "중견도약(2)1,150(총2,300)",
+              "names": [
+                "우리프라이빗에퀴티자산운용-엔에이치투자증권",
+                "한국투자파트너스"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "related_exclusions": [
+      {
+        "source_id": "865",
+        "sha256": "cc44566adbf2683d62a7c60aad140a8cf43bafd3294561f549735f06a6fad6fa",
+        "attachment_hashes": {
+          "https://www.kgrowth.or.kr/down_file.asp?idx=865&SelType=Notice1": "9f9c271e9637e98ef8d483e775f4bb9fd2234bd510074bf575036348b8adb111"
+        },
+        "reason": "출자사업 FAQ(수정게시), 모집조건 변경 아님"
+      }
+    ],
+    "facts": {
+      "asset_scope": {
+        "value": "PE·VC 공동 모집",
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "투자 기구▪ ｢벤처투자 촉진에 관한 법률｣에 의한 벤처투자조합▪ ｢여신전문금융업법｣에 의한 신기술사업투자조합▪ ｢자본시장과 금융투자업에 관한 법률｣에 의한 기관전용 사모집합투자기구▪ 「자 본 시 장 과 금 융 투 자 업 에 관 한 법 률」에 의 한 창 업·벤 처 전 문 사 모 집 합 투 자 기 구"
+      },
+      "commitment_amount_krw": {
+        "value": 200000000000,
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "위탁운용금액 : 총 2,000억원 이내"
+      },
+      "commitment_label": {
+        "value": "총 2,000억원 이내 (PE·VC 합계)",
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "위탁운용금액 : 총 2,000억원 이내"
+      },
+      "contribution_allocations": {
+        "value": {
+          "IBK기업은행": 100000000000,
+          "IBK혁신성장 2호(모펀드)": 100000000000
+        },
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "IBKIBK혁신성장 2호(모펀드)*합 계1,0001,0002,000*집합투자업자:성장금융"
+      },
+      "commitment_detail": {
+        "value": "IBK기업은행 1,000억원 · IBK혁신성장 2호(모펀드) 1,000억원",
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "IBKIBK혁신성장 2호(모펀드)*합 계1,0001,0002,000*집합투자업자:성장금융"
+      },
+      "contribution_note": {
+        "value": "IBK혁신성장 2호(모펀드)의 집합투자업자는 한국성장금융입니다.",
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "IBKIBK혁신성장 2호(모펀드)*합 계1,0001,0002,000*집합투자업자:성장금융"
+      },
+      "manager_count_label": {
+        "value": "7개사",
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "미래선도1,00050%이내1,00022,000전문분야45075%이내25027002001인공지능15060%이내2501250모빌리티15060%이내2501250에너지·환경15075%이내2001200중견도약55024%이내1,15022,300합 계2,00075,000"
+      },
+      "fund_target_label": {
+        "value": "5,000억원",
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "미래선도1,00050%이내1,00022,000전문분야45075%이내25027002001인공지능15060%이내2501250모빌리티15060%이내2501250에너지·환경15075%이내2001200중견도약55024%이내1,15022,300합 계2,00075,000"
+      },
+      "segments": {
+        "value": [
+          {
+            "name": "미래선도",
+            "amount_krw": 100000000000,
+            "manager_count": 2,
+            "fund_target_range_krw": [
+              100000000000,
+              100000000000
+            ],
+            "fund_target_total_krw": 200000000000
+          },
+          {
+            "name": "전문분야 · 인공지능",
+            "amount_krw": 15000000000,
+            "manager_count": 1,
+            "fund_target_range_krw": [
+              25000000000,
+              25000000000
+            ],
+            "fund_target_total_krw": 25000000000
+          },
+          {
+            "name": "전문분야 · 모빌리티",
+            "amount_krw": 15000000000,
+            "manager_count": 1,
+            "fund_target_range_krw": [
+              25000000000,
+              25000000000
+            ],
+            "fund_target_total_krw": 25000000000
+          },
+          {
+            "name": "전문분야 · 에너지·환경",
+            "amount_krw": 15000000000,
+            "manager_count": 1,
+            "fund_target_range_krw": [
+              20000000000,
+              20000000000
+            ],
+            "fund_target_total_krw": 20000000000
+          },
+          {
+            "name": "중견도약",
+            "amount_krw": 55000000000,
+            "manager_count": 2,
+            "fund_target_range_krw": [
+              115000000000,
+              115000000000
+            ],
+            "fund_target_total_krw": 230000000000
+          }
+        ],
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "미래선도1,00050%이내1,00022,000전문분야45075%이내25027002001인공지능15060%이내2501250모빌리티15060%이내2501250에너지·환경15075%이내2001200중견도약55024%이내1,15022,300합 계2,00075,000"
+      },
+      "deadline": {
+        "value": "2024-11-25T16:00:00+09:00",
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "접수 일자▪ 2024년 11월 25일(월), 16:00 까지"
+      },
+      "deadline_precision": {
+        "value": "datetime",
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "접수 일자▪ 2024년 11월 25일(월), 16:00 까지"
+      },
+      "primary_investment": {
+        "value": {
+          "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=860&str_type=1&tab=1",
+          "items": [
+            "공동출자기관(IBK·성장금융) 출자금액의 1배 이상을 중소기업에 투자",
+            "미래선도: 운용사 자율 제시, 목표결성액의 50% 이상 신주 투자(M&A·구조조정 목적 펀드 불가)",
+            "전문분야: 인공지능·에너지·환경·모빌리티 중 1개 분야 중소기업에 목표결성액의 70% 이상 신주 투자",
+            "중견도약: 혁신성장공동기준·신산업 4.0 전략 품목 영위 중소기업에 목표결성액의 50% 이상, 또는 정부 선정 도약 프로그램 기업에 30% 이상 신주 투자"
+          ]
+        },
+        "source_id": "860",
+        "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=860&SelType=Notice1",
+        "quote": "공동출자기관* 출자금액의 1배 이상 중소기업에 투자*IBK및성장금융(IBK혁신성장펀드2호)이하에서동일▪ 혁신산업 육성 등 펀드 조성 목적을 감안하여 투자 제안미래선도▪ 운용사 자율제시(단, 목표결성액 50% 이상 신주** 투자) ※M&A,기업구조조정을목적으로하는펀드지원불가전문분야▪ ①인공지능, ②에너지·환경, ③모빌리티 중 한 개 분야를 선택하여 해당 산업을 영위하는 중소기업에 목표결성액의 70% 이상 신주** 투자중견도약▪ ｢혁신성장공동기준｣ 및 ｢신산업 4.0 전략 분야 품목｣ 관련 산업 영위하는 중소기업에 목표결성액의 50% 이상 신주** 투자 또는 정부 선정 「도약 프로그램」 기업에 목표결성액의 30% 이상 신주** 투자"
+      }
+    }
   }
 ]

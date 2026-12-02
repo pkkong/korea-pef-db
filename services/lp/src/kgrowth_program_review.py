@@ -134,6 +134,69 @@ def team_sections(body, layout=None):
     return result
 
 
+def _compact(text):
+    return re.sub(r'\s+', '', text or '')
+
+
+def attachment_teams(notice, layout, event):
+    """Manager rows from a flattened official result/application table.
+
+    The reviewed rows must rebuild the whole table after its heading exactly,
+    in the stated 가나다 order, with the stated counts. Nothing is guessed.
+    """
+    url = layout['attachment_url']
+    if url not in notice.get('attachment_hashes', {}):
+        raise ValueError('Manager table attachment is not a pinned source file')
+    text = _compact(notice.get('attachment_texts', {}).get(url))
+    marker = _compact(layout['after'])
+    if not marker or text.count(marker) != 1:
+        raise ValueError('Manager table heading missing or ambiguous')
+    rest, expected, teams = text.split(marker, 1)[1], '', {}
+    for row in layout['rows']:
+        names, prefix = [_compact(name) for name in row['names']], _compact(row['prefix'])
+        stated = re.search(r'\(([1-9]\d?)\)', prefix)
+        if (row['track'] in teams or not names or len(set(names)) != len(names) or not stated
+                or not all(re.fullmatch(r'[가-힣A-Za-z0-9&·\-]{2,60}', name) for name in names)):
+            raise ValueError('Invalid reviewed manager row')
+        if names != sorted(names):
+            raise ValueError('Manager names are not in the stated 가나다 order')
+        if event == '최종 선정' and int(stated[1]) != len(names):
+            raise ValueError('Final manager count differs from the stated league count')
+        if event == '접수 현황' and not prefix.endswith(str(len(names))):
+            raise ValueError('Applicant count differs from the stated league count')
+        teams[row['track']] = names
+        expected += prefix + ''.join(names)
+    if rest != expected:
+        raise ValueError('Manager table differs from reviewed rows')
+    total = layout.get('total')
+    if total is not None and (f'총{total}개사' not in text or total != sum(map(len, teams.values()))):
+        raise ValueError('Manager table total differs from reviewed rows')
+    return teams
+
+
+# A large LP's own business co-issued with, and hosted by, Growth Finance.
+# The LP is named only when the recruitment attachment says both issued it.
+JOINT_INSTITUTIONS = {'ibk': 'IBK기업은행'}
+
+
+def _institution(recipe, by_id):
+    institution = recipe.get('institution_id', 'kgrowth')
+    if institution == 'kgrowth':
+        return 'kgrowth', '한국성장금융'
+    name = JOINT_INSTITUTIONS.get(institution)
+    proof = recipe.get('joint_issuer') or {}
+    recruitment = {str(s['source_id']) for s in recipe['sources'] if s['event'] == '모집 공고'}
+    if not name or not recipe['id'].startswith(institution + '-') or str(proof.get('source_id')) not in recruitment:
+        raise ValueError('Unsupported joint institution recipe')
+    n = by_id[str(proof['source_id'])]
+    text = n.get('attachment_texts', {}).get(proof.get('attachment_url'), '')
+    quote = proof.get('quote') or ''
+    if (not quote or quote not in text or name not in quote or '한국성장금융' not in quote
+            or not re.search(r'공고합니다', quote)):
+        raise ValueError('Joint issuer evidence no longer matches')
+    return institution, name
+
+
 def project(recipe, notices, checked_at=None):
     by_id = {str(n['source_id']):n for n in notices}
     sources = []
@@ -141,9 +204,19 @@ def project(recipe, notices, checked_at=None):
         n = by_id.get(str(approved['source_id']))
         if n is None or fingerprint(n) != approved['sha256']:
             raise ValueError('Approved source missing or changed')
-        if n.get('attachment_hashes', {}) != approved.get('attachment_hashes', {}):
+        # Submission-form archives that no fact cites may stay unpinned; every
+        # other attachment must keep its reviewed fingerprint.
+        unpinned = set(approved.get('unpinned_attachments', []))
+        actual = n.get('attachment_hashes', {})
+        pinned = {url: sha for url, sha in actual.items() if url not in unpinned}
+        if (unpinned & set(approved.get('attachment_hashes', {})) or not unpinned <= set(actual)
+                or pinned != approved.get('attachment_hashes', {})):
             raise ValueError('Approved attachment changed')
         sources.append((approved, n))
+    institution, institution_name = _institution(recipe, by_id)
+    unpinned_urls = {url for s in recipe['sources'] for url in s.get('unpinned_attachments', [])}
+    if any(e.get('attachment_url') in unpinned_urls for e in recipe.get('facts', {}).values()):
+        raise ValueError('A cited attachment must be pinned')
     source_ids = {str(s['source_id']) for s in recipe['sources']}
     exclusions = {str(e['source_id']):e for e in recipe.get('related_exclusions', [])}
     unknown = []
@@ -200,7 +273,7 @@ def project(recipe, notices, checked_at=None):
                 n = followup[field]
                 sources.append(({'source_id':n['source_id'], 'event':event,
                                  'manager_layout':followup[layout]}, n))
-    p = {'id':recipe['id'], 'institution_id':'kgrowth', 'institution_name':'한국성장금융',
+    p = {'id':recipe['id'], 'institution_id':institution, 'institution_name':institution_name,
          'title':recipe['title'], 'display_title':recipe['title'], 'asset_scope':recipe['asset_scope'],
          'status':'모집 공고', 'events':[], 'schedule_stages':[], 'selected_gps':[],
          'shortlisted_gps':[], 'gp_tracks':{}, **facts}
@@ -214,7 +287,8 @@ def project(recipe, notices, checked_at=None):
         p['schedule_stages'].append({'stage':stage,'label':label,'original_label':event,'date':n['date'],
                                     'precision':'date','status':'confirmed','source_url':n['url'],'show_source':True})
         if event in ('접수 현황','서류심사 결과','최종 선정'):
-            teams = team_sections(n['body'], approved.get('manager_layout'))
+            teams = (attachment_teams(n, approved['attachment_table'], event) if approved.get('attachment_table')
+                     else team_sections(n['body'], approved.get('manager_layout')))
             if set(teams) != set(recipe['tracks']):
                 raise ValueError('Manager tracks differ from reviewed program')
             p['schedule_stages'][-1]['detail'] = f"{sum(len(names) for names in teams.values())}개 팀"
@@ -243,9 +317,10 @@ def project(recipe, notices, checked_at=None):
             raise ValueError('Final manager not found in preceding stage')
         for name in names:
             # A source-derived identity is not a match to an existing GP master.
-            key = 'kgrowth-' + hashlib.sha256(name.encode()).hexdigest()[:16]
-            p['selected_gps'].append({'id':key, 'name':name, 'source_url':final_url,
-                                     'asset_scope':recipe['tracks'][track]})
+            key = institution + '-' + hashlib.sha256(name.encode()).hexdigest()[:16]
+            # A joint large-LP league is a track, not a PE/VC split of the GP.
+            scope = recipe['tracks'][track] if institution == 'kgrowth' else p['asset_scope']
+            p['selected_gps'].append({'id':key, 'name':name, 'source_url':final_url, 'asset_scope':scope})
             master_id = recipe.get('gp_master_ids', {}).get(name)
             if master_id:
                 p['selected_gps'][-1].update(master_id=master_id, master_name=name, identity_match='reviewed_exact_name')

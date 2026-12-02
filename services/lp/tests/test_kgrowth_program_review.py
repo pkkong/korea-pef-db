@@ -189,16 +189,17 @@ class ScopeReviewTests(unittest.TestCase):
 
     def test_publication_with_reviewed_new_sources(self):
         all_notices=self.notices[:]
-        for filename in ('kgrowth_kculture.json','kgrowth_additional.json'):
+        for filename in ('kgrowth_kculture.json','kgrowth_additional.json','kgrowth_ibk_2024_innovation.json'):
             all_notices+=json.loads((Path(__file__).parent/'fixtures'/filename).read_text())
         report={'checked_at':'2026-10-02T02:00:00+00:00',
                 'notices':list({n['source_id']:n for n in all_notices}.values())}
         seed=json.loads((SRC.parents[2]/'data/lp_programs_pilot.json').read_text())
         report['programs']=[next(p for p in seed['programs'] if p['id']=='kgrowth-2026-bank-valueup-3')]
         updated,pages=prepare(seed,report)
-        self.assertEqual(len(updated['programs']),12)
+        self.assertEqual(len(updated['programs']),13)
         self.assertEqual(updated['program_holds'],[])
         self.assertIn('program-kgrowth-2026-tech-7-regional.html',pages)
         self.assertIn('program-kgrowth-2026-ibk-productive-1-general.html',pages)
+        self.assertIn('program-ibk-2024-innovation-fund.html',pages)
 
 if __name__=='__main__':unittest.main()
