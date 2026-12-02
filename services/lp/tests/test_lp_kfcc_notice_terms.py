@@ -22,6 +22,47 @@ BODY = '''1. PE 부문선정개요
 ⑤ 최종선정\t6월 3주 ~ 4주\t심사
 접수기한 : 2025년 05월 14일 14시까지'''
 
+BODY_2024 = """1. 선정 개요
+구분\t구분\t전략\t세부 전략\t선정수\t총위탁금액\t펀드별 최소결성규모
+국내\tCredit\tMezzanine\t메자닌 전략에 80% 이상 투자\t5개사\t4,000억원 이하\t4,000억원 이상
+국내\tEquity\tBuyouy, Growth\t중소·중견기업에 대한 Buyout 50%이상 투자 (그 외 Growth Capital 투자)\t2개사\t1,000억원 이하\t3,000억원 이상
+2. 지원 자격
+- 첨부 파일을 참조하시기 바랍니다.
+4. 제안서 양식 및 접수 방법(첨부 서식 참조)
+- 접수기간 : 2024년 9월 2일(월) ~ 9월 13일(금) 14:00"""
+ATTACHMENT_2024 = """1. 선정 개요
+국 내
+Credit
+Mezzanine
+5개사
+4,000억원
+이하
+4,000억원
+이상
+Equity
+Buyout,
+Growth
+중소·중견기업에 대한 Buyout 50%
+이상 투자 (그 외 Growth Capital 투자)
+2개사
+1,000억원
+이하
+3,000억원
+이상
+운용 방식
+위탁펀드형 대체투자 (블라인드형)
+선정 방식
+일괄방식 (공개모집을 통한 경쟁방식)
+선정 대상
+자본시장과 금융투자업에 관한 법률」에 따른 기관전용 사모 집합투자기구 
+(단, 창업·벤처전문 사모집합투자기구는 제외)
+② 1차 심사 
+9월 2주~9월 4주
+⑤ 최종 선정
+10월 4주~10월 5주
+□ 접수기한 : 2024년 09월 13일 14시 까지"""
+ATT_URL = 'https://www.kfcc.co.kr/upload/neoboard/A01/2024.hwp'
+
 
 class KfccTermsTests(unittest.TestCase):
     def notice(self, body=BODY):
@@ -67,6 +108,45 @@ class KfccTermsTests(unittest.TestCase):
         self.assertEqual(allocation(n)['commitment_amount_krw'], allocation(changed)['commitment_amount_krw'])
         changed['institution_id']='ibk'
         self.assertIsNone(allocation(changed))
+
+    def notice_2024(self, body=BODY_2024, attachment=ATTACHMENT_2024, name='붙임1. 2024년 대체투자 공고(안).hwp'):
+        n = self.notice(body)
+        n.update({'title': '2024년 새마을금고중앙회 위탁펀드형 대체투자 운용사 선정 공고', 'date': '2024-08-30',
+                  'attachment_texts': {ATT_URL: attachment}, 'attachment_hashes': {ATT_URL: 'b'*64},
+                  'attachments': [{'name': name, 'url': ATT_URL}]})
+        return n
+
+    def test_2024_equity_row_is_the_only_pe_allocation(self):
+        n = self.notice_2024()
+        self.assertEqual(_scope(n), 'mixed_pe_blind')
+        result = extract_terms(n)
+        self.assertEqual(result['commitment_amount_krw'], 100_000_000_000)
+        self.assertEqual(result['commitment_label'], '1,000억원 이내')
+        self.assertEqual(result['manager_count'], 2)
+        self.assertEqual(result['amount_scope'], 'pe_only')
+        self.assertEqual(result['fund_target_label'], '최소 3,000억원 (펀드별)')
+        self.assertEqual([s['name'] for s in result['segments']], ['Buyout, Growth'])
+        self.assertNotIn('메자닌', result['primary_investment']['text'])
+        self.assertEqual(result['deadline'], '2024-09-13T14:00:00+09:00')
+        self.assertEqual([(s['date'], s['end_date']) for s in result['planned_schedule']], [('2024-09', '2024-09'), ('2024-10', '2024-10')])
+        self.assertEqual(result['planned_schedule'][0]['source_url'], ATT_URL)
+
+    def test_2024_requires_the_attachment_to_confirm_blind_pef_and_the_same_row(self):
+        for attachment in (ATTACHMENT_2024.replace('블라인드형', '프로젝트형'),
+                           ATTACHMENT_2024.replace('기관전용 사모', '벤처투자'),
+                           ATTACHMENT_2024.replace('2개사\n1,000억원', '3개사\n1,000억원'),
+                           ATTACHMENT_2024.replace('(단, 창업·벤처전문 사모집합투자기구는 제외)', '')):
+            self.assertIsNone(allocation(self.notice_2024(attachment=attachment)))
+        self.assertIsNone(allocation(self.notice_2024(name='붙임2. 제안서 양식.hwp')))
+        unhashed = self.notice_2024(); unhashed['attachment_hashes'] = {}
+        self.assertIsNone(allocation(unhashed))
+
+    def test_2024_rejects_other_rows_or_strategies(self):
+        for body in (BODY_2024.replace('국내\tEquity', '해외\tEquity'), BODY_2024.replace('Buyouy, Growth', 'Venture'),
+                     BODY_2024.replace('국내\tCredit', '국내\tVC'), BODY_2024.replace('국내\tEquity\tBuyouy', '국내\tCredit\tBuyouy')):
+            self.assertIsNone(allocation(self.notice_2024(body=body)))
+        with self.assertRaises(ValueError):
+            allocation(self.notice_2024(body=BODY_2024.replace('1,000억원 이하\t3,000', '9,000억원 이하\t3,000')))
 
 
 if __name__ == '__main__':
