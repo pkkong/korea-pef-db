@@ -168,6 +168,42 @@ def kexim_notice(row, receipt, fetch, checked_at):
     return notice
 
 
+def koreapost_notice(row, receipt, fetch, checked_at):
+    """One Korea Post PE notice: the daily collector's detail parser and up to four
+    attachments (bytes to the artifact, text when the shared reader can read them)."""
+    try:
+        from . import collect_koreapost_program as koreapost
+        from .lp_attachment_text import extract_attachment
+    except ImportError:
+        import collect_koreapost_program as koreapost
+        from lp_attachment_text import extract_attachment
+    match = re.search(r'[?&]list_no=(\d+)', row['url'])
+    if not match:
+        raise ValueError('Korea Post listing row has no notice number')
+    number = match[1]
+    raw = fetch(f'{koreapost.BASE}/board.es?mid=a10510000000&bid=0041&act=view&list_no={number}')
+    notice = koreapost._detail(number, raw)
+    if notice['date'] != row['date']:
+        raise ValueError('official listing/detail date differs')
+    notice.update({'institution_id': 'koreapost', 'checked_at': checked_at, 'source_channel': 'institution_board',
+                   'discovery_provenance': {'kind': 'koreapost_history_listing_v1',
+                                            'listing': {'url': receipt['url'], 'sha256': receipt['sha256'], 'html': None},
+                                            'detail_sha256': hashlib.sha256(raw).hexdigest(),
+                                            'detail_response_base64': base64.b64encode(raw).decode('ascii')},
+                   'attachment_hashes': {}, 'attachment_texts': {}, 'attachment_bytes': {}, 'attachment_read_errors': {}})
+    for url in notice['attachments'][:4]:
+        file = fetch(url)
+        if not file.startswith((b'%PDF', b'PK', bytes.fromhex('d0cf11e0'))):
+            raise ValueError('Official Korea Post attachment is invalid')
+        notice['attachment_hashes'][url] = hashlib.sha256(file).hexdigest()
+        notice['attachment_bytes'][url] = base64.b64encode(file).decode('ascii')
+        try:
+            notice['attachment_texts'][url] = extract_attachment(file)['text']
+        except Exception as error:  # an unreadable file (e.g. a spreadsheet form) stays retained as bytes
+            notice['attachment_read_errors'][url] = type(error).__name__
+    return notice
+
+
 def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=1500, checked_at=None, fetch_factory=None,
                          max_notices=400):
     """Board-listing institutions with a dedicated (non-history) collector: listing rows only.
@@ -179,36 +215,41 @@ def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=
     if institution not in inventory.CORE or institution == 'kgrowth':
         raise ValueError(f'{institution}: no listing-only history path')
     checked_at = checked_at or datetime.now(timezone.utc).isoformat()
+    try:
+        from .collect_koreapost_program import _get as koreapost_get, _pe_discovery_title
+    except ImportError:
+        from collect_koreapost_program import _get as koreapost_get, _pe_discovery_title
+    # Detail readers for listing institutions whose daily collector stops at its rolling year.
+    DETAIL_READERS = {'kexim': (kexim_notice, lambda title: True),
+                      'koreapost': (koreapost_notice, _pe_discovery_title)}
+    listing_fetch_factory = fetch_factory
     if fetch_factory is None and institution == 'koreapost':
         # The default session is refused at the TLS handshake (observed 2026-12-03); the daily
         # collector's fetch keeps certificate verification and adds the older server ciphers.
-        try:
-            from .collect_koreapost_program import _get as koreapost_get
-        except ImportError:
-            from collect_koreapost_program import _get as koreapost_get
-        fetch_factory = lambda *a: koreapost_get
+        listing_fetch_factory = lambda *a: koreapost_get
     listing = inventory.audit({'programs': []}, as_of=end, max_pages=max_pages, page_budget=page_budget,
                               configs={}, scope={'confirmed_institution_ids': [institution], 'priority_verification_ids': []},
-                              fetch_factory=fetch_factory, independent=True, start=start)
+                              fetch_factory=listing_fetch_factory, independent=True, start=start)
     entry = listing['institutions'][0]
     rows = [r for r in entry['rows'] if r['date'] <= end]
     bundle = {'kind': KIND, 'institution_id': institution, 'window': listing['window'], 'checked_at': checked_at,
-              'listing_only': institution != 'kexim',
+              'listing_only': institution not in DETAIL_READERS,
               'listing': {'status': entry['status'], 'queries': entry['queries'], 'holds': listing['holds'],
                           'rows': len(entry['rows']), 'row_index': row_index(rows, institution)},
               'listing_receipts': {}, 'notices': [], 'holds': [], 'skipped': [],
               'candidate_count': sum(history_candidate(r, institution) for r in rows),
               'coverage': {'detail_count': 0, 'attachment_count': 0}}
-    if institution != 'kexim':
+    if institution not in DETAIL_READERS:
         return bundle
-    fetch = (fetch_factory or (lambda *a: inventory.kexim_fetcher()))(None)
-    candidates = sorted((r for r in rows if history_candidate(r, institution)),
+    read, wanted = DETAIL_READERS[institution]
+    fetch = (fetch_factory or (lambda *a: inventory.kexim_fetcher() if institution == 'kexim' else koreapost_get))(None)
+    candidates = sorted((r for r in rows if history_candidate(r, institution) and wanted(r['title'])),
                         key=lambda r: (r['date'], r['url']), reverse=True)
     if len(candidates) > max_notices:
         bundle['holds'].append({'stage': 'history_budget', 'error': f'{len(candidates)} candidates > {max_notices}; oldest left'})
     for row in candidates[:max_notices]:
         try:
-            notice = kexim_notice(row, listing['receipts'][row['receipt_index']], fetch, checked_at)
+            notice = read(row, listing['receipts'][row['receipt_index']], fetch, checked_at)
         except Exception as exc:
             bundle['holds'].append({'stage': 'history_detail', 'url': row['url'], 'date': row['date'],
                                     'title': row['title'], 'error': str(exc)[:300]})

@@ -25,11 +25,19 @@ def tp_fetch(detail=TP_DETAIL):
 
 
 class InstitutionHistoryTests(unittest.TestCase):
-    def test_listing_only_board_keeps_every_window_row_without_detail_requests(self):
+    def test_listing_only_board_keeps_every_window_row_and_reads_only_pe_details(self):
         from urllib.parse import parse_qs, urlsplit
         calls = []
+        detail = ('<html><p class="title">2025년 우체국보험 국내 블라인드 PEF 위탁운용사 선정 공고</p>'
+                  '<table><tr><th>작성일시</th><td>2025-06-02 10:00</td></tr>'
+                  '<tr><td colspan="4" class="tb_contents">국내 블라인드 PEF 모집</td></tr></table>'
+                  '<a href="/download.es?filename=1.pdf&amp;bid=0041&amp;list_no=21&amp;seq=1">공고문</a></html>')
         def fetch(url):
             calls.append(url)
+            if 'act=view' in url:
+                return detail.encode()
+            if 'download.es' in url:
+                return b'%PDF-1.4 not really'
             q = parse_qs(urlsplit(url).query)
             controls = (f'<input name="keySDate" value="{q["keySDate"][0]}">'
                         f'<input name="keyEDate" value="{q["keyEDate"][0]}">')
@@ -38,9 +46,13 @@ class InstitutionHistoryTests(unittest.TestCase):
             return ('<html><form>' + controls + '</form>' + rows + '</html>').encode()
         bundle = history.collect_listing_only('koreapost', '2024-01-01', '2025-12-31', max_pages=1, page_budget=2,
                                               checked_at=STAMP, fetch_factory=lambda *a: fetch)
-        self.assertTrue(bundle['listing_only'])
-        self.assertEqual(bundle['notices'], [])
-        self.assertTrue(all('act=view' not in u for u in calls))
+        self.assertFalse(bundle['listing_only'])
+        # Only the PE title gets its detail page; the domestic-equity mandate stays a listing row.
+        self.assertEqual([n['source_id'] for n in bundle['notices']], ['0041:21'], bundle['holds'])
+        self.assertEqual([u for u in calls if 'act=view' in u and 'list_no=20' in u], [])
+        n = bundle['notices'][0]
+        self.assertEqual(len(n['attachment_hashes']), 1)
+        self.assertEqual(len(n['attachment_read_errors']), 1)
         index = bundle['listing']['row_index']
         self.assertEqual([r['date'] for r in index], ['2025-06-02', '2024-03-04'])
         self.assertTrue(index[0]['candidate'])
