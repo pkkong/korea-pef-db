@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "reviewed_at": "2026-11-18",
+  "reviewed_at": "2026-12-03",
   "policy": "공식 결과 공고가 없는 사업에만 언론 보도 기준 결과를 표시한다. 공식 선정·우선협상 명단이 생기면 보도 기준 결과는 표시하지 않는다. 출처 기사 링크를 반드시 함께 표시하며, 보도에 이름이 나온 운용사만 넣고 추정하지 않는다. 일부만 보도된 경우 complete=false로 표시한다. PE·VC 공동 사업은 PE 부문만 넣는다. reported_at은 결과가 처음 보도된 날짜다.",
   "results": [
     {
@@ -65,6 +65,74 @@
           "url": "https://busan.fnnews.com/news/202305030706470411"
         }
       ]
+    },
+    {
+      "program_id": "tp-2020-16d7679dc0cf4de0",
+      "stage": "최종 선정",
+      "complete": true,
+      "managers": [
+        "MBK파트너스",
+        "스톤브릿지캐피탈",
+        "스카이레이크인베스트먼트"
+      ],
+      "note": "투자심의위원회를 거쳐 3곳이 각 500억원(총 1,500억원)으로 최종 선정됐다고 보도됐습니다.",
+      "sources": [
+        {
+          "publisher": "이투데이",
+          "title": "사학연금, 블라인드 펀드 운용사 MBK·스톤브릿지·스카이레이크 선정",
+          "date": "2020-04-27",
+          "url": "https://www.etoday.co.kr/news/view/1888458"
+        }
+      ],
+      "reported_at": "2020-04-27"
+    },
+    {
+      "program_id": "tp-2021-8407b7c798ff061d",
+      "stage": "최종 선정",
+      "complete": true,
+      "managers": [
+        "스틱인베스트먼트",
+        "IMM인베스트먼트",
+        "맥쿼리자산운용",
+        "크레센도에쿼티파트너스"
+      ],
+      "note": "4곳이 각 500억원(총 2,000억원)으로 최종 선정됐다고 보도됐습니다.",
+      "sources": [
+        {
+          "publisher": "뉴시스",
+          "title": "사학연금, 국내 PEF 블라인드 펀드 위탁사 4곳 선정",
+          "date": "2021-09-06",
+          "url": "https://www.newsis.com/view/?id=NISX20210906_0001573471"
+        },
+        {
+          "publisher": "아주경제",
+          "title": "사학연금, 스틱∙IMM∙맥쿼리∙크레센도 등 PEF 블라인드펀드 위탁운용사 선정",
+          "date": "2021-09-06",
+          "url": "https://www.ajunews.com/view/20210906151815669"
+        }
+      ],
+      "reported_at": "2021-09-06"
+    },
+    {
+      "program_id": "tp-2022-80916f9e8f7e4fca",
+      "stage": "최종 선정",
+      "complete": true,
+      "managers": [
+        "스카이레이크에쿼티파트너스",
+        "스톤브릿지캐피탈",
+        "스틱인베스트먼트",
+        "IMM프라이빗에쿼티"
+      ],
+      "note": "투자심의위원회를 거쳐 4곳이 각 1,000억원(총 4,000억원)으로 최종 선정됐다고 보도됐습니다.",
+      "sources": [
+        {
+          "publisher": "이데일리",
+          "title": "[마켓인]사학연금, 국내 PEF 블라인드펀드 위탁운용사 4곳 최종 선정",
+          "date": "2022-09-27",
+          "url": "https://edaily.co.kr/News/Read?mediaCodeNo=257&newsId=03306246632464384"
+        }
+      ],
+      "reported_at": "2022-09-27"
     },
     {
       "program_id": "tp-2023-e1d544d8f0817e5c",
