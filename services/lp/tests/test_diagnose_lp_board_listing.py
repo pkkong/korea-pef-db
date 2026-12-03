@@ -137,3 +137,38 @@ class BoardListingDiagnosticTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class KfincoSpanTest(unittest.TestCase):
+    def test_reads_oldest_bare_page_and_keyword_pages_without_writing(self):
+        calls = []
+
+        def acquire(url, referer):
+            calls.append(url)
+            query = parse_qs(urlsplit(url).query, keep_blank_values=True)
+            word, page = query['searchKeyword'][0], int(query['page'][0])
+            if word == '':
+                total = 95
+                date = '2019-03-04' if page == 10 else '2026-11-20'
+            elif word == '사모':
+                total, date = 12, '2025-06-01'
+            else:
+                total, date = 0, None
+            rows = [] if date is None else [{'ntCode': 'NT20260101000000', 'ntTitle': f'{word} 공지',
+                                             'ntDate': date, 'closed': 0}]
+            body = json.dumps({'success': True, 'list': rows, 'totalCount': total}, ensure_ascii=False)
+            return 200, url, {'Content-Type': 'application/json'}, body.encode()
+
+        config = probe.load_configs(include_pending=True)['kfinco']
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            span = probe.kfinco_span(out, config, acquire=acquire, pause=0)
+            for entry in span['reads']:
+                self.assertTrue((out / entry['file']).exists())
+        self.assertEqual(span['bare_total'], 95)
+        self.assertEqual(span['oldest_bare_date'], '2019-03-04')
+        searched = [(e['search'], e['page']) for e in span['reads']]
+        self.assertEqual(searched[:2], [('', 1), ('', 10)])
+        self.assertIn(('사모', 2), searched)
+        self.assertNotIn(('사모', 3), searched)
+        self.assertTrue(all(urlsplit(u).hostname == 'www.kfinco.co.kr' for u in calls))

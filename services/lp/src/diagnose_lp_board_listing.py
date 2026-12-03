@@ -13,6 +13,11 @@ is present, to tell a runner-only block from a site outage.
 With --detail-url, one notice page on the same host is also read, kept the
 same way, and parsed with the board's own detail adapter; the raw attachment
 link tags are logged so a changed download link format can be seen.
+For the K-FINCO JSON notice API (channel kfinco), the board's retained span is
+also read: the oldest page of the bare listing and up to three pages of a few
+PE-related keyword searches, each row logged with its date, title and closed
+flag, so a year without a recruitment title can be told from a board that no
+longer keeps that year.
 Nothing is published and nothing is written to a database.
 """
 import os
@@ -168,6 +173,64 @@ def detail(out, url, config, acquire=fetch, max_redirects=3):
     return entry
 
 
+KFINCO_SPAN_WORDS = ('사모', 'PEF', '블라인드', '출자', '운용사')
+KFINCO_SPAN_PAGES = 3
+
+
+def _kfinco_list_url(listing_url, page, word):
+    parsed = urlsplit(listing_url)
+    return urlunsplit(parsed._replace(query=urlencode({'page': str(page), 'size': '10', 'searchKeyword': word})))
+
+
+def kfinco_span(out, config, acquire=fetch, pause=1.0):
+    """Oldest bare-listing page and the first pages of a few keyword searches (read-only)."""
+    reads = []
+
+    def read(page, word):
+        url = _kfinco_list_url(config['listing_url'], page, word)
+        entry = {'url': url, 'search': word, 'page': page}
+        reads.append(entry)
+        try:
+            status, _, headers, raw = acquire(url, config['listing_url'])
+        except OSError as error:
+            entry['transport_error'] = type(error).__name__
+            return None
+        body = raw[:LIMIT]
+        name = f'kfinco-span-{len(reads):02d}.bin'
+        (out / name).write_bytes(body)
+        entry.update({'file': name, 'http_status': status, 'bytes': len(body),
+                      'sha256': hashlib.sha256(body).hexdigest()})
+        if status != 200 or len(raw) > LIMIT:
+            return None
+        try:
+            value = json.loads(body.decode('utf-8'))
+            rows, total = value['list'], value['totalCount']
+            if value.get('success') is not True or not isinstance(rows, list) or type(total) is not int:
+                raise ValueError('unexpected KFINCO listing schema')
+            entry['total'] = total
+            entry['rows'] = [{'date': r.get('ntDate'), 'closed': r.get('closed'),
+                              'title': ' '.join(str(r.get('ntTitle') or '').split())[:160]}
+                             for r in rows if isinstance(r, dict)]
+        except (ValueError, KeyError, TypeError, UnicodeError) as error:
+            entry['parse_error'] = str(error)[:200]
+            return None
+        if pause:
+            time.sleep(pause)
+        return total
+
+    total = read(1, '')
+    if total:
+        last = max(1, (total + 9) // 10)
+        if last > 1:
+            read(last, '')
+    for word in KFINCO_SPAN_WORDS:
+        found = read(1, word)
+        for page in range(2, min(KFINCO_SPAN_PAGES, max(1, ((found or 0) + 9) // 10)) + 1):
+            read(page, word)
+    dates = [r['date'] for e in reads if e['search'] == '' for r in e.get('rows', []) if r.get('date')]
+    return {'reads': reads, 'bare_total': total, 'oldest_bare_date': min(dates) if dates else None}
+
+
 def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3, token=None, fetch_regional=fetch_kofia_listing,
           detail_url=None):
     configs = load_configs(include_pending=True)
@@ -223,6 +286,8 @@ def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3, token=None, f
         if association:
             raise ValueError('detail reads are for institution board channels')
         report['detail'] = detail(out, detail_url, config, acquire, max_redirects)
+    if channel == 'kfinco':
+        report['kfinco_span'] = kfinco_span(out, config, acquire, pause)
     if channel == 'kofia_17' and token:
         report['regional'] = regional(out, config['listing_url'], token, fetch_regional)
     (out / 'summary.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
@@ -251,6 +316,12 @@ def main():
                                                           'transport_error', 'transport_detail', 'stopped')}
                          | {'hops': [{k: hop[k] for k in ('url', 'http_status', 'bytes', 'title', 'file_tags', 'links')}
                                      for hop in entry['hops']]}, ensure_ascii=False))
+    if 'kfinco_span' in report:
+        span = report['kfinco_span']
+        print(json.dumps({'kfinco_bare_total': span['bare_total'], 'oldest_bare_date': span['oldest_bare_date']},
+                         ensure_ascii=False))
+        for entry in span['reads']:
+            print(json.dumps(entry, ensure_ascii=False))
     print(json.dumps({'channel': report['channel'], 'all_ok': report['all_ok']}, ensure_ascii=False))
 
 
