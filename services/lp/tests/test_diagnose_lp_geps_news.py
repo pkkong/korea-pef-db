@@ -65,6 +65,7 @@ class GepsNewsSweepTest(unittest.TestCase):
             self.assertTrue(report['searches']['PEF']['complete'])
             self.assertEqual([c['num'] for c in report['candidates']], [9312])
             self.assertIn('A·B·C를 선정', report['candidates'][0]['body'])
+            self.assertEqual(report['candidates'][0]['title'], '국내 사모대체 블라인드 펀드(PEF) 위탁운용사 3곳 선정')
             self.assertFalse(report['published'])
             self.assertEqual(report['database_writes'], 0)
             saved = json.loads((Path(tmp) / 'out' / 'summary.json').read_text())

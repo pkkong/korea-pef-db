@@ -153,7 +153,9 @@ def sweep(out, from_year, acquire=None, pause=1.0, max_pages=MAX_PAGES, searches
             try:
                 raw = acquire(row['url'], CONFIG['listing_url'])
                 _keep(out, f'detail-{row["num"]}.html', raw, row)
-                row.update(parse_detail(decode_html(raw), row['url']))
+                detail = parse_detail(decode_html(raw), row['url'])
+                # Keep the listing title; the page's first heading can be a menu label.
+                row.update({('detail_title' if key == 'title' else key): value for key, value in detail.items()})
                 if len(row['body']) < 300 and row['attachments']:
                     first = row['attachments'][0]
                     data = acquire(first['url'], row['url'])
