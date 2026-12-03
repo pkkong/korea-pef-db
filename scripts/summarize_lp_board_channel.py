@@ -41,6 +41,13 @@ def markdown(summary):
     for n in summary['notices']:
         roster = '; '.join(f"{label}: {', '.join(names)}" for label, names in (n['roster'] or []))
         lines.append(f"| {n['date']} | {n['title']} | {n['stage']} | {roster or '없음'} |")
+    # Read listing pages per channel, so a year with no candidate notice is shown as
+    # actually read (rows counted) rather than silently absent.
+    pages = [(channel, page) for channel, cov in sorted(summary.get('coverage', {}).items())
+             if isinstance(cov, dict) for page in cov.get('listing_pages', []) if isinstance(page, dict)]
+    if pages:
+        lines += ['', '## listing pages', '', '| 채널 | 목록 주소 | 행 |', '|---|---|---|']
+        lines += [f"| {channel} | {page.get('url', '')} | {page.get('count', '')} |" for channel, page in pages]
     if summary['holds']:
         lines += ['', '## holds', '']
         lines += [f"- {h.get('stage')}: {h.get('url', '')} {h.get('error', h.get('reason', ''))}" for h in summary['holds']]
