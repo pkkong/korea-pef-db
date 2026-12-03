@@ -91,6 +91,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Install the OS trust-store adapter (K-FINCO span read)
+        if: inputs.board_channel == 'kfinco'
+        run: python3 -m pip install 'truststore==0.10.5'
       - name: Retain the first listing responses of one configured institution board
         env:
           CHANNEL: ${{ inputs.board_channel }}

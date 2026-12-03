@@ -182,9 +182,28 @@ def _kfinco_list_url(listing_url, page, word):
     return urlunsplit(parsed._replace(query=urlencode({'page': str(page), 'size': '10', 'searchKeyword': word})))
 
 
-def kfinco_span(out, config, acquire=fetch, pause=1.0):
+def native_fetch(url, referer=None):
+    """Like fetch, but verifies with the OS trust store (the K-FINCO chain needs it, as in the daily job)."""
+    import ssl
+    import truststore
+    from urllib.request import HTTPSHandler
+    context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    if context.verify_mode != ssl.CERT_REQUIRED or not context.check_hostname:
+        raise ValueError('native TLS must verify certificate and hostname')
+    try:
+        response = build_opener(_NoRedirect(), HTTPSHandler(context=context)).open(
+            Request(url, headers=request_headers(referer)), timeout=20)
+    except HTTPError as error:
+        response = error
+    with response:
+        kept = {key: response.headers[key][:300] for key in _SAFE_HEADERS if key in response.headers}
+        return response.status, response.geturl(), kept, response.read(LIMIT + 1)
+
+
+def kfinco_span(out, config, acquire=None, pause=1.0):
     """Oldest bare-listing page and the first pages of a few keyword searches (read-only)."""
     reads = []
+    acquire = acquire or native_fetch
 
     def read(page, word):
         url = _kfinco_list_url(config['listing_url'], page, word)
@@ -287,7 +306,7 @@ def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3, token=None, f
             raise ValueError('detail reads are for institution board channels')
         report['detail'] = detail(out, detail_url, config, acquire, max_redirects)
     if channel == 'kfinco':
-        report['kfinco_span'] = kfinco_span(out, config, acquire, pause)
+        report['kfinco_span'] = kfinco_span(out, config, None if acquire is fetch else acquire, pause)
     if channel == 'kofia_17' and token:
         report['regional'] = regional(out, config['listing_url'], token, fetch_regional)
     (out / 'summary.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
