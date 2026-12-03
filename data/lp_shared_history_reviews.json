@@ -1,0 +1,22 @@
+{
+  "kind": "lp_shared_history_reviews_v1",
+  "rule": "출처 3순위(협회 재게시). 기관 자체 게시판에 없는 2020년 이후 PE 모집 공고의 협회 재게시만 넣는다. 일일 협회 수집이 매번 다시 받아 제목·날짜·본문 지문과 공고 첨부 지문이 같을 때만 보관함에 넣고, 바뀌면 보류한다. 공개 여부는 보관함 이후의 범위·조건 판독이 따로 정한다.",
+  "reviews": [
+    {
+      "institution_id": "kbiz",
+      "source_channel": "kvca",
+      "source_id": "kvca:680",
+      "url": "https://www.kvca.or.kr/Program/invest/listbody.html?a_gb=board&a_cd=8&a_item=0&sm=2_2_2&keyfield=&key=&page=11&po_no=680",
+      "title": "2025년도 중소기업중앙회 국내 블라인드 PE펀드 선정 공고",
+      "date": "2025-09-15",
+      "issuer_name": "중소기업중앙회",
+      "sha256": "d333391b43b5a4359883a3675eb1d17ecd14e46d6ed58f403896e52ead25517c",
+      "attachment_sha256": {
+        "https://www.kvca.or.kr/files/download.html?a_gb=lpm&a_cd=1&file=_1_1-%28%EC%A0%9C%EC%95%88%EC%9A%94%EC%B2%AD%EC%84%9C%29+%E3%80%8E%EA%B5%AD%EB%82%B4+%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C+PE+%ED%8E%80%EB%93%9C+%EA%B3%B5%EB%AA%A8%E3%80%8F.hwp&name=1-%28%EC%A0%9C%EC%95%88%EC%9A%94%EC%B2%AD%EC%84%9C%29+%E3%80%8E%EA%B5%AD%EB%82%B4+%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C+PE+%ED%8E%80%EB%93%9C+%EA%B3%B5%EB%AA%A8%E3%80%8F.hwp": "71d682460e398ebd95a53b4437f97399d2e6b0162f448a59367df0fd06b0a04a"
+      },
+      "reviewed_at": "2026-12-03",
+      "evidence_run": "https://github.com/pkkong/korea-pef-db/actions/runs/47045976338",
+      "note": "중소기업중앙회 사업공고 제2025-12호. 기관전용 사모집합투자기구(경영참여 포함)만 허용하는 블라인드 국내 PE 펀드, 총 3,000억원 이내(일반 700억원×3개사·중소형 300억원×3개사), 2025-10-01 15:00 마감. 중기중앙회 입찰·사업공고 게시판(mnSeq=211)의 2024~2025 행에는 없다."
+    }
+  ]
+}

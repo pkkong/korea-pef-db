@@ -491,7 +491,62 @@ def collect_notice(candidate, channel, listing_url, institution, read_html, fetc
     return dict(source_id=candidate['source_id'],institution_id=institution,url=candidate['url'],title=title,date=published,body=body,sha256=digest,attachment_hashes=attachment_hashes,attachment_texts=attachment_texts,attachments=attachments,checked_at=checked_at,source_channel=channel,source_scope=classify_scope(title,body+' '+' '.join(attachment_texts.values())),source_provenance={'kind':'association_republication','listing_url':listing_url,'reported_issuer':issuer,'original_links':detail['original_links'],'scope_requires_review':True,**dates},match_confidence=confidence)
 
 
-def collect(pages=3, fetch=None, aliases=None, channels=None, checked_at=None):
+REVIEWED_HISTORY = ROOT / 'data/lp_shared_history_reviews.json'
+
+
+def load_reviewed(path=REVIEWED_HISTORY):
+    """Reviewed older reposts outside the daily page window (source priority 3)."""
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text())
+    if data.get('kind') != 'lp_shared_history_reviews_v1':
+        raise ValueError('unknown reviewed repost list')
+    return data['reviews']
+
+
+def collect_reviewed(reviewed, seen, notices, holds, read_html, fetch, aliases, checked_at):
+    """Re-read each reviewed repost and keep it only while its fingerprints still match.
+
+    The daily window only reaches recent pages; these are older reposts of
+    institutions whose own boards do not carry the notice. A changed title, date,
+    body or offering document is held, never published from the old review.
+    """
+    stats = {'listed': len(reviewed), 'collected': 0, 'already_in_window': 0, 'held': 0}
+    for review in reviewed:
+        channel = review['source_channel']
+        try:
+            if channel not in CHANNELS:
+                raise ValueError('unknown association channel')
+            parsed = urlsplit(review['url'])
+            if parsed.scheme != 'https' or parsed.netloc != urlsplit(CHANNELS[channel]).netloc:
+                raise ValueError('reviewed repost host mismatch')
+            if source_id(review['url'], channel) != review['source_id']:
+                raise ValueError('reviewed repost identifier mismatch')
+            if review['source_id'] in seen:
+                stats['already_in_window'] += 1
+                continue
+            candidate = dict(source_id=review['source_id'], url=review['url'], title=review['title'],
+                             date=review['date'], issuer_name=review.get('issuer_name'))
+            institution, _ = match_issuer(review['title'], review.get('issuer_name'), '', aliases)
+            if institution != review['institution_id']:
+                raise ValueError('reviewed repost issuer mismatch')
+            notice = collect_notice(candidate, channel, CHANNELS[channel], institution, read_html, fetch, aliases, checked_at, holds)
+            if (notice['title'], notice['date'], notice['sha256']) != (review['title'], review['date'], review['sha256']):
+                raise ValueError('reviewed repost title, date or body changed')
+            if notice['attachment_hashes'] != review['attachment_sha256']:
+                raise ValueError('reviewed repost offering document changed or unreadable')
+            notice['source_provenance']['reviewed_history'] = {'reviewed_at': review['reviewed_at']}
+            seen.add(review['source_id'])
+            notices.append(notice)
+            stats['collected'] += 1
+        except Exception as exc:
+            stats['held'] += 1
+            holds.append(dict(stage='reviewed_history', source_id=review.get('source_id'),
+                              institution_id=review.get('institution_id'), url=review.get('url'), error=str(exc)))
+    return stats
+
+
+def collect(pages=3, fetch=None, aliases=None, channels=None, checked_at=None, reviewed=()):
     # Share four extra attempts across the whole run, so widespread outages do
     # not multiply three retries across every sequential listing/detail read.
     builtin_fetch = fetch is None
@@ -544,7 +599,10 @@ def collect(pages=3, fetch=None, aliases=None, channels=None, checked_at=None):
                 except Exception as exc:
                     holds.append(dict(stage='detail',source_id=candidate['source_id'],institution_id=institution,url=candidate['url'],error=str(exc)))
         if budget is not None:budget.finish(channel)
+    reviewed_stats=collect_reviewed(reviewed, seen, notices, holds, read_html, fetch, aliases, checked_at) if reviewed else None
     counts={'channel_pages':coverage,'notice_count':len(notices),'hold_count':len(holds)}
+    if reviewed_stats is not None:
+        counts['reviewed_history']=reviewed_stats
     if budget is not None:
         counts['transport']={'extra_attempt_limit':4,'extra_attempts_used':4-budget.remaining,
                              'remaining':budget.remaining,'events':budget.events}
@@ -561,7 +619,7 @@ def main():
     args=parser.parse_args()
     if not 1<=args.pages<=50:
         parser.error('--pages must be between 1 and 50')
-    result=collect(args.pages)
+    result=collect(args.pages, reviewed=load_reviewed())
     args.output.parent.mkdir(parents=True,exist_ok=True)
     args.output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
     print(json.dumps(result['coverage'],ensure_ascii=False))

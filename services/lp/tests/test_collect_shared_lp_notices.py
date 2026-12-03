@@ -438,3 +438,56 @@ class SharedCollectionTests(unittest.TestCase):
         self.assertEqual(missing['holds'][0]['stage'],'detail')
 
 if __name__=='__main__':unittest.main()
+
+
+class ReviewedHistoryTests(unittest.TestCase):
+    URL = 'https://www.kvca.or.kr/Program/invest/listbody.html?a_gb=board&a_cd=8&a_item=0&sm=2_2_2&keyfield=&key=&page=11&po_no=680'
+    ALIASES = {'kbiz': ['중소기업중앙회']}
+
+    def review(self, **changes):
+        review = dict(institution_id='kbiz', source_channel='kvca', source_id='kvca:680', url=self.URL,
+                      title='2025년도 중소기업중앙회 국내 블라인드 PE펀드 선정 공고', date='2025-09-15',
+                      issuer_name='중소기업중앙회', sha256='a' * 64, attachment_sha256={'f': 'b' * 64},
+                      reviewed_at='2026-12-03')
+        return {**review, **changes}
+
+    def notice(self, review, **changes):
+        notice = dict(source_id=review['source_id'], title=review['title'], date=review['date'],
+                      sha256='a' * 64, attachment_hashes={'f': 'b' * 64}, source_provenance={})
+        return {**notice, **changes}
+
+    def run_reviewed(self, review, notice):
+        notices, holds = [], []
+        with patch.object(shared, 'collect_notice', return_value=notice):
+            stats = shared.collect_reviewed([review], set(), notices, holds, None, None, self.ALIASES, '2026-12-03')
+        return stats, notices, holds
+
+    def test_matching_fingerprints_enter_the_archive_input(self):
+        review = self.review()
+        stats, notices, holds = self.run_reviewed(review, self.notice(review))
+        self.assertEqual((stats['collected'], holds), (1, []))
+        self.assertEqual(notices[0]['source_provenance']['reviewed_history'], {'reviewed_at': '2026-12-03'})
+
+    def test_changed_body_or_document_is_held_not_collected(self):
+        review = self.review()
+        for change in ({'sha256': 'c' * 64}, {'attachment_hashes': {}}, {'date': '2025-09-18'}):
+            stats, notices, holds = self.run_reviewed(review, self.notice(review, **change))
+            self.assertEqual((stats['held'], notices), (1, []))
+            self.assertEqual(holds[-1]['stage'], 'reviewed_history')
+
+    def test_foreign_host_or_issuer_is_held_before_any_read(self):
+        for review in (self.review(url=self.URL.replace('www.kvca.or.kr', 'example.com')),
+                       self.review(title='2025년도 새마을금고 블라인드 PE', issuer_name='')):
+            with patch.object(shared, 'collect_notice', side_effect=AssertionError('read')) as read:
+                notices, holds = [], []
+                shared.collect_reviewed([review], set(), notices, holds, None, None, self.ALIASES, '2026-12-03')
+            read.assert_not_called()
+            self.assertEqual(len(holds), 1)
+
+    def test_reviewed_list_file_is_well_formed(self):
+        reviews = shared.load_reviewed()
+        self.assertTrue(reviews)
+        for review in reviews:
+            self.assertEqual(shared.source_id(review['url'], review['source_channel']), review['source_id'])
+            self.assertRegex(review['sha256'], '^[0-9a-f]{64}$')
+            self.assertTrue(review['attachment_sha256'])
