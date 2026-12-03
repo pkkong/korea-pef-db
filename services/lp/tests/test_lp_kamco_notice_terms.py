@@ -135,5 +135,27 @@ class KamcoTermsTests(unittest.TestCase):
             terms(n)
         self.assertEqual(n, before)
 
+    def test_actual_2023_restructuring_fund_iv_stays_mixed_hold(self):
+        # Excerpt from the retained 2023-05-02 Corporate Restructuring Fund IV
+        # offering (lp-history-bundles kamco.json): PEF and PDF are scored in
+        # one pool and venture/new-tech partnerships are eligible vehicles, so
+        # there is no independent PE track for a non-large LP.
+        text = '''기업구조혁신펀드(Ⅳ) 위탁운용사 선정계획 공고
+2023년 기업구조혁신펀드(Ⅳ)(이하 "모펀드")위탁운용사 선정계획을 아래와 같이 공고합니다.
+1. 선정 개요
+ 1-1. 블라인드, 모펀드 제안방식
+▪ 총 5개사 이내에 대하여 2,800억원 배정
+▪ 운용사가 리그 및 투자기구를 자율적으로 선택하여 지원하되, 리그별 중복신청은 불가
+▪ PEF 및 PDF는 리그를 구분하지 않고 제시한 투자전략 및 운용계획에 따라 평가
+투 자 대 상
+투 자 기 구
+▪자본시장법 제9조 제19항에 따른 사모집합투자기구, 「벤처투자 촉진에 관한 법률」에 따른 벤처투자조합, 「여신전문금융업법」에 따른 신기술사업투자조합
+'''
+        n = notice(text)
+        n.update(date='2023-05-02', title='기업구조혁신펀드 4호 위탁운용사 선정계획 공고')
+        self.assertFalse(pe_track(n))
+        with self.assertRaisesRegex(ValueError, 'domestic PE blind offering not verified'):
+            terms(n)
+
 
 if __name__=='__main__':unittest.main()
