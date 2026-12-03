@@ -60,6 +60,14 @@ class BoardTests(unittest.TestCase):
         self.assertIn("URLSearchParams(location.search)", index)
         self.assertIn('data-phase="done" class="badge">선정 완료', pages['program-a-2025-1.html'])
 
+    def test_gp_commitment_label_uses_only_stated_amounts(self):
+        p = {'gp_tracks': {'가': '중형', '나': '소형'},
+             'segments': [{'name': '중형 리그', 'amount_krw': 25000000000, 'manager_count': 5, 'per_fund_max_krw': 5000000000},
+                          {'name': '소형', 'amount_krw': 10000000000, 'manager_count': 5}]}
+        self.assertEqual(board.gp_commitment_label(p, '가'), '펀드당 50억원 이내')
+        self.assertEqual(board.gp_commitment_label(p, '나'), '소형 100억원 · 5곳')
+        self.assertEqual(board.gp_commitment_label({'gp_tracks': {}}, '다'), '')
+
     def test_result_without_structured_roster_links_to_the_official_result(self):
         url = 'https://www.example.go.kr/notice/'
         unnamed = program('c-2026-1', 'kdb', '산업은행', '선정 결과 발표',

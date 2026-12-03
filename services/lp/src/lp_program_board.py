@@ -137,6 +137,33 @@ def board_table(programs, amount, mark_html):
             f'<tbody>{"".join(rows)}</tbody></table></div>')
 
 
+def _eok(krw):
+    value = krw / 100000000
+    return f'{value:,.0f}억원' if value == int(value) else f'{value:,.1f}억원'
+
+
+def gp_commitment_label(p, name):
+    """Planned commitment that applies to one selected GP, from the recruitment notice.
+
+    Per-fund amounts are shown as stated; otherwise the GP's league total and
+    team count. A per-GP figure is never derived by division.
+    """
+    track = re.sub(r'\s|리그$', '', (p.get('gp_tracks') or {}).get(name, ''))
+    segments = p.get('segments') if isinstance(p.get('segments'), list) else []
+    seg = next((x for x in segments if re.sub(r'\s|리그$', '', x.get('name', '')) == track), None)
+    if seg is None and len(segments) == 1:
+        seg = segments[0]
+    if seg and seg.get('per_fund_amount_krw'):
+        return '펀드당 ' + _eok(seg['per_fund_amount_krw'])
+    if seg and seg.get('per_fund_max_krw'):
+        return '펀드당 ' + _eok(seg['per_fund_max_krw']) + ' 이내'
+    if not segments and p.get('per_fund_amount_krw'):
+        return '펀드당 ' + _eok(p['per_fund_amount_krw'])
+    if seg and seg.get('amount_krw') and seg.get('manager_count'):
+        return f"{seg.get('name')} {_eok(seg['amount_krw'])} · {seg['manager_count']}곳" if len(segments) > 1 else f"{_eok(seg['amount_krw'])} · {seg['manager_count']}곳"
+    return ''
+
+
 def gp_history_table(merged, mark_html):
     """One row per official selection: 출자기관 · 출자사업 · 리그 · 공고 · 결과 · 근거."""
     rows = []
@@ -148,11 +175,12 @@ def gp_history_table(merged, mark_html):
             f'<div><a class="board-institution" href="institution-{h(p["institution_id"])}.html">{h(p["institution_name"])}</a>'
             f'<a class="board-title" href="program-{h(p["id"])}.html">{h(p["list_title"])}</a></div></div></td>'
             f'<td data-label="리그">{h(track)}</td>'
+            f'<td data-label="출자 예정" class="board-num">{h(gp_commitment_label(p, g["name"]))}</td>'
             f'<td data-label="공고">{_dot(announced_day(p))}</td>'
             f'<td data-label="결과">{_dot(result_day(p))}</td>'
             f'<td data-label="근거"><a class="board-source" href="{h(g["source_url"])}" target="_blank" rel="noopener">선정 원문 ↗</a></td>'
             '</tr>')
-    return ('<table class="gp-history"><thead><tr><th>출자사업</th><th>리그</th><th>공고</th><th>결과</th><th>근거</th></tr></thead>'
+    return ('<table class="gp-history"><thead><tr><th>출자사업</th><th>리그</th><th>출자 예정</th><th>공고</th><th>결과</th><th>근거</th></tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table>')
 
 
@@ -199,12 +227,14 @@ def gp_matrix(groups, as_of):
     ordered = sorted(groups, key=lambda item: (-len({p['id'] for p, _ in item[1]}), item[0]['name']))
     for gp, entries in ordered:
         by_lp = defaultdict(dict)
-        for p, _ in entries:
+        amounts = {}
+        for p, g in entries:
             by_lp[(p['institution_id'], p['institution_name'])][p['id']] = p
+            amounts[p['id']] = gp_commitment_label(p, g['name'])
         cells = ''
         for column in columns:
             links = ''.join(
-                f'<a data-year="{h(announced_day(p)[:4])}" href="program-{h(p["id"])}.html" title="{h(p["list_title"])}">'
+                f'<a data-year="{h(announced_day(p)[:4])}" href="program-{h(p["id"])}.html" title="{h(p["list_title"] + (" · " + amounts[p["id"]] if amounts[p["id"]] else ""))}">'
                 f'{h(announced_day(p)[2:4] or "–")}</a>'
                 for p in sorted(by_lp.get(column, {}).values(), key=announced_day, reverse=True))
             cells += f'<td>{links}</td>'
