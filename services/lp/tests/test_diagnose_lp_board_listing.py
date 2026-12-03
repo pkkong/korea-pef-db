@@ -1,0 +1,65 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from services.lp.src import diagnose_lp_board_listing as probe
+
+
+class BoardListingDiagnosticTest(unittest.TestCase):
+    def test_sema_plan_reads_bare_listing_and_page_one_of_each_search(self):
+        config = probe.load_configs(include_pending=True)['sema']
+        urls = probe.first_page_urls(config)
+        self.assertEqual(urls[0], config['listing_url'])
+        self.assertEqual(len(urls), 1 + len(config['searches']))
+        for url, word in zip(urls[1:], config['searches']):
+            query = parse_qs(urlsplit(url).query)
+            self.assertEqual(query['searchWrd'], [word])
+            self.assertEqual(query['pageIndex'], ['1'])
+            self.assertEqual(query['menuNo'], ['200017'])
+
+    def test_keeps_every_gone_response_and_follows_only_same_host_redirects(self):
+        calls = []
+
+        def acquire(url, referer):
+            calls.append(url)
+            if url.endswith('main.do'):
+                return 200, url, {'Content-Type': 'text/html'}, b'<html></html>'
+            if 'searchWrd' not in url:
+                return 302, url, {'Location': '/sema/main.do'}, b''
+            return 410, url, {'Content-Type': 'text/html', 'Server': 'waf'}, b'<html>Gone</html>'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'diag'
+            report = probe.check(out, 'sema', acquire=acquire, pause=0)
+            summary = json.loads((out / 'summary.json').read_text())
+            self.assertFalse(report['all_ok'])
+            self.assertEqual(summary['database_writes'], 0)
+            self.assertFalse(summary['published'])
+            bare, *searches = report['requests']
+            self.assertEqual([hop['http_status'] for hop in bare['hops']], [302, 200])
+            self.assertEqual(bare['hops'][1]['url'], 'https://www.sema.or.kr/sema/main.do')
+            self.assertTrue(all(entry['http_status'] == 410 for entry in searches))
+            for entry in report['requests']:
+                for hop in entry['hops']:
+                    self.assertTrue((out / hop['file']).exists())
+                    self.assertEqual(len(hop['sha256']), 64)
+
+    def test_stops_at_a_redirect_to_another_host(self):
+        def acquire(url, referer):
+            return 302, url, {'Location': 'https://example.com/elsewhere'}, b''
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report = probe.check(Path(tmp) / 'diag', 'sema', acquire=acquire, pause=0)
+        self.assertTrue(all(entry['stopped'] == 'redirect to another host or scheme' for entry in report['requests']))
+        self.assertTrue(all(len(entry['hops']) == 1 for entry in report['requests']))
+
+    def test_rejects_unknown_channel_before_any_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                probe.check(Path(tmp) / 'diag', 'nope', acquire=lambda *a: self.fail('requested'), pause=0)
+
+
+if __name__ == '__main__':
+    unittest.main()
