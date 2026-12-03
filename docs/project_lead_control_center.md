@@ -70,7 +70,7 @@
 | LP 정기 | `maintain-lp-report-storage` | 수집 뒤 자동, 오래된 보고서 보관·정리 |
 | LP 정기 | `audit-lp-official-inventory` | 일요일 10:00, 공식 목록 독립 대조 |
 | LP 정기 | `find-lp-reported-results` | 월요일 08:43, 브리프 기사에서 선정 결과 보도 후보 찾기(읽기 전용, [절차](lp_reported_results_operations.md)) |
-| LP 복구·진단 | `recover-lp-publication`, `diagnose-lp-board-http`, `diagnose-lp-inventory-failures` | 발행 복구, 공식 응답 제한 진단, 감사 실패 진단 |
+| LP 복구·진단 | `recover-lp-publication`, `diagnose-lp-board-http`, `diagnose-lp-inventory-failures` | 발행 복구, 공식 응답 제한 진단(12/3 `moel_eif_truefriend`: 한국투자증권 공지 연도별 전수 읽기 추가), 감사 실패 진단 |
 | LP 원문 확인 | `verify-lp-kgrowth-history` | 요청 파일 push로 누락 상세 최대 2건, 보도자료 첫 목록, 공동 원모집 펀드명 검색 최대 2건 또는 검증한 검색 2쪽 1건의 응답을 보존. 명단 연결과 발행은 별도 경로 |
 | LP 가져오기 확인 | `verify-lp-history-import` | 고정 원본에서 가져오기·공식 FAQ 보강 후보를 재생한다. 읽기 전용으로 기존 주소·조건·명단·별칭과 저장 크기를 대조한다. 운영 상태·검토 메모를 artifact에 내보내지 않음. DB 쓰기·발행 없음 |
 | LP 과거 이력 | `discover-lp-history`, `discover-ktcu-history`, `inspect-lp-history`, `collect-lp-history-bodies`, `collect-lp-history-attachments`, `collect-kgrowth-history-attachments`, `plan-lp-history-attachments`, `prepare-lp-history-publication`, `publish-lp-history` | 2020년 이후 이력 수집(진행 중 과제) |
