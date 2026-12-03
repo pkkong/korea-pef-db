@@ -709,13 +709,33 @@ def _attach_result_roster(p, members, holds, known=frozenset()):
     """Official result names: IBK result body, KDB result attachment table, and the
     board layouts in lp_result_rosters for the other institutions (2020+ history)."""
     institution = p.get('institution_id')
-    if p.get('selected_gps') or institution in ('kgrowth', 'kexim', 'koreapost'):
+    if p.get('selected_gps') or institution in ('kexim', 'koreapost'):
         return  # these have their own reviewed or dedicated roster paths
     results = [n for n in members if _event(n)['type'] in ('선정 결과', '최종 선정')]
     if len(results) != 1:
         return
     result = results[0]
-    if institution == 'ibk':
+    if institution == 'kgrowth':
+        # Reviewed Growth Finance programs: only a multi-league result body whose
+        # leagues and counts equal the reviewed recruitment segments.
+        segments = p.get('segments') or []
+        rosters = result_tables.league_list_roster(result['body'])
+        if not rosters or len(segments) < 2:
+            return
+        wanted = {re.sub(r'\s|리그$', '', s['name']): s.get('manager_count') for s in segments}
+        found = {re.sub(r'\s|리그$', '', label): len(names) for label, names in rosters}
+        if wanted != found:
+            holds.append({'stage': 'result_roster', 'url': result['url'], 'reason': '결과 리그·인원이 모집 공고와 다름'})
+            return
+        rosters = [(re.sub(r'\s|리그$', '', label), names) for label, names in rosters]
+        screened = [n for n in members if _event(n)['type'] == '1차 심사 결과']
+        prior = result_tables.league_list_roster(screened[0]['body']) if len(screened) == 1 else None
+        if prior:
+            passed = {re.sub(r'\s|리그$', '', label): set(names) for label, names in prior}
+            if any(not set(names) <= passed.get(label, set()) for label, names in rosters):
+                holds.append({'stage': 'result_roster', 'url': result['url'], 'reason': '최종 선정이 서류심사 통과 명단에 없음'})
+                return
+    elif institution == 'ibk':
         rosters = ibk_result_roster(result['body'])
     elif institution != 'kdb':
         readings = [result_rosters.pe_result_roster(text, known=known, valid=_rule_valid_name,

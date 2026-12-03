@@ -38,5 +38,29 @@ class ResultTableTests(unittest.TestCase):
         self.assertIsNone(tables.league_list_roster(IBK_RESULT.replace('(5개사)', '(4개사)', 1)))
 
 
+class GrowthFinanceRosterTests(unittest.TestCase):
+    def program(self, segments):
+        return {'id': 'kgrowth-2026-ibk-productive-1-general', 'institution_id': 'kgrowth', 'status': '선정 결과 발표',
+                'asset_scope': '기관전용·창업벤처전문 사모펀드·벤처·신기술조합', 'selected_gps': [], 'segments': segments}
+
+    def result(self, body):
+        return {'url': 'https://www.kgrowth.or.kr/notice_view.asp?idx=1142&str_type=1&tab=1',
+                'title': '【선정결과】「IBK 생산적금융펀드 1호」일반매칭 위탁운용사 선정 결과', 'body': body,
+                'date': '2026-11-27', 'institution_id': 'kgrowth'}
+
+    def test_multi_league_result_must_match_the_recruitment_segments(self):
+        from services.lp.src import lp_notice_publication as pub
+        segments = [{'name': '소형', 'manager_count': 5}, {'name': '중형', 'manager_count': 5}]
+        p, holds = self.program(segments), []
+        pub._attach_result_roster(p, [self.result(IBK_RESULT)], holds)
+        self.assertEqual(len(p['selected_gps']), 10)
+        self.assertEqual(p['gp_tracks']['그래비티벤처스-케이기술투자'], '중형')
+        self.assertEqual(p['status'], '선정 완료')
+        p, holds = self.program([{'name': '소형', 'manager_count': 4}, {'name': '중형', 'manager_count': 5}]), []
+        pub._attach_result_roster(p, [self.result(IBK_RESULT)], holds)
+        self.assertEqual(p['selected_gps'], [])
+        self.assertEqual(holds[0]['reason'], '결과 리그·인원이 모집 공고와 다름')
+
+
 if __name__ == '__main__':
     unittest.main()
