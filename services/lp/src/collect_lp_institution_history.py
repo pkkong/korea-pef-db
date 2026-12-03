@@ -204,6 +204,45 @@ def koreapost_notice(row, receipt, fetch, checked_at):
     return notice
 
 
+def ktcu_notice(row, receipt, fetch, checked_at):
+    """One 교직원공제회 PE notice: the daily collector's detail parser and up to four
+    attachments, fetched right after the detail page (download tokens rotate per page load)."""
+    try:
+        from . import collect_ktcu_program as ktcu
+        from .lp_attachment_text import extract_attachment
+    except ImportError:
+        import collect_ktcu_program as ktcu
+        from lp_attachment_text import extract_attachment
+    match = re.fullmatch(r'https://www\.ktcu\.or\.kr/PPW-CSB-000101/(\d+)', row['url'])
+    if not match:
+        raise ValueError('KTCU listing row has no notice number')
+    raw = fetch(f'{ktcu.BASE}/PPW-CSB-000101/{match[1]}')
+    notice = ktcu.parse_notice(match[1], raw)
+    if notice['date'] != row['date']:
+        raise ValueError('official listing/detail date differs')
+    notice.update({'institution_id': 'ktcu', 'checked_at': checked_at, 'source_channel': 'institution_board',
+                   'discovery_provenance': {'kind': 'ktcu_history_listing_v1',
+                                            'listing': {'url': receipt['url'], 'sha256': receipt['sha256'], 'html': None},
+                                            'detail_sha256': hashlib.sha256(raw).hexdigest(),
+                                            'detail_response_base64': base64.b64encode(raw).decode('ascii')},
+                   'attachment_hashes': {}, 'attachment_texts': {}, 'attachment_bytes': {}, 'attachment_read_errors': {}})
+    for item in notice['attachments'][:4]:
+        url = item['url']
+        if not url.startswith(ktcu.BASE + '/comm/getFile?'):
+            raise ValueError('KTCU attachment outside the official download path')
+        file = fetch(url)
+        if not isinstance(file, bytes) or not file.startswith((b'%PDF', b'PK', bytes.fromhex('d0cf11e0'))):
+            notice['attachment_read_errors'][url] = 'not a document'
+            continue
+        notice['attachment_hashes'][url] = hashlib.sha256(file).hexdigest()
+        notice['attachment_bytes'][url] = base64.b64encode(file).decode('ascii')
+        try:
+            notice['attachment_texts'][url] = extract_attachment(file)['text']
+        except Exception as error:  # kept as bytes for a later reader
+            notice['attachment_read_errors'][url] = type(error).__name__
+    return notice
+
+
 def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=1500, checked_at=None, fetch_factory=None,
                          max_notices=400):
     """Board-listing institutions with a dedicated (non-history) collector: listing rows only.
@@ -220,16 +259,23 @@ def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=
     except ImportError:
         from collect_koreapost_program import _get as koreapost_get, _pe_discovery_title
     # Detail readers for listing institutions whose daily collector stops at its rolling year.
+    try:
+        from .collect_ktcu_program import _pe_candidate_title as ktcu_title, _get as ktcu_get
+    except ImportError:
+        from collect_ktcu_program import _pe_candidate_title as ktcu_title, _get as ktcu_get
     DETAIL_READERS = {'kexim': (kexim_notice, lambda title: True),
-                      'koreapost': (koreapost_notice, _pe_discovery_title)}
+                      'koreapost': (koreapost_notice, _pe_discovery_title),
+                      'ktcu': (ktcu_notice, ktcu_title)}
     listing_fetch_factory = fetch_factory
     if fetch_factory is None and institution == 'koreapost':
         # The default session is refused at the TLS handshake (observed 2026-12-03); the daily
         # collector's fetch keeps certificate verification and adds the older server ciphers.
         listing_fetch_factory = lambda *a: koreapost_get
+    # 교직원공제회: the whole board refused requests past page 31 (2026-12-03, back to 2021-04);
+    # its own title searches (PEF, 블라인드) reach 2020 in a few pages.
     listing = inventory.audit({'programs': []}, as_of=end, max_pages=max_pages, page_budget=page_budget,
                               configs={}, scope={'confirmed_institution_ids': [institution], 'priority_verification_ids': []},
-                              fetch_factory=listing_fetch_factory, independent=True, start=start)
+                              fetch_factory=listing_fetch_factory, independent=institution != 'ktcu', start=start)
     entry = listing['institutions'][0]
     rows = [r for r in entry['rows'] if r['date'] <= end]
     bundle = {'kind': KIND, 'institution_id': institution, 'window': listing['window'], 'checked_at': checked_at,
@@ -242,7 +288,8 @@ def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=
     if institution not in DETAIL_READERS:
         return bundle
     read, wanted = DETAIL_READERS[institution]
-    fetch = (fetch_factory or (lambda *a: inventory.kexim_fetcher() if institution == 'kexim' else koreapost_get))(None)
+    fetch = (fetch_factory or (lambda *a: inventory.kexim_fetcher() if institution == 'kexim'
+                               else ktcu_get if institution == 'ktcu' else koreapost_get))(None)
     candidates = sorted((r for r in rows if history_candidate(r, institution) and wanted(r['title'])),
                         key=lambda r: (r['date'], r['url']), reverse=True)
     if len(candidates) > max_notices:

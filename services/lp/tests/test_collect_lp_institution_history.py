@@ -61,6 +61,41 @@ class InstitutionHistoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             history.collect_listing_only('tp', '2024-01-01', '2025-12-31')
 
+    def test_ktcu_history_uses_title_searches_and_reads_pe_details(self):
+        from urllib.parse import parse_qs, urlsplit
+        rows = {'PEF': [('44569', '2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고', '2021-04-30'),
+                        ('44100', '2019년 PEF 블라인드 펀드 위탁운용사 선정 공고', '2019-05-02')],
+                '블라인드': [('44569', '2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고', '2021-04-30'),
+                             ('44652', '2022년 한국교직원공제회 VC 블라인드 펀드 위탁운용사 선정 공고', '2022-07-01')]}
+        detail = ('<html><div class="notice-tit"><h3>2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고</h3>'
+                  '<span class="date">2021-04-30</span></div><div class="notice-cont"><p>한국교직원공제회는 PEF 블라인드 펀드 '
+                  '위탁운용사를 다음과 같이 선정하고자 합니다.</p></div>'
+                  '<a href="/comm/getFile?fileId=abc&amp;fileSn=1">공고문.pdf</a></html>')
+        calls = []
+        def fetch(url):
+            calls.append(url)
+            if url.endswith('/PPW-CSB-000101/44569'):
+                return detail.encode()
+            if '/comm/getFile?' in url:
+                return b'%PDF-1.4 not really'
+            q = parse_qs(urlsplit(url).query, keep_blank_values=True)
+            term, page = q['srchText'][0], int(q['curPage'][0])
+            items = ''.join(f'<li><span class="num">{i}</span><a href="javascript:fn_view(\'{ident}\')">{title}</a>'
+                            f'<span class="date">{day}</span></li>' for i, (ident, title, day) in enumerate(rows[term], 1))
+            return (f'<html><input name="srchText" value="{term}"><div class="sort-tit">총 2 건 ({page}/1 페이지)</div>'
+                    f'<ul id="ulList">{items}</ul></html>').encode()
+        bundle = history.collect_listing_only('ktcu', '2020-01-01', '2023-12-31', max_pages=3, page_budget=10,
+                                              checked_at=STAMP, fetch_factory=lambda *a: fetch)
+        self.assertFalse(bundle['listing_only'])
+        self.assertTrue(all('srchText=&' not in u for u in calls if 'curPage' in u))
+        self.assertEqual([n['source_id'] for n in bundle['notices']], ['44569'], bundle['holds'])
+        n = bundle['notices'][0]
+        self.assertIn('detail_response_base64', n['discovery_provenance'])
+        self.assertEqual(len(n['attachment_hashes']), 1)
+        self.assertEqual(len(n['attachment_read_errors']), 1)
+        # The VC title and the 2019 row never get a detail request.
+        self.assertFalse(any(u.endswith(('/44652', '/44100')) for u in calls))
+
     def test_kexim_history_keeps_fund_notice_details_and_first_attachment(self):
         listing = ('<html><div class="notice-list">'
                    '<div class="notice-list-item"><span class="subject"><a href="/HPHKBI039M01/107183?curPage=12">'
