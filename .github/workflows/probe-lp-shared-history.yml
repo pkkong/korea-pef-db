@@ -43,24 +43,23 @@ jobs:
         run: python3 -m pip install 'truststore==0.10.5' 'pypdf==6.10.0' 'olefile==0.47'
       - name: Walk repost boards back to the requested start
         run: |
-          python3 - <<'PY' > /tmp/probe-args
-          import json
+          python3 - <<'PY'
+          import json, subprocess, sys
           r = json.load(open('data/lp_history_probe_request.json'))
           args = ['--start', r['start'], '--max-pages', str(r.get('max_pages', 400))]
           if r.get('detail_institutions'):
               args += ['--detail-institutions', ','.join(r['detail_institutions']),
                        '--detail-start', r.get('detail_start', r['start']), '--detail-end', r.get('detail_end', '9999-12-31')]
-          print('\n'.join(args))
+          sys.exit(subprocess.call([sys.executable, 'scripts/probe_shared_lp_history.py', *args, '--out', '/tmp/lp-history-shared-probe']))
           PY
-          mapfile -t ARGS < /tmp/probe-args
-          python3 scripts/probe_shared_lp_history.py "${ARGS[@]}" --out /tmp/lp-history-shared-probe
           cat /tmp/lp-history-shared-probe/README.md >> "$GITHUB_STEP_SUMMARY"
       - name: Push results to review branch
         if: always()
         shell: bash
         run: |
           mkdir -p /tmp/lp-history-shared-probe && cd /tmp/lp-history-shared-probe
-          [ -f README.md ] || echo "probe produced no report" > README.md
+          # A failed walk must not replace the last complete report.
+          [ -f coverage.json ] || { echo "probe produced no report; previous branch kept"; exit 0; }
           git init -q -b lp-history-shared-probe
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

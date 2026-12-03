@@ -7,8 +7,8 @@ on:
   push:
     branches: [main]
     paths:
-      - data/lp_history_probe_request.json
-      - .github/workflows/probe-lp-history-reach.yml
+      # Own request file: the association repost probe owns lp_history_probe_request.json.
+      - data/lp_history_reach_request.json
   workflow_dispatch:
 
 permissions:
@@ -34,7 +34,7 @@ jobs:
         run: python3 -m pip install 'pypdf==6.10.0' 'olefile==0.47' 'truststore==0.10.5'
       - name: Walk official lists back to the requested start
         run: |
-          read START MAXP BUDGET < <(python3 -c "import json;r=json.load(open('data/lp_history_probe_request.json'));print(r['start'],r['max_pages'],r['page_budget'])")
+          read START MAXP BUDGET < <(python3 -c "import json;r=json.load(open('data/lp_history_reach_request.json'));print(r['start'],r['max_pages'],r['page_budget'])")
           echo '{"programs":[]}' > /tmp/empty-baseline.json
           python3 services/lp/src/audit_lp_official_inventory.py --independent --start "$START" \
             --max-pages "$MAXP" --page-budget "$BUDGET" --baseline /tmp/empty-baseline.json \
@@ -55,6 +55,8 @@ jobs:
         shell: bash
         run: |
           cd /tmp/lp-history-probe
+          # A failed walk must not replace the last complete reach report.
+          [ -f run.json ] || { echo "probe produced no report; previous branch kept"; exit 0; }
           git init -q -b lp-history-probe
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
