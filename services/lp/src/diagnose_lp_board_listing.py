@@ -183,6 +183,7 @@ def detail(out, url, config, acquire=fetch, max_redirects=3):
 
 
 _VIEW_CALL = re.compile(r'goView\((\d+)')
+_ROW = re.compile(r'<tr\b.*?</tr>', re.I | re.S)
 MAX_EXTRA_LISTINGS = 5
 
 
@@ -215,7 +216,11 @@ def extra_listing(out, index, url, config, acquire=fetch):
     except (ValueError, UnicodeError) as error:
         entry['parse_error'] = str(error)[:200]
         entry['view_ids'] = list(dict.fromkeys(_VIEW_CALL.findall(text)))[:50]
-        entry['text'] = ' '.join(html_lib.unescape(_TAG.sub(' ', text)).split())[:6000]
+        # Each table row that opens a post, as tag-free text (number, title, date), so rows are readable in a log.
+        entry['row_texts'] = [' '.join(html_lib.unescape(_TAG.sub(' ', row)).split())[:300]
+                              for row in _ROW.findall(text) if _VIEW_CALL.search(row)][:50]
+        if not entry['row_texts']:
+            entry['text'] = ' '.join(html_lib.unescape(_TAG.sub(' ', text)).split())[:6000]
     return entry
 
 
@@ -395,7 +400,7 @@ def main():
                                      for hop in entry['hops']]}, ensure_ascii=False))
     for entry in report.get('extra_listings', []):
         print(json.dumps({key: entry[key] for key in ('url', 'http_status', 'bytes', 'final_url', 'rows',
-                                                      'parse_error', 'view_ids', 'text', 'transport_error',
+                                                      'parse_error', 'view_ids', 'row_texts', 'text', 'transport_error',
                                                       'transport_detail') if key in entry}, ensure_ascii=False))
     if 'kfinco_span' in report:
         span = report['kfinco_span']

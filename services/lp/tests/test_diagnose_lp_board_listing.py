@@ -205,7 +205,7 @@ class ExtraListingTest(unittest.TestCase):
             self.assertTrue((Path(tmp) / 'diag' / entry['file']).exists())
             if 'rows' not in entry:
                 self.assertEqual(entry['view_ids'], ['151242'])
-                self.assertIn('노란우산 PE 운용사 선정', entry['text'])
+                self.assertEqual(entry['row_texts'], ['노란우산 PE 운용사 선정'])
             self.assertFalse(report['published'])
             for bad in ('https://example.com/list.do', 'https://www.kbiz.or.kr/ko/contents/bbs/view.do?seq=1'):
                 with self.assertRaises(ValueError):
