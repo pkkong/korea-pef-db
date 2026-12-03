@@ -121,6 +121,21 @@ class KfccBoardAdapterTests(unittest.TestCase):
             with self.subTest(board=board, ident=ident, name=name), self.assertRaises(ValueError):
                 parse_detail(detail(attachments=button), DETAIL, CONFIG)
 
+    def test_hidden_non_image_lead_file_is_the_first_attachment(self):
+        # Observed 2020-09-07 no=283: the call HWP sits only in the hidden photo slot.
+        photo = '<div class="photo"><center><img src="/upload/neoboard/A01/1. 2020년도 모집 공고_159.hwp" alt="썸네일"></center></div><p>선정계획을 첨부와 같이 공고합니다.</p>'
+        button = '<button onclick="fnDownload(\'A01\',\'880012\',\'2\',\'2. 지원 서식_160.xlsx\');">서식</button>'
+        result = parse_detail(detail(photo, button), DETAIL, CONFIG)
+        self.assertEqual([a['name'] for a in result['attachments']], ['1. 2020년도 모집 공고_159.hwp', '2. 지원 서식_160.xlsx'])
+        self.assertEqual(unquote(result['attachments'][0]['url']), BASE + '/upload/neoboard/A01/1. 2020년도 모집 공고_159.hwp')
+        image = '<div class="photo"><center><img src="/upload/neoboard/A01/공고_1.jpg"></center></div><p>본문</p>'
+        self.assertEqual(parse_detail(detail(image), DETAIL, CONFIG)['attachments'], [])
+        same = '<div class="photo"><img src="/upload/neoboard/A01/공고_9.hwp"></div><p>본문</p>'
+        twice = parse_detail(detail(same, '<button onclick="fnDownload(\'A01\',\'880012\',\'1\',\'공고_9.hwp\');">x</button>'), DETAIL, CONFIG)
+        self.assertEqual(len(twice['attachments']), 1)
+        with self.assertRaises(ValueError):
+            parse_detail(detail('<div class="photo"><img src="/upload/neoboard/A01/../x.hwp"></div><p>본문</p>'), DETAIL, CONFIG)
+
     def test_submission_form_names_are_preserved_for_collector_filtering(self):
         button = '<button onclick="fnDownload(\'A01\',\'880012\',\'3\',\'제안서_양식.hwp\');">양식</button>'
         result = parse_detail(detail(attachments=button), DETAIL, CONFIG)

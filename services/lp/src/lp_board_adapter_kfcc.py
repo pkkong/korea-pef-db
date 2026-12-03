@@ -224,4 +224,24 @@ def parse_detail(html: str, url: str, config: dict) -> dict:
         # commented legacy /neoboard/download2.do call is not used.
         target = urljoin(url, '/upload/neoboard/' + quote(board, safe='') + '/' + quote(name, safe=''))
         attachments.append({'name': name, 'url': target})
+    # Older notices (observed 2020-09-07, no=283) carry the call document itself in the
+    # board's lead-file slot: <div class="photo"><img src="/upload/neoboard/A01/…hwp">,
+    # which the page's own script hides because it is not an image, so it has no
+    # fnDownload button. A non-image lead file is the notice's first attachment; image
+    # lead files stay body illustrations as before.
+    lead = []
+    for photo in (n for n in content.nodes('div') if 'photo' in _classes(n)):
+        for img in photo.nodes('img'):
+            src = img.attrs.get('src', '')
+            prefix = '/upload/neoboard/' + expected_board + '/'
+            if not src.startswith(prefix):
+                continue
+            name = src[len(prefix):]
+            if not name or '/' in name or '\\' in name or '..' in name:
+                raise ValueError('KFCC lead file name invalid')
+            if name.rsplit('.', 1)[-1].lower() in ('jpg', 'jpeg', 'png', 'gif'):
+                continue
+            if name not in {a['name'] for a in attachments + lead}:
+                lead.append({'name': name, 'url': urljoin(url, prefix + quote(name, safe=''))})
+    attachments = lead + attachments
     return {'title': title, 'date': stamp, 'body': body, 'attachments': attachments}
