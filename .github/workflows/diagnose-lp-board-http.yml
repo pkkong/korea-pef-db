@@ -9,7 +9,7 @@ on:
       institution:
         type: choice
         default: cu
-        options: [cu, kfcc, kfinco, tp, kexim, koreapost, moel_eif_ocio, moel_eif_truefriend, moel_iaci_ocio, board_listing, all]
+        options: [cu, kfcc, kfinco, tp, kexim, koreapost, moel_eif_ocio, moel_eif_truefriend, moel_iaci_ocio, board_listing, geps_news, all]
       truefriend_years:
         description: Read Korea Investment & Securities notices for the EIF former lead manager years (e.g. 2020-2023)
         type: string
@@ -102,6 +102,28 @@ jobs:
           path: /tmp/lp-board-listing
           retention-days: 30
           if-no-files-found: ignore
+  geps-news:
+    if: inputs.institution == 'geps_news' && github.repository == 'pkkong/korea-pef-db' && github.ref == 'refs/heads/main'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install attachment readers
+        run: python3 -m pip install 'pypdf==6.10.0' 'olefile==0.47'
+      - name: Retain the GEPS press-release listing back to 2020 and the PE candidate posts
+        run: python3 services/lp/src/diagnose_lp_geps_news.py --out /tmp/lp-geps-news --from-year 2020
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lp-geps-news
+          path: /tmp/lp-geps-news
+          retention-days: 30
+          if-no-files-found: error
   truefriend-notices:
     if: inputs.institution == 'moel_eif_truefriend' && github.repository == 'pkkong/korea-pef-db' && github.ref == 'refs/heads/main'
     runs-on: ${{ inputs.runner }}
@@ -342,7 +364,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   diagnose:
-    if: inputs.institution != 'kexim' && inputs.institution != 'koreapost' && inputs.institution != 'moel_eif_ocio' && inputs.institution != 'moel_eif_truefriend' && inputs.institution != 'moel_iaci_ocio' && inputs.institution != 'board_listing'
+    if: inputs.institution != 'kexim' && inputs.institution != 'koreapost' && inputs.institution != 'moel_eif_ocio' && inputs.institution != 'moel_eif_truefriend' && inputs.institution != 'moel_iaci_ocio' && inputs.institution != 'board_listing' && inputs.institution != 'geps_news'
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 10
     steps:
