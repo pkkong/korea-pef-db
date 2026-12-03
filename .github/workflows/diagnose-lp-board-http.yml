@@ -382,6 +382,25 @@ jobs:
                   continue
               for row in rows:
                   print('listing row', row['date'], row['source_id'], 'PE결과' if row['institution_id'] else '대상아님', row['title'])
+                  if row['institution_id']:
+                      continue
+                  # Non-result rows: read only the notice body (no attachments) so a
+                  # human can judge what the notice is. Same host and detail checks.
+                  import subprocess
+                  board.detail_query(row['url'], config)
+                  done = subprocess.run(['curl', '--disable', '--silent', '--http1.1', '--proto', '=https', '--noproxy', '*',
+                                         '--max-time', '20', '--max-filesize', '2000000', '--retry', '2', '--retry-all-errors',
+                                         '--user-agent', 'Mozilla/5.0 (LP official board collector)',
+                                         '--header', 'Accept-Encoding: identity', '--referer', receipt['url'], row['url']],
+                                        capture_output=True, timeout=70)
+                  try:
+                      root = board._root(done.stdout.decode('cp949'))
+                      content = next(n for n in root.nodes('div') if n.attrs.get('id') == 'messageContentsDiv')
+                      links = [a.clean() for a in root.nodes('a') if 'attach' in a.attrs.get('href', '') or 'download' in a.attrs.get('href', '')]
+                      print('detail body', row['source_id'], content.clean()[:2000])
+                      print('detail links', row['source_id'], links[:10])
+                  except (ValueError, StopIteration, UnicodeDecodeError) as error:
+                      print('detail unread', row['source_id'], done.returncode, len(done.stdout), type(error).__name__)
           PY
           fi
       - uses: actions/upload-artifact@v4
