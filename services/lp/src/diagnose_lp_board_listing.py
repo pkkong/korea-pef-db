@@ -63,7 +63,8 @@ def _decode(raw):
             return raw.decode(name)
         except UnicodeDecodeError:
             continue
-    return raw.decode('utf-8', 'replace')
+    # A stray byte (e.g. 0xA0 in an EUC-KR page) must not turn the whole page into mojibake.
+    return min((raw.decode(name, 'replace') for name in ('utf-8', 'cp949')), key=lambda t: t.count('\ufffd'))
 
 
 def describe(raw, link_words=('bbs', 'board', 'notice', 'list')):

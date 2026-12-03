@@ -188,3 +188,9 @@ class DetailTailTest(unittest.TestCase):
         hop = entry['hops'][0]
         self.assertFalse(hop['ends_html'])
         self.assertTrue(hop['text_tail'].endswith('본문 끝 문장'))
+
+
+class DecodeTest(unittest.TestCase):
+    def test_euc_kr_page_with_one_stray_byte_stays_readable(self):
+        raw = '고용보험기금 제안서 접수 안내'.encode('cp949') + b'\xa0'
+        self.assertIn('고용보험기금 제안서 접수 안내', probe._decode(raw))
