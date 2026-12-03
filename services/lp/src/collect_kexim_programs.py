@@ -303,7 +303,8 @@ def _stage(title: str) -> str | None:
     compact = re.sub(r"\s+", "", title)
     if any(word in compact for word in ("정정", "변경", "취소", "연장", "재공고")):
         return "정정·변경"
-    if "서류심사결과" in compact:
+    if "서류심사결과" in compact or "제안서심사결과" in compact:
+        # 2023 notices title the same screening stage "제안서 심사 결과".
         return "서류심사 결과"
     if "접수결과" in compact or "접수현황" in compact:
         return "접수 현황"
@@ -384,12 +385,26 @@ def _reviewed_source(recipe: dict, notices: dict[str, dict]) -> list[tuple[dict,
     return sources
 
 
+def _evidence_anchored(evidence: dict, notice: dict) -> bool:
+    """Quote anchored to the hashed first attachment, or found in the hashed body.
+
+    Older (2020-2023) result notices list the selected GPs only in the post body
+    and have no attachment; a body quote is checked against the fingerprinted
+    body text itself (whitespace-insensitive) instead of an attachment hash.
+    """
+    quote = evidence.get("quote")
+    if not isinstance(quote, str) or not quote.strip():
+        return False
+    if evidence.get("body") is True and "attachment_url" not in evidence:
+        return re.sub(r"\s+", "", quote) in re.sub(r"\s+", "", notice.get("body", ""))
+    return evidence.get("attachment_url") in notice.get("attachment_hashes", {})
+
+
 def _verified_facts(recipe: dict, notices: dict[str, dict]) -> dict:
     facts = {}
     for field, evidence in recipe["facts"].items():
         notice = notices[str(evidence["source_id"])]
-        attachment_url = evidence["attachment_url"]
-        if attachment_url not in notice.get("attachment_hashes", {}) or not evidence.get("quote"):
+        if not _evidence_anchored(evidence, notice):
             raise ValueError(f"{field} 공식 첨부 근거 없음")
         # HWP and PDF tables were reviewed with rendered originals. The exact
         # quoted fact is anchored to the checked attachment SHA-256 above.
@@ -453,9 +468,8 @@ def _project_one(recipe: dict, by_id: dict[str, dict], notices: list[dict], chec
         evidence = recipe.get("manager_evidence", {}).get(stage_key, {})
         if not approved or sum(map(len, teams.values())) != approved.get("team_count"):
             raise ValueError(f"{stage_key} GP 수가 공식 단계와 다름")
-        if (evidence.get("source_id") != approved["source_id"] or
-                evidence.get("attachment_url") not in approved["attachment_hashes"] or
-                not evidence.get("quote")):
+        notice = next(n for a, n in sources if a is approved)
+        if evidence.get("source_id") != approved["source_id"] or not _evidence_anchored(evidence, notice):
             raise ValueError(f"{stage_key} GP 명단 근거 없음")
     aliases = recipe.get("name_aliases", {})
     normalize = lambda name: aliases.get(name, name)
@@ -480,7 +494,18 @@ def _project_one(recipe: dict, by_id: dict[str, dict], notices: list[dict], chec
         for track, names in stage_teams.items():
             for name in names:
                 p["gp_tracks"][name] = track
-    if selected:
+    if selected and "allocation_evidence" not in recipe:
+        # 2021-2023 result posts name the GPs without per-GP amounts: list them
+        # with no commitment rather than dividing the announced total.
+        final_source = next(n for a, n in sources if a["event"] == "최종 선정")
+        for track, names in selected.items():
+            for name in names:
+                p["selected_gps"].append({"id": "kexim-" + hashlib.sha256(name.encode()).hexdigest()[:16],
+                                          "name": name, "source_url": final_source["url"],
+                                          "asset_scope": track})
+        p["status"] = "선정 결과 발표"
+        p["selection_note"] = p.get("linkage_note", "")
+    elif selected:
         final_approved, final_source = next((a,n) for a,n in sources if a["event"] == "최종 선정")
         allocation = recipe.get("allocation_evidence", {})
         per_gp = allocation.get("per_gp_krw", {})
@@ -489,8 +514,7 @@ def _project_one(recipe: dict, by_id: dict[str, dict], notices: list[dict], chec
         per_name = allocation.get("per_gp_name_krw", {})
         selected_names = [name for names in selected.values() for name in names]
         if (allocation.get("source_id") != final_approved["source_id"] or
-                allocation.get("attachment_url") not in final_approved["attachment_hashes"] or
-                not allocation.get("quote") or
+                not _evidence_anchored(allocation, final_source) or
                 set(per_gp) | {track for track, names in selected.items() if set(names) <= set(per_name)} != set(selected) or
                 set(per_gp) & {track for track, names in selected.items() if set(names) & set(per_name)} or
                 not set(per_name) <= set(selected_names)):

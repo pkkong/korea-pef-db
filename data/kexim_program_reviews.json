@@ -1,5 +1,683 @@
 [
   {
+    "id": "kexim-2020-biohealth-pe",
+    "title": "2020년 글로벌 바이오헬스-K 펀드",
+    "match_groups": [
+      [
+        "바이오헬스-K",
+        "펀드"
+      ]
+    ],
+    "sources": [
+      {
+        "source_id": "62404",
+        "date": "2020-04-03",
+        "event": "모집 공고",
+        "sha256": "710d7c0daec5f10f0fce9a29463dbf7e6f00cc4cd8a693abcbd094049bff41c0",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=62404&fileTy=ATTACH&fileNo=1": "8eb27ce024c1589fd6e81701688e85ed82658d0e3a34c661927d87c31b6f6630"
+        }
+      },
+      {
+        "source_id": "62756",
+        "date": "2020-06-02",
+        "event": "최종 선정",
+        "sha256": "de75491c0154422e1f32ca0b9a297fcb882bd68e5c8f52f693525b066544baba",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=62756&fileTy=ATTACH&fileNo=1": "3cdef1914d76fda67af24be341035995ede325e249665c67f1ed031a8f07b76d"
+        },
+        "team_count": 2
+      }
+    ],
+    "facts": {
+      "commitment_amount_krw": {
+        "source_id": "62404",
+        "body": true,
+        "quote": "수은 출자규모 : 750억원 이내",
+        "value": 75000000000
+      },
+      "commitment_label": {
+        "source_id": "62404",
+        "body": true,
+        "quote": "수은 출자규모 : 750억원 이내",
+        "value": "750억원 이내"
+      },
+      "manager_count_label": {
+        "source_id": "62404",
+        "body": true,
+        "quote": "선정 운용사수 : 3개사 이내",
+        "value": "3개사 이내"
+      },
+      "deadline": {
+        "source_id": "62404",
+        "body": true,
+        "quote": "접수 마감일 : 2020년 4월 17일(금) (16시 限)",
+        "value": "2020-04-17T16:00:00+09:00"
+      },
+      "primary_investment": {
+        "source_id": "62404",
+        "body": true,
+        "quote": "건강·진단, 정보통신, 전기·전자, 센서·측정 분야",
+        "value": {
+          "text": "ICT 융합 보건의료·제약(건강·진단, 정보통신, 전기·전자, 센서·측정) 분야 국내기업의 수출입·해외투자·해외진출 사업"
+        }
+      }
+    },
+    "manager_lists": {
+      "selected": {
+        "글로벌 바이오헬스-K": [
+          "스틱인베스트먼트",
+          "인터베스트"
+        ]
+      }
+    },
+    "manager_evidence": {
+      "selected": {
+        "source_id": "62756",
+        "body": true,
+        "quote": "선정 운용사(2개) 스틱인베스트먼트"
+      }
+    },
+    "allocation_evidence": {
+      "source_id": "62756",
+      "body": true,
+      "quote": "수은 투자금액 450억원 300억원",
+      "per_gp_krw": {},
+      "per_gp_name_krw": {
+        "스틱인베스트먼트": 45000000000,
+        "인터베스트": 30000000000
+      }
+    }
+  },
+  {
+    "id": "kexim-2021-global-esg-pe",
+    "title": "2021년 글로벌 ESG 투자 펀드",
+    "match_groups": [
+      [
+        "글로벌",
+        "ESG",
+        "투자를",
+        "위한",
+        "펀드출자사업"
+      ]
+    ],
+    "sources": [
+      {
+        "source_id": "63708",
+        "date": "2021-02-22",
+        "event": "모집 공고",
+        "sha256": "aa755630ac1216cce18c5520255f1d922dc722ff8fb5c3fd9d2a08f99d9372db",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=63708&fileTy=ATTACH&fileNo=1": "0eefce42764f79e20dfedd88450e5b7c94de6f557b2d79af1fadc021b8b37320"
+        }
+      },
+      {
+        "source_id": "63961",
+        "date": "2021-05-03",
+        "event": "최종 선정",
+        "sha256": "4363cc55a9be381572d9f9ede3e3d4cbc5b2615eaecde346e486ff3892a7decf",
+        "attachment_hashes": {},
+        "team_count": 2
+      }
+    ],
+    "facts": {
+      "commitment_amount_krw": {
+        "source_id": "63708",
+        "body": true,
+        "quote": "수은 출자 : 500억원",
+        "value": 50000000000
+      },
+      "commitment_label": {
+        "source_id": "63708",
+        "body": true,
+        "quote": "수은 출자 : 500억원",
+        "value": "500억원"
+      },
+      "manager_count_label": {
+        "source_id": "63708",
+        "body": true,
+        "quote": "운용사 수 : 2개사(각 250억원)",
+        "value": "2개사"
+      },
+      "deadline": {
+        "source_id": "63708",
+        "body": true,
+        "quote": "제출 마감 : ’21. 3.12(금) 16:00까지",
+        "value": "2021-03-12T16:00:00+09:00"
+      },
+      "primary_investment": {
+        "source_id": "63708",
+        "body": true,
+        "quote": "그린, 디지털 뉴딜 품목 및 관련 산업 영위 기업에 대한 투자",
+        "value": {
+          "text": "그린·디지털 뉴딜 품목 관련 기업과 ESG 요소를 고려한 투자로 우리 기업의 해외진출 지원"
+        }
+      },
+      "fund_target_label": {
+        "source_id": "63708",
+        "body": true,
+        "quote": "결성 규모 : 펀드별 최소 1,000억원 이상",
+        "value": "펀드별 최소 1,000억원"
+      }
+    },
+    "manager_lists": {
+      "selected": {
+        "글로벌 ESG": [
+          "스톤브릿지벤처스-IBK기업은행 (공동운용)",
+          "도미누스인베스트먼트"
+        ]
+      }
+    },
+    "manager_evidence": {
+      "selected": {
+        "source_id": "63961",
+        "body": true,
+        "quote": "운용사 : 스톤브릿지벤처스-IBK기업은행(250억원), 도미누스인베스트먼트(250억원)"
+      }
+    },
+    "allocation_evidence": {
+      "source_id": "63961",
+      "body": true,
+      "quote": "스톤브릿지벤처스-IBK기업은행(250억원), 도미누스인베스트먼트(250억원)",
+      "per_gp_krw": {
+        "글로벌 ESG": 25000000000
+      }
+    }
+  },
+  {
+    "id": "kexim-2021-next-mobility-pe",
+    "title": "2021년 차세대 모빌리티 펀드",
+    "match_groups": [
+      [
+        "차세대",
+        "모빌리티",
+        "펀드출자사업"
+      ]
+    ],
+    "sources": [
+      {
+        "source_id": "64253",
+        "date": "2021-07-22",
+        "event": "모집 공고",
+        "sha256": "797814fe3f7ba65939863fb049711d5dacd81faaf4b5b725f6de99ad5ac9f406",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=64253&fileTy=ATTACH&fileNo=1": "7f9526c111b0c4abe48aa1492e1da360cac6650e9fa4b2cf641b266328e83f4b"
+        }
+      },
+      {
+        "source_id": "64819",
+        "date": "2021-10-01",
+        "event": "최종 선정",
+        "sha256": "5d14321d76a6e9a4803834a96e52ba80b06dd29e511dd8420f80c26703a60bd0",
+        "attachment_hashes": {},
+        "team_count": 3
+      }
+    ],
+    "facts": {
+      "commitment_amount_krw": {
+        "source_id": "64253",
+        "body": true,
+        "quote": "수은 출자: 1,000억원 이내",
+        "value": 100000000000
+      },
+      "commitment_label": {
+        "source_id": "64253",
+        "body": true,
+        "quote": "수은 출자: 1,000억원 이내",
+        "value": "1,000억원 이내"
+      },
+      "manager_count_label": {
+        "source_id": "64253",
+        "body": true,
+        "quote": "운용사 수: 3개사 이내(펀드별 차등 배분)",
+        "value": "3개사 이내"
+      },
+      "deadline": {
+        "source_id": "64253",
+        "body": true,
+        "quote": "제출 마감: ’21. 8.10(화) 16:00까지",
+        "value": "2021-08-10T16:00:00+09:00"
+      },
+      "primary_investment": {
+        "source_id": "64253",
+        "body": true,
+        "quote": "수은 약정액의 1.5배 이상을 '차세대 모빌리티' 분야*에 투자",
+        "value": {
+          "text": "차세대 모빌리티 9개 분야 투자와 우리 기업의 수출입·해외진출 지원"
+        }
+      },
+      "fund_target_label": {
+        "source_id": "64253",
+        "body": true,
+        "quote": "결성 규모: 수은 약정액의 400% 이상",
+        "value": "수은 약정액의 4배 이상"
+      }
+    },
+    "manager_lists": {
+      "selected": {
+        "차세대 모빌리티": [
+          "큐캐피탈파트너스",
+          "KB인베스트먼트-베저스인베스트먼트 (공동운용)",
+          "WWG자산운용"
+        ]
+      }
+    },
+    "manager_evidence": {
+      "selected": {
+        "source_id": "64819",
+        "body": true,
+        "quote": "- 큐캐피탈파트너스 - KB인베스트먼트-베저스인베스트먼트(Co-GP) - WWG자산운용"
+      }
+    }
+  },
+  {
+    "id": "kexim-2022-core-strategic-pe",
+    "title": "2022년 핵심전략산업 공급망 펀드",
+    "match_groups": [
+      [
+        "핵심전략산업",
+        "공급망",
+        "펀드출자사업"
+      ]
+    ],
+    "sources": [
+      {
+        "source_id": "65330",
+        "date": "2022-02-23",
+        "event": "모집 공고",
+        "sha256": "7f14363c2f3e6751bb9b6f686ac0d0bfb29b22ddc013840cdb83438048d5e072",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=65330&fileTy=ATTACH&fileNo=1": "87378b5f7f3e0c8ad976759badb0ce0e044cb7f82eef66f1cc2c8ddcaeca7723"
+        }
+      },
+      {
+        "source_id": "101349",
+        "date": "2022-06-14",
+        "event": "최종 선정",
+        "sha256": "ffc447cf441ced9cf386fa01b5964a4ec36d624549d977e5fa07d7f9b7c17d17",
+        "attachment_hashes": {},
+        "team_count": 3
+      }
+    ],
+    "facts": {
+      "commitment_amount_krw": {
+        "source_id": "65330",
+        "body": true,
+        "quote": "수은 출자: 1,000억원 이내",
+        "value": 100000000000
+      },
+      "commitment_label": {
+        "source_id": "65330",
+        "body": true,
+        "quote": "수은 출자: 1,000억원 이내",
+        "value": "1,000억원 이내"
+      },
+      "manager_count_label": {
+        "source_id": "65330",
+        "body": true,
+        "quote": "운용사 선정개수: 3개사 이내",
+        "value": "3개사 이내"
+      },
+      "deadline": {
+        "source_id": "65330",
+        "body": true,
+        "quote": "제출 마감: ’22. 3. 21(월) 16:00까지",
+        "value": "2022-03-21T16:00:00+09:00"
+      },
+      "primary_investment": {
+        "source_id": "65330",
+        "body": true,
+        "quote": "핵심전략산업(배터리·바이오·미래차·반도체) 및 관련 공급망",
+        "value": {
+          "text": "핵심전략산업(배터리·바이오·미래차·반도체)과 관련 공급망 투자, 우리 기업의 수출입·해외진출 지원"
+        }
+      },
+      "fund_target_label": {
+        "source_id": "65330",
+        "body": true,
+        "quote": "결성 규모: 펀드별 1,000억원 이상",
+        "value": "펀드별 최소 1,000억원"
+      }
+    },
+    "manager_lists": {
+      "selected": {
+        "핵심전략산업": [
+          "한국투자프라이빗에쿼티",
+          "아주아이비투자",
+          "스톤브릿지캐피탈"
+        ]
+      }
+    },
+    "manager_evidence": {
+      "selected": {
+        "source_id": "101349",
+        "body": true,
+        "quote": "- 한국투자프라이빗에쿼티 - 아주아이비투자 - 스톤브릿지캐피탈"
+      }
+    }
+  },
+  {
+    "id": "kexim-2022-h2-esg-overseas-pe",
+    "title": "2022년 하반기 ESG·중소중견기업 해외진출 펀드",
+    "match_groups": [
+      [
+        "2022",
+        "하반기",
+        "펀드출자사업"
+      ]
+    ],
+    "sources": [
+      {
+        "source_id": "101584",
+        "date": "2022-07-11",
+        "event": "모집 공고",
+        "sha256": "6e43f23a63a473257fc3960c002858ef0ae5a2ab32b3d79cafe99f7d3e68efdf",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=101584&fileTy=ATTACH&fileNo=1": "21a3e8ad9d07da408483b5e08f2516fea483476efc606fdce56294c55a1c0490"
+        }
+      },
+      {
+        "source_id": "102114",
+        "date": "2022-10-20",
+        "event": "최종 선정",
+        "sha256": "6d2292bdc4835128371a12ae7725d19c32849585a0fae4779967b98e5e941f32",
+        "attachment_hashes": {},
+        "team_count": 4
+      }
+    ],
+    "facts": {
+      "commitment_amount_krw": {
+        "source_id": "101584",
+        "body": true,
+        "quote": "수은 출자금액: (전체) 1,000억원 이내",
+        "value": 100000000000
+      },
+      "commitment_label": {
+        "source_id": "101584",
+        "body": true,
+        "quote": "수은 출자금액: (전체) 1,000억원 이내",
+        "value": "1,000억원 이내"
+      },
+      "manager_count_label": {
+        "source_id": "101584",
+        "body": true,
+        "quote": "선정 운용사수: (전체) 4개사 이내",
+        "value": "4개사 이내"
+      },
+      "deadline": {
+        "source_id": "101584",
+        "body": true,
+        "quote": "제출마감: 2022. 8. 1(월), 16:00시까지",
+        "value": "2022-08-01T16:00:00+09:00"
+      },
+      "primary_investment": {
+        "source_id": "101584",
+        "body": true,
+        "quote": "‘ESG펀드’ 또는 ‘중소중견기업 해외진출펀드’ 중 택일",
+        "value": {
+          "text": "ESG펀드 또는 중소중견기업 해외진출펀드 중 택일(분야별 최소 1개사)"
+        }
+      },
+      "fund_target_label": {
+        "source_id": "101584",
+        "body": true,
+        "quote": "펀드조성규모: (전체) 4,000억원 이상 / (펀드별) 1,000억원 이상",
+        "value": "전체 4,000억원 이상(펀드별 최소 1,000억원)"
+      },
+      "linkage_note": {
+        "source_id": "101584",
+        "body": true,
+        "quote": "지원분야: ‘ESG펀드’ 또는 ‘중소중견기업 해외진출펀드’ 중 택일",
+        "value": "선정 결과는 분야 구분 없이 게시돼 운용사별 분야는 표시하지 않습니다."
+      }
+    },
+    "manager_lists": {
+      "selected": {
+        "ESG·해외진출": [
+          "우리프라이빗에퀴티자산운용",
+          "제이케이엘파트너스",
+          "에스지프라이빗에쿼티",
+          "NH투자증권-하이랜드캐피탈매니지먼트코리아 (공동운용)"
+        ]
+      }
+    },
+    "manager_evidence": {
+      "selected": {
+        "source_id": "102114",
+        "body": true,
+        "quote": "- 우리프라이빗에퀴티자산운용 - 제이케이엘파트너스 - 에스지프라이빗에쿼티 - NH투자증권/하이랜드캐피탈매니지먼트코리아"
+      }
+    }
+  },
+  {
+    "id": "kexim-2023-h1-strategic-pe",
+    "title": "2023년 상반기 첨단전략산업 펀드",
+    "match_groups": [
+      [
+        "2023",
+        "상반기",
+        "펀드출자사업"
+      ]
+    ],
+    "sources": [
+      {
+        "source_id": "102943",
+        "date": "2023-03-02",
+        "event": "모집 공고",
+        "sha256": "b8e843297931e81c1cce53be6267d77e6b6a8ec00576883af032bbcd7b17cee6",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=102943&fileTy=ATTACH&fileNo=6": "2948d68bbf5812af6bdf7bcb04cebf0e09573fdcc50edd3fef1cc44307411be8"
+        }
+      },
+      {
+        "source_id": "103553",
+        "date": "2023-04-18",
+        "event": "서류심사 결과",
+        "sha256": "5d347374e51de15999d369d5abbcd90995da751a9cea1ad8c4492f0f9b2169bc",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=103553&fileTy=ATTACH&fileNo=1": "1984cca14ef69e9104e36ad2dbb9c6e7a45e120d6cd20d022bef2bbbe6692f33"
+        },
+        "team_count": 8
+      },
+      {
+        "source_id": "104187",
+        "date": "2023-06-28",
+        "event": "최종 선정",
+        "sha256": "b99765fca5dff2c53442a05137f4987c15b1d3f91dd592972abb871cc7aae890",
+        "attachment_hashes": {},
+        "team_count": 4
+      }
+    ],
+    "facts": {
+      "commitment_amount_krw": {
+        "source_id": "102943",
+        "body": true,
+        "quote": "수은 출자금액: (전체) 1,500억원 이내",
+        "value": 150000000000
+      },
+      "commitment_label": {
+        "source_id": "102943",
+        "body": true,
+        "quote": "수은 출자금액: (전체) 1,500억원 이내",
+        "value": "1,500억원 이내"
+      },
+      "manager_count_label": {
+        "source_id": "102943",
+        "body": true,
+        "quote": "선정 운용사수: 4개사 이내",
+        "value": "4개사 이내"
+      },
+      "deadline": {
+        "source_id": "102943",
+        "body": true,
+        "quote": "제출마감: 2023. 3. 31(금), 16:00시까지",
+        "value": "2023-03-31T16:00:00+09:00"
+      },
+      "primary_investment": {
+        "source_id": "102943",
+        "body": true,
+        "quote": "반도체, 배터리, 바이오, 미래모빌리티, 첨단전기전자 분야",
+        "value": {
+          "text": "첨단전략산업(반도체·배터리·바이오·미래모빌리티·첨단전기전자)과 연관산업의 우리 기업에 투자하고 해외진출 지원"
+        }
+      },
+      "fund_target_label": {
+        "source_id": "102943",
+        "body": true,
+        "quote": "펀드조성규모: 펀드별 2,000억원 이상",
+        "value": "펀드별 최소 2,000억원"
+      }
+    },
+    "manager_lists": {
+      "shortlist": {
+        "첨단전략산업": [
+          "린드먼아시아인베스트먼트",
+          "비엔더블유인베스트먼트",
+          "스틱인베스트먼트",
+          "에스케이에스프라이빗에쿼티-리오인베스트 (공동운용)",
+          "에이치프라이빗에쿼티",
+          "제네시스프라이빗에쿼티",
+          "케이스톤파트너스",
+          "케이비증권-에스비아이인베스트먼트 (공동운용)"
+        ]
+      },
+      "selected": {
+        "첨단전략산업": [
+          "비엔더블유인베스트먼트",
+          "스틱인베스트먼트",
+          "케이비증권-에스비아이인베스트먼트 (공동운용)",
+          "케이스톤파트너스"
+        ]
+      }
+    },
+    "manager_evidence": {
+      "shortlist": {
+        "source_id": "103553",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=103553&fileTy=ATTACH&fileNo=1",
+        "quote": "현장실사 및 제안서 발표 대상 운용사 명단"
+      },
+      "selected": {
+        "source_id": "104187",
+        "body": true,
+        "quote": "- 비엔더블유인베스트먼트㈜ - 스틱인베스트먼트㈜ - KB증권㈜-SBI인베스트먼트㈜ - 케이스톤파트너스㈜"
+      }
+    }
+  },
+  {
+    "id": "kexim-2023-h2-overseas-pe",
+    "title": "2023년 하반기 중소중견기업 해외진출 펀드",
+    "match_groups": [
+      [
+        "2023",
+        "하반기",
+        "펀드출자사업"
+      ]
+    ],
+    "sources": [
+      {
+        "source_id": "104925",
+        "date": "2023-10-10",
+        "event": "모집 공고",
+        "sha256": "ca2c389e580bed5fd62cbd00068bbf4cb09e7a1f1689d6d4ecba7a6136586c89",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=104925&fileTy=ATTACH&fileNo=5": "8240655dab5306b0e9a51b5885d0b016909abeccb51087e7b63858e8b4507287"
+        }
+      },
+      {
+        "source_id": "105468",
+        "date": "2023-11-17",
+        "event": "서류심사 결과",
+        "sha256": "a51c5cddb14c64199a853aa44851d88f7ee23673278cd9d9e4a10d70e184d8cf",
+        "attachment_hashes": {
+          "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=105468&fileTy=ATTACH&fileNo=1": "29543ce30460db9c671036591de13722284e6b412495cde16721c84112d19024"
+        },
+        "team_count": 4
+      },
+      {
+        "source_id": "105945",
+        "date": "2023-12-20",
+        "event": "최종 선정",
+        "sha256": "7e239ce089e6010068aaa3eb516042505d7401499d19c9f552074271e01b56ad",
+        "attachment_hashes": {},
+        "team_count": 2
+      }
+    ],
+    "facts": {
+      "commitment_amount_krw": {
+        "source_id": "104925",
+        "body": true,
+        "quote": "수은 출자금액: (전체) 500억원 이내",
+        "value": 50000000000
+      },
+      "commitment_label": {
+        "source_id": "104925",
+        "body": true,
+        "quote": "수은 출자금액: (전체) 500억원 이내",
+        "value": "500억원 이내"
+      },
+      "manager_count_label": {
+        "source_id": "104925",
+        "body": true,
+        "quote": "선정 운용사수: 2개사 이내",
+        "value": "2개사 이내"
+      },
+      "deadline": {
+        "source_id": "104925",
+        "body": true,
+        "quote": "제출마감: 2023. 10. 30(월), 16:00시까지",
+        "value": "2023-10-30T16:00:00+09:00"
+      },
+      "primary_investment": {
+        "source_id": "104925",
+        "body": true,
+        "quote": "수은 약정액의 2배 이상을 우리 중소·중견기업의 수출·해외투자 등 해외진출 지원에 투자",
+        "value": {
+          "text": "우리 중소·중견기업의 수출·해외투자 등 해외진출 지원(비수도권 기업 투자 인센티브)"
+        }
+      },
+      "fund_target_label": {
+        "source_id": "104925",
+        "body": true,
+        "quote": "펀드조성규모: 펀드별 1,000억원 이상",
+        "value": "펀드별 최소 1,000억원"
+      },
+      "linkage_note": {
+        "source_id": "105468",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=105468&fileTy=ATTACH&fileNo=1",
+        "quote": "에스케이에스프라이빗에쿼티-삼천리자산운용",
+        "value": "SKS프라이빗에쿼티와 삼천리자산운용은 공동운용 1팀입니다(서류심사 명단 기준)."
+      }
+    },
+    "manager_lists": {
+      "shortlist": {
+        "해외진출": [
+          "어펄마캐피탈매니져스코리아",
+          "에스케이에스프라이빗에쿼티-삼천리자산운용 (공동운용)",
+          "원익투자파트너스",
+          "이앤에프프라이빗에퀴티"
+        ]
+      },
+      "selected": {
+        "해외진출": [
+          "에스케이에스프라이빗에쿼티-삼천리자산운용 (공동운용)",
+          "원익투자파트너스"
+        ]
+      }
+    },
+    "manager_evidence": {
+      "shortlist": {
+        "source_id": "105468",
+        "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=105468&fileTy=ATTACH&fileNo=1",
+        "quote": "현장실사 및 제안서 발표 대상 운용사 명단"
+      },
+      "selected": {
+        "source_id": "105945",
+        "body": true,
+        "quote": "- SKS프라이빗에쿼티 ㈜ - 삼천리자산운용 ㈜ - 원익투자파트너스 ㈜"
+      }
+    }
+  },
+  {
     "id": "kexim-2024-h1-strategic-pe",
     "title": "2024년 상반기 첨단전략산업 펀드",
     "match_groups": [

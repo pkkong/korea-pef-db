@@ -212,7 +212,18 @@ class KeximCollectorTests(unittest.TestCase):
                          # 2024-2025 history reviewed 2026-12-03 from run 46967737682: every
                          # announcement names only 기관전용 사모집합투자기구 (경영참여목적).
                          'kexim-2024-h1-strategic-pe','kexim-2024-h2-supply-chain-pe',
-                         'kexim-2025-h1-strategic-pe','kexim-2025-h2-overseas-pe'})
+                         'kexim-2025-h1-strategic-pe','kexim-2025-h2-overseas-pe',
+                         # 2020-2023 history reviewed 2026-12-04 from run 47210507427: every
+                         # announcement names only 경영참여형/기관전용 사모집합투자기구. The 2020
+                         # K-BIO (모태 보건계정 공동, 창업벤처전문 PEF) and K-바이오·백신 posts stay out.
+                         'kexim-2020-biohealth-pe','kexim-2021-global-esg-pe','kexim-2021-next-mobility-pe',
+                         'kexim-2022-core-strategic-pe','kexim-2022-h2-esg-overseas-pe',
+                         'kexim-2023-h1-strategic-pe','kexim-2023-h2-overseas-pe'})
+        self.assertFalse({'62512','62953','101715','105932'} & {s['source_id'] for r in rows for s in r['sources']})
+        # The 2023 H2 result body splits one Co-GP team over two dashes; the screening
+        # list and the 2-manager plan show it is one team.
+        h23=next(r for r in rows if r['id']=='kexim-2023-h2-overseas-pe')
+        self.assertEqual(sum(map(len,h23['manager_lists']['selected'].values())),2)
         h24=next(r for r in rows if r['id']=='kexim-2024-h2-supply-chain-pe')
         # KEXIM 1,000억원 + 공급망안정화기금 1,000억원: the joint amount is kept with its split.
         self.assertEqual(h24['facts']['commitment_amount_krw']['value'],200000000000)
@@ -226,17 +237,24 @@ class KeximCollectorTests(unittest.TestCase):
         self.assertNotIn('115905',{s['source_id'] for r in rows for s in r['sources']})
         self.assertNotIn('116443',{s['source_id'] for r in rows for s in r['sources']})
         self.assertFalse(any(kexim._title_matches(r,'정책금융기관 글로벌 스케일업 협력펀드 선정 결과') for r in rows))
-        self.assertTrue(all(not any('per_fund_max_krw' in s for s in r['facts']['segments']['value']) for r in rows))
+        self.assertTrue(all(not any('per_fund_max_krw' in s for s in r['facts'].get('segments',{}).get('value',[])) for r in rows))
         for r in rows:
             selected=r['manager_lists']['selected']
-            allocations=r['allocation_evidence']['per_gp_krw']
-            per_name=r['allocation_evidence'].get('per_gp_name_krw',{})
-            self.assertEqual(sum(per_name.get(name) or allocations[track]
-                                 for track,names in selected.items() for name in names),
-                             r['facts']['commitment_amount_krw']['value'])
+            if 'allocation_evidence' in r:
+                allocations=r['allocation_evidence']['per_gp_krw']
+                per_name=r['allocation_evidence'].get('per_gp_name_krw',{})
+                self.assertEqual(sum(per_name.get(name) or allocations[track]
+                                     for track,names in selected.items() for name in names),
+                                 r['facts']['commitment_amount_krw']['value'])
+            else:
+                # Only pre-2024 result posts without per-GP amounts may omit allocations.
+                self.assertLess(r['sources'][0]['date'],'2024-01-01')
             for stage in ('applicants','shortlist','selected'):
-                team_count=next(s.get('team_count') for s in r['sources']
-                                if s['event']=={'applicants':'접수 현황','shortlist':'서류심사 결과','selected':'최종 선정'}[stage])
+                event={'applicants':'접수 현황','shortlist':'서류심사 결과','selected':'최종 선정'}[stage]
+                if stage not in r['manager_lists'] and not any(s['event']==event for s in r['sources']):
+                    self.assertLess(r['sources'][0]['date'],'2024-01-01')
+                    continue
+                team_count=next(s.get('team_count') for s in r['sources'] if s['event']==event)
                 self.assertEqual(sum(map(len,r['manager_lists'][stage].values())),team_count,(r['id'],stage))
 
     def test_per_gp_name_allocation_must_cover_its_league_and_sum(self):
@@ -260,6 +278,34 @@ class KeximCollectorTests(unittest.TestCase):
             recipe['allocation_evidence']['per_gp_name_krw']=broken;self.set_recipe(recipe)
             self.assertFalse(kexim.project(notices,'2026-10-03T12:00:00+09:00')[0])
 
+
+    def test_body_only_result_lists_gps_without_dividing_the_total(self):
+        notices,recipe=fixture()
+        final=kexim.parse_detail('4',('<h1 class="detail-view-title">2023년 하반기 펀드 출자사업 운용사 선정 결과</h1>'
+                                      '<span class="detail-view-info" title="작성일">2023.12.20</span>'
+                                      '<div class="detail-view-box"><p>- 가GP ㈜</p><p>- 나GP ㈜</p></div>').encode())
+        final['attachment_hashes']={}
+        notices.append(final)
+        recipe['sources'].append({'source_id':'4','date':final['date'],'event':'최종 선정','sha256':final['sha256'],
+                                  'attachment_hashes':{},'team_count':2})
+        recipe['manager_lists']['selected']={'중형':['가GP','나GP']}
+        recipe['manager_evidence']['selected']={'source_id':'4','body':True,'quote':'- 가GP ㈜ - 나GP ㈜'}
+        self.set_recipe(recipe)
+        programs,holds=kexim.project(notices,'2026-10-03T12:00:00+09:00')
+        self.assertEqual([(g['name'],g.get('commitment_amount_krw')) for g in programs[0]['selected_gps']],
+                         [('가GP',None),('나GP',None)],holds)
+        # A body quote that the fingerprinted body does not contain is not evidence.
+        recipe['manager_evidence']['selected']['quote']='- 가GP ㈜ - 다GP ㈜';self.set_recipe(recipe)
+        self.assertFalse(kexim.project(notices,'2026-10-03T12:00:00+09:00')[0])
+        # body evidence cannot also name an attachment.
+        recipe['manager_evidence']['selected']={'source_id':'4','body':True,'attachment_url':'x','quote':'- 가GP ㈜'}
+        self.set_recipe(recipe)
+        self.assertFalse(kexim.project(notices,'2026-10-03T12:00:00+09:00')[0])
+
+    def test_2023_proposal_screening_title_is_the_screening_stage(self):
+        self.assertEqual(kexim._stage('한국수출입은행 2023년 상반기 펀드 출자사업 제안서 심사 결과'),'서류심사 결과')
+        self.assertEqual(kexim._stage('2026년 하반기 블라인드펀드 출자사업 운용사 제안서 서류심사 결과'),'서류심사 결과')
+        self.assertEqual(kexim._stage('2023년 하반기 펀드 출자사업 운용사 선정 결과'),'최종 선정')
 
 
 class KeximRollingWindowTests(unittest.TestCase):
