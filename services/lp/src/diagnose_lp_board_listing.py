@@ -217,8 +217,11 @@ def extra_listing(out, index, url, config, acquire=fetch):
         entry['parse_error'] = str(error)[:200]
         entry['view_ids'] = list(dict.fromkeys(_VIEW_CALL.findall(text)))[:50]
         # Each table row that opens a post, as tag-free text (number, title, date), so rows are readable in a log.
-        entry['row_texts'] = [' '.join(html_lib.unescape(_TAG.sub(' ', row)).split())[:300]
-                              for row in _ROW.findall(text) if _VIEW_CALL.search(row)][:50]
+        rows = [row for row in _ROW.findall(text) if _VIEW_CALL.search(row)]
+        if not rows:  # Boards laid out without table rows: the markup that follows each post control.
+            rows = [text[m.start():m.start() + 1500].split('goView(', 2)[1] for m in _VIEW_CALL.finditer(text)]
+        entry['row_texts'] = [' '.join(html_lib.unescape(_TAG.sub(' ', '<' + row)).split())[:300]
+                              for row in rows][:50]
         if not entry['row_texts']:
             entry['text'] = ' '.join(html_lib.unescape(_TAG.sub(' ', text)).split())[:6000]
     return entry

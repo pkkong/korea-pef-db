@@ -213,6 +213,18 @@ class ExtraListingTest(unittest.TestCase):
                                 listing_urls=(bad,))
 
 
+    def test_extra_listing_without_table_rows_logs_text_after_each_post_control(self):
+        page = ('<html><ul><li><a href="#" onclick="goView(151242, \'N\')"><p>노란우산 운용사 선정</p></a>'
+                '<span>2021.12.03</span></li></ul></html>')
+        url = 'https://www.kbiz.or.kr/ko/contents/bbs/list.do?mnSeq=207&schFld=ttl&schTxt=x'
+        with tempfile.TemporaryDirectory() as tmp:
+            report = probe.check(Path(tmp) / 'diag', 'kbiz', acquire=lambda u, r: (200, u, {}, page.encode()),
+                                 pause=0, listing_urls=(url,))
+        entry = report['extra_listings'][0]
+        if 'rows' not in entry:
+            self.assertEqual(entry['row_texts'], ['노란우산 운용사 선정 2021.12.03'])
+
+
 class DecodeTest(unittest.TestCase):
     def test_euc_kr_page_with_one_stray_byte_stays_readable(self):
         raw = '고용보험기금 제안서 접수 안내'.encode('cp949') + b'\xa0'
