@@ -1,9 +1,9 @@
 {
   "kind": "lp_history_import_check_request_v1",
   "institution_id": "kfcc",
-  "bundle_commit": "5408292ee99f7468a628457d627909acea0f0eb4",
-  "bundle_sha256": "5ec74ce2228f9278c1528e62cff0f8de2fd201d5ab538080b6373fb47f81d6a6",
-  "candidate_sha256": "5ca5878f3b011f1483da865e9eaebdd93ffcf77beeea6d6816299d14e787093b",
-  "candidate_checked_at": "2026-12-02T19:45:00+00:00",
-  "reason": "새마을금고 2024-08-30 위탁펀드형 대체투자 공고의 국내 Equity(Buyout·Growth) 1,000억원 이내·2개사 리그만 PE로 공개하는지(Credit 4,000억원 제외), 2025 공개 사업과 기존 사업 주소·별칭·운용사 이력·저장 크기 보존을 읽기 전용으로 검증한다."
+  "bundle_commit": "4cb3c0ae96857b90720d0d66cd6ff081a719e9ce",
+  "bundle_sha256": "4b666bb3140bb50c6fec40ecd7ff0c197ef66dcf207b9e6689b4310b28784027",
+  "candidate_sha256": "0353cff1b90084fabadad91fb6ab7ae240613d5df9ada59a288fabbe2e52fb32",
+  "candidate_checked_at": "2026-12-03T04:55:00+00:00",
+  "reason": "새마을금고 2020-09-07 위탁펀드형 대체투자 공고(본 공고 HWP)의 국내 경영참여형 PEF 블라인드 모집(A·B타입 3,000억원 이내·6개, 창업·벤처전문 제외)을 PE로 공개하는지, 2024·2025 공개 사업과 기존 사업 주소·별칭·운용사 이력·저장 크기 보존을 읽기 전용으로 검증한다."
 }
