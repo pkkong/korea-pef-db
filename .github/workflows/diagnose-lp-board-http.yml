@@ -101,7 +101,8 @@ jobs:
           [[ "$CHANNEL" =~ ^[a-z][a-z0-9_]{1,39}$ ]] || { echo "board_channel must be a configured channel id"; exit 1; }
           extra=()
           if [[ -n "$DETAIL_URL" ]]; then
-            [[ "$DETAIL_URL" =~ ^https://[A-Za-z0-9./?=\&_%-]{1,300}$ ]] || { echo "board_detail_url must be a plain https address"; exit 1; }
+            url_re='^https://[A-Za-z0-9./?=&_%-]{1,300}$'
+            [[ "$DETAIL_URL" =~ $url_re ]] || { echo "board_detail_url must be a plain https address"; exit 1; }
             extra=(--detail-url "$DETAIL_URL")
           fi
           python3 services/lp/src/diagnose_lp_board_listing.py --out /tmp/lp-board-listing --channel "$CHANNEL" "${extra[@]}"
