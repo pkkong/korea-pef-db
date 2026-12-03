@@ -20,8 +20,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      runner: ${{ steps.runner.outputs.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: runner
+        run: python3 -c "import json;print('runner='+json.load(open('data/lp_history_probe_request.json')).get('runner','macos-latest'))" >> "$GITHUB_OUTPUT"
   probe:
-    runs-on: macos-latest
+    needs: plan
+    runs-on: ${{ needs.plan.outputs.runner }}
     timeout-minutes: 120
     env:
       LP_SOURCE_WORKER_TOKEN: ${{ secrets.LP_SOURCE_WORKER_TOKEN }}
@@ -31,11 +40,20 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install listing dependencies
-        run: python3 -m pip install 'truststore==0.10.5'
+        run: python3 -m pip install 'truststore==0.10.5' 'pypdf==6.10.0' 'olefile==0.47'
       - name: Walk repost boards back to the requested start
         run: |
-          START=$(python3 -c "import json;print(json.load(open('data/lp_history_probe_request.json'))['start'])")
-          python3 scripts/probe_shared_lp_history.py --start "$START" --out /tmp/lp-history-shared-probe
+          python3 - <<'PY' > /tmp/probe-args
+          import json
+          r = json.load(open('data/lp_history_probe_request.json'))
+          args = ['--start', r['start'], '--max-pages', str(r.get('max_pages', 400))]
+          if r.get('detail_institutions'):
+              args += ['--detail-institutions', ','.join(r['detail_institutions']),
+                       '--detail-start', r.get('detail_start', r['start']), '--detail-end', r.get('detail_end', '9999-12-31')]
+          print('\n'.join(args))
+          PY
+          mapfile -t ARGS < /tmp/probe-args
+          python3 scripts/probe_shared_lp_history.py "${ARGS[@]}" --out /tmp/lp-history-shared-probe
           cat /tmp/lp-history-shared-probe/README.md >> "$GITHUB_STEP_SUMMARY"
       - name: Push results to review branch
         if: always()

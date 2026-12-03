@@ -453,6 +453,44 @@ def _explicit_empty_listing(html, channel):
     return False
 
 
+def collect_notice(candidate, channel, listing_url, institution, read_html, fetch, aliases, checked_at, holds):
+    """Read one matched repost detail and its first offering document."""
+    html=read_html(candidate['url'], 'detail')
+    detail=parse_detail(html,candidate['url'],channel)
+    title=detail['title'] or candidate['title']
+    issuer=detail['issuer_name'] or candidate['issuer_name']
+    matched,confidence=match_issuer(title,issuer,detail['body'],aliases)
+    if not matched or matched != institution:
+        raise ValueError('issuer changed or ambiguous between listing and detail')
+    attachment_hashes,attachment_texts={},{}
+    attachments=detail['attachments']
+    # One offering document, never submission templates or ZIP bundles.
+    eligible=[a for a in attachments if re.search(r'\.(?:pdf|hwpx?|PDF)$',a['name']) and not re.search(r'양식|서식|제출서류|제안서',a['name'])]
+    for attachment in eligible[:1]:
+        try:
+            data=fetch(attachment['url'],candidate['url'])
+            if data.lstrip().lower().startswith((b'<!doctype html',b'<html')):
+                raise ValueError('attachment returned HTML')
+            try:
+                from .lp_attachment_text import extract_attachment
+            except ImportError:
+                from lp_attachment_text import extract_attachment
+            attachment_hashes[attachment['url']]=hashlib.sha256(data).hexdigest()
+            text=extract_attachment(data)['text'].strip()
+            if not text:
+                raise ValueError('attachment text extraction empty')
+            attachment_texts[attachment['url']]=text
+        except Exception as exc:
+            holds.append(dict(stage='attachment',source_id=candidate['source_id'],url=attachment['url'],error=str(exc)))
+    body=detail['body']
+    published=detail['date'] if detail['date_conflict'] else (detail['date'] or candidate['date'])
+    if not published:
+        raise ValueError('official publication date missing')
+    digest=hashlib.sha256(json.dumps([title,published,body],ensure_ascii=False).encode()).hexdigest()
+    dates={k:detail[k] for k in ('claimed_official_date','application_deadline','association_registered_at','date_basis','date_conflict')}
+    return dict(source_id=candidate['source_id'],institution_id=institution,url=candidate['url'],title=title,date=published,body=body,sha256=digest,attachment_hashes=attachment_hashes,attachment_texts=attachment_texts,attachments=attachments,checked_at=checked_at,source_channel=channel,source_scope=classify_scope(title,body+' '+' '.join(attachment_texts.values())),source_provenance={'kind':'association_republication','listing_url':listing_url,'reported_issuer':issuer,'original_links':detail['original_links'],'scope_requires_review':True,**dates},match_confidence=confidence)
+
+
 def collect(pages=3, fetch=None, aliases=None, channels=None, checked_at=None):
     # Share four extra attempts across the whole run, so widespread outages do
     # not multiply three retries across every sequential listing/detail read.
@@ -501,40 +539,7 @@ def collect(pages=3, fetch=None, aliases=None, channels=None, checked_at=None):
                     unmatched.append({**candidate, 'source_channel':channel})
                     continue
                 try:
-                    html=read_html(candidate['url'], 'detail')
-                    detail=parse_detail(html,candidate['url'],channel)
-                    title=detail['title'] or candidate['title']
-                    issuer=detail['issuer_name'] or candidate['issuer_name']
-                    matched,confidence=match_issuer(title,issuer,detail['body'],aliases)
-                    if not matched or matched != institution:
-                        raise ValueError('issuer changed or ambiguous between listing and detail')
-                    attachment_hashes,attachment_texts={},{}
-                    attachments=detail['attachments']
-                    # One offering document, never submission templates or ZIP bundles.
-                    eligible=[a for a in attachments if re.search(r'\.(?:pdf|hwpx?|PDF)$',a['name']) and not re.search(r'양식|서식|제출서류|제안서',a['name'])]
-                    for attachment in eligible[:1]:
-                        try:
-                            data=fetch(attachment['url'],candidate['url'])
-                            if data.lstrip().lower().startswith((b'<!doctype html',b'<html')):
-                                raise ValueError('attachment returned HTML')
-                            try:
-                                from .lp_attachment_text import extract_attachment
-                            except ImportError:
-                                from lp_attachment_text import extract_attachment
-                            attachment_hashes[attachment['url']]=hashlib.sha256(data).hexdigest()
-                            text=extract_attachment(data)['text'].strip()
-                            if not text:
-                                raise ValueError('attachment text extraction empty')
-                            attachment_texts[attachment['url']]=text
-                        except Exception as exc:
-                            holds.append(dict(stage='attachment',source_id=candidate['source_id'],url=attachment['url'],error=str(exc)))
-                    body=detail['body']
-                    published=detail['date'] if detail['date_conflict'] else (detail['date'] or candidate['date'])
-                    if not published:
-                        raise ValueError('official publication date missing')
-                    digest=hashlib.sha256(json.dumps([title,published,body],ensure_ascii=False).encode()).hexdigest()
-                    dates={k:detail[k] for k in ('claimed_official_date','application_deadline','association_registered_at','date_basis','date_conflict')}
-                    notices.append(dict(source_id=candidate['source_id'],institution_id=institution,url=candidate['url'],title=title,date=published,body=body,sha256=digest,attachment_hashes=attachment_hashes,attachment_texts=attachment_texts,attachments=attachments,checked_at=checked_at,source_channel=channel,source_scope=classify_scope(title,body+' '+' '.join(attachment_texts.values())),source_provenance={'kind':'association_republication','listing_url':url,'reported_issuer':issuer,'original_links':detail['original_links'],'scope_requires_review':True,**dates},match_confidence=confidence))
+                    notices.append(collect_notice(candidate, channel, url, institution, read_html, fetch, aliases, checked_at, holds))
                     stats['collected']+=1
                 except Exception as exc:
                     holds.append(dict(stage='detail',source_id=candidate['source_id'],institution_id=institution,url=candidate['url'],error=str(exc)))

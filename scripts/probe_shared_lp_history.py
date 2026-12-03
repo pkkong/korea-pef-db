@@ -16,6 +16,38 @@ sys.path.insert(0, str(ROOT / 'services/lp/src'))
 import collect_shared_lp_notices as shared  # noqa: E402
 
 RELEVANT = ('펀드', '출자', '블라인드', '운용사', '사모', 'PEF', 'PE')
+# A PE-candidate title for the optional detail read. Bond/equity/real-estate
+# mandates and hiring notices are not read; VC-only titles are kept as controls.
+DETAIL_TITLE = ('블라인드', 'PE', '사모', '대체투자')
+DETAIL_EXCLUDE = ('채권', '주식', '부동산', '채용', '인프라', '해외')
+
+
+def detail_rows(rows, institutions, start, end, aliases):
+    """Rows of the requested issuers inside the window whose title can be a PE call."""
+    picked = []
+    for row in rows:
+        if not row['date'] or not start <= row['date'] <= end:
+            continue
+        if not any(w in row['title'] for w in DETAIL_TITLE) or any(w in row['title'] for w in DETAIL_EXCLUDE):
+            continue
+        institution, _ = shared.match_issuer(row['title'], row.get('issuer_name'), '', aliases)
+        if institution in institutions:
+            picked.append((institution, row))
+    return picked
+
+
+def read_details(picked, fetch, aliases, checked_at):
+    """Read-only: the daily collector's own detail/attachment reader, no archive write."""
+    notices, holds = [], []
+    read_html = lambda url, kind: shared._complete_html(fetch(url, html_kind=kind), kind)
+    attachment_fetch = lambda url, referer=None: fetch(url, referer)
+    for institution, row in picked:
+        try:
+            notices.append(shared.collect_notice(row, row['channel'], row['listing_url'], institution, read_html,
+                                                 attachment_fetch, aliases, checked_at, holds))
+        except Exception as error:  # keep the reason; nothing is published from here
+            holds.append({'stage': 'detail', 'url': row['url'], 'error': str(error)[:300]})
+    return notices, holds
 
 
 def walk(channel, base, start, max_pages, fetch):
@@ -31,7 +63,7 @@ def walk(channel, base, start, max_pages, fetch):
             return rows, f'source_error: {error}'[:200], len(done)
         if not found:
             return rows, 'empty_page', len(done)
-        rows.extend({**row, 'page': number} for row in found)
+        rows.extend({**row, 'page': number, 'channel': channel, 'listing_url': url} for row in found)
         dated = [row['date'] for row in found if row['date']]
         if dated and max(dated) < start:
             return rows, 'reached_start', len(done)
@@ -46,6 +78,9 @@ def main():
     parser.add_argument('--start', required=True)
     parser.add_argument('--max-pages', type=int, default=400)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--detail-institutions', default='', help='comma-separated institution ids to read details for')
+    parser.add_argument('--detail-start', default='')
+    parser.add_argument('--detail-end', default='')
     args = parser.parse_args()
     fetch = lambda url: shared.fetch_bytes(url, html_kind='listing')
     args.out.mkdir(parents=True, exist_ok=True)
@@ -55,8 +90,10 @@ def main():
     with (args.out / 'rows.csv').open('w', newline='') as handle:
         writer = csv.writer(handle)
         writer.writerow(['channel', 'date', 'issuer', 'title', 'url'])
+        all_rows = []
         for channel, base in shared.CHANNELS.items():
             rows, stop, pages = walk(channel, base, args.start, args.max_pages, fetch)
+            all_rows.extend(rows)
             kept = [r for r in rows if r['date'] and r['date'] >= args.start]
             relevant = [r for r in kept if any(w in r['title'] for w in RELEVANT)]
             years = Counter(r['date'][:4] for r in relevant)
@@ -70,6 +107,19 @@ def main():
             lines.append(f"| {channel} | {pages} | {oldest or '—'} | {stop} | " + ', '.join(f'{y}:{n}' for y, n in sorted(years.items())) + ' |')
             for r in kept:
                 writer.writerow([channel, r['date'], r.get('issuer_name') or '', r['title'], r['url']])
+    institutions = {i for i in args.detail_institutions.split(',') if i}
+    if institutions:
+        from datetime import datetime, timezone
+        aliases = shared.load_aliases()
+        picked = detail_rows(all_rows, institutions, args.detail_start or args.start, args.detail_end or '9999-12-31', aliases)
+        detail_fetch = lambda url, referer=None, html_kind=None: shared.fetch_bytes(url, referer, html_kind=html_kind)
+        notices, holds = read_details(picked, detail_fetch, aliases, datetime.now(timezone.utc).isoformat())
+        (args.out / 'details.json').write_text(json.dumps({'notices': notices, 'holds': holds}, ensure_ascii=False, indent=2) + '\n')
+        lines += ['', f'## 상세 판독 ({",".join(sorted(institutions))})', '', '| 게시판 | 날짜 | 제목 | 범위 | 첨부 판독 |', '| --- | --- | --- | --- | ---: |']
+        for n in notices:
+            lines.append(f"| {n['source_channel']} | {n['date']} | {n['title']} | {n['source_scope']} | {len(n['attachment_texts'])} |")
+        for h in holds:
+            lines.append(f"| 보류 | {h.get('stage')} | {h.get('url')} | {h.get('error')} | |")
     (args.out / 'coverage.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2) + '\n')
     (args.out / 'README.md').write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
