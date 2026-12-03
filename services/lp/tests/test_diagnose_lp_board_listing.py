@@ -11,9 +11,10 @@ class BoardListingDiagnosticTest(unittest.TestCase):
     def test_sema_plan_reads_bare_listing_and_page_one_of_each_search(self):
         config = probe.load_configs(include_pending=True)['sema']
         urls = probe.first_page_urls(config)
-        self.assertEqual(urls[0], config['listing_url'])
-        self.assertEqual(len(urls), 1 + len(config['searches']))
-        for url, word in zip(urls[1:], config['searches']):
+        self.assertEqual(urls[0], 'https://www.sema.or.kr/')
+        self.assertEqual(urls[1], config['listing_url'])
+        self.assertEqual(len(urls), 2 + len(config['searches']))
+        for url, word in zip(urls[2:], config['searches']):
             query = parse_qs(urlsplit(url).query)
             self.assertEqual(query['searchWrd'], [word])
             self.assertEqual(query['pageIndex'], ['1'])
@@ -24,8 +25,9 @@ class BoardListingDiagnosticTest(unittest.TestCase):
 
         def acquire(url, referer):
             calls.append(url)
-            if url.endswith('main.do'):
-                return 200, url, {'Content-Type': 'text/html'}, b'<html></html>'
+            if url.endswith('main.do') or url.endswith('.kr/'):
+                body = '<html><title>과학기술인공제회</title><a href="/sema/bbs/B0000099/list.do?menuNo=1">공지</a></html>'
+                return 200, url, {'Content-Type': 'text/html'}, body.encode()
             if 'searchWrd' not in url:
                 return 302, url, {'Location': '/sema/main.do'}, b''
             return 410, url, {'Content-Type': 'text/html', 'Server': 'waf'}, b'<html>Gone</html>'
@@ -37,7 +39,10 @@ class BoardListingDiagnosticTest(unittest.TestCase):
             self.assertFalse(report['all_ok'])
             self.assertEqual(summary['database_writes'], 0)
             self.assertFalse(summary['published'])
-            bare, *searches = report['requests']
+            root, bare, *searches = report['requests']
+            self.assertEqual(root['hops'][0]['title'], '과학기술인공제회')
+            self.assertEqual(root['hops'][0]['links'], ['/sema/bbs/B0000099/list.do?menuNo=1'])
+            self.assertIn('Gone', searches[0]['hops'][0]['excerpt'])
             self.assertEqual([hop['http_status'] for hop in bare['hops']], [302, 200])
             self.assertEqual(bare['hops'][1]['url'], 'https://www.sema.or.kr/sema/main.do')
             self.assertTrue(all(entry['http_status'] == 410 for entry in searches))
