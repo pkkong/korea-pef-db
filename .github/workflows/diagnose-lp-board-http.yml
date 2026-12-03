@@ -22,6 +22,10 @@ on:
         description: With institution=board_listing, one notice page on the same board host to read and parse (optional)
         type: string
         default: ''
+      board_listing_urls:
+        description: With institution=board_listing, up to five more listing pages on the same board host, separated by spaces (optional)
+        type: string
+        default: ''
       samsung_desktop:
         description: Read the first page of Samsung Fund's public desktop search
         type: boolean
@@ -98,6 +102,7 @@ jobs:
         env:
           CHANNEL: ${{ inputs.board_channel }}
           DETAIL_URL: ${{ inputs.board_detail_url }}
+          LISTING_URLS: ${{ inputs.board_listing_urls }}
           # Used only for the KOFIA board 17 bare listing, which the Seoul worker already serves.
           LP_SOURCE_WORKER_TOKEN: ${{ inputs.board_channel == 'kofia_17' && secrets.LP_SOURCE_WORKER_TOKEN || '' }}
         run: |
@@ -107,6 +112,11 @@ jobs:
             # The script accepts only an https page on the channel's own host.
             extra=(--detail-url "$DETAIL_URL")
           fi
+          # Each extra listing must be an https listing page on the channel's own host (checked by the script).
+          read -r -a listing_urls <<< "$LISTING_URLS"
+          for url in "${listing_urls[@]}"; do
+            extra+=(--listing-url "$url")
+          done
           python3 services/lp/src/diagnose_lp_board_listing.py --out /tmp/lp-board-listing --channel "$CHANNEL" "${extra[@]}"
       - uses: actions/upload-artifact@v4
         if: always()

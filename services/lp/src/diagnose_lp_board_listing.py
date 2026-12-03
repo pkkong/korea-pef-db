@@ -13,6 +13,12 @@ is present, to tell a runner-only block from a site outage.
 With --detail-url, one notice page on the same host is also read, kept the
 same way, and parsed with the board's own detail adapter; the raw attachment
 link tags are logged so a changed download link format can be seen.
+With --listing-url (repeatable, up to five), another board listing on the same
+host (for example the KBIZ press-release board, mnSeq=207, searched by title)
+is read and kept the same way; its rows are parsed with the channel's own
+listing adapter, and when that fails the view controls and a tag-free text of
+the page are logged instead, so a result announcement can be located by date
+and title before any collection path is added.
 For the K-FINCO JSON notice API (channel kfinco), the board's retained span is
 also read: the oldest page of the bare listing and up to three pages of a few
 PE-related keyword searches, each row logged with its date, title and closed
@@ -176,6 +182,43 @@ def detail(out, url, config, acquire=fetch, max_redirects=3):
     return entry
 
 
+_VIEW_CALL = re.compile(r'goView\((\d+)')
+MAX_EXTRA_LISTINGS = 5
+
+
+def extra_listing(out, index, url, config, acquire=fetch):
+    """Read one more listing page on the channel host (no redirects followed) and log its rows."""
+    host = urlsplit(config['listing_url']).hostname
+    start = urlsplit(url)
+    if (start.scheme != 'https' or start.hostname != host or start.username or start.password
+            or 'list' not in start.path):
+        raise ValueError('listing URL must be an https listing page on the channel host')
+    entry = {'url': url}
+    try:
+        status, final_url, headers, raw = acquire(url, config['listing_url'])
+    except OSError as error:
+        entry['transport_error'] = type(error).__name__
+        entry['transport_detail'] = str(error)[:200]
+        return entry
+    body = raw[:LIMIT]
+    name = f'listing-{index}.bin'
+    (out / name).write_bytes(body)
+    text = _decode(body)
+    entry.update({'file': name, 'http_status': status, 'final_url': final_url, 'response_headers': headers,
+                  'bytes': len(body), 'sha256': hashlib.sha256(body).hexdigest(), 'truncated': len(raw) > LIMIT})
+    if status != 200 or entry['truncated']:
+        return entry
+    try:
+        rows = adapter(config).parse_listing(_html(body), url, config)
+        entry['rows'] = [{'date': r.get('date'), 'source_id': r.get('source_id'), 'title': r.get('title')}
+                         for r in rows][:50]
+    except (ValueError, UnicodeError) as error:
+        entry['parse_error'] = str(error)[:200]
+        entry['view_ids'] = list(dict.fromkeys(_VIEW_CALL.findall(text)))[:50]
+        entry['text'] = ' '.join(html_lib.unescape(_TAG.sub(' ', text)).split())[:6000]
+    return entry
+
+
 KFINCO_SPAN_WORDS = ('사모', 'PEF', '블라인드', '출자', '운용사')
 KFINCO_SPAN_PAGES = 3
 
@@ -254,7 +297,7 @@ def kfinco_span(out, config, acquire=None, pause=1.0):
 
 
 def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3, token=None, fetch_regional=fetch_kofia_listing,
-          detail_url=None):
+          detail_url=None, listing_urls=()):
     configs = load_configs(include_pending=True)
     if channel in shared.CHANNELS:
         config = {'listing_url': shared.CHANNELS[channel]}
@@ -308,6 +351,16 @@ def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3, token=None, f
         if association:
             raise ValueError('detail reads are for institution board channels')
         report['detail'] = detail(out, detail_url, config, acquire, max_redirects)
+    if listing_urls:
+        if association:
+            raise ValueError('extra listing reads are for institution board channels')
+        if len(listing_urls) > MAX_EXTRA_LISTINGS:
+            raise ValueError('too many extra listing pages')
+        report['extra_listings'] = []
+        for index, url in enumerate(listing_urls):
+            report['extra_listings'].append(extra_listing(out, index, url, config, acquire))
+            if pause:
+                time.sleep(pause)
     if channel == 'kfinco':
         report['kfinco_span'] = kfinco_span(out, config, None if acquire is fetch else acquire, pause)
     if channel == 'kofia_17' and token:
@@ -321,9 +374,10 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--channel', required=True)
     parser.add_argument('--detail-url')
+    parser.add_argument('--listing-url', action='append', default=[])
     args = parser.parse_args()
     report = check(args.out, args.channel, token=os.environ.get('LP_SOURCE_WORKER_TOKEN') or None,
-                   detail_url=args.detail_url or None)
+                   detail_url=args.detail_url or None, listing_urls=tuple(args.listing_url))
     for entry in report['requests']:
         print(json.dumps({key: entry.get(key) for key in ('url', 'http_status', 'rows', 'parse_error',
                                                           'transport_error', 'transport_detail', 'stopped')}
@@ -339,6 +393,10 @@ def main():
                          | {'hops': [{k: hop[k] for k in ('url', 'http_status', 'bytes', 'title', 'file_tags', 'links',
                                                          'ends_html', 'text_tail')}
                                      for hop in entry['hops']]}, ensure_ascii=False))
+    for entry in report.get('extra_listings', []):
+        print(json.dumps({key: entry[key] for key in ('url', 'http_status', 'bytes', 'final_url', 'rows',
+                                                      'parse_error', 'view_ids', 'text', 'transport_error',
+                                                      'transport_detail') if key in entry}, ensure_ascii=False))
     if 'kfinco_span' in report:
         span = report['kfinco_span']
         print(json.dumps({'kfinco_bare_total': span['bare_total'], 'oldest_bare_date': span['oldest_bare_date']},

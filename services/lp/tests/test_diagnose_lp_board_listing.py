@@ -190,6 +190,29 @@ class DetailTailTest(unittest.TestCase):
         self.assertTrue(hop['text_tail'].endswith('본문 끝 문장'))
 
 
+class ExtraListingTest(unittest.TestCase):
+    def test_extra_listing_on_same_host_logs_view_ids_when_adapter_rejects_page(self):
+        page = '<html><table><tr><td><a onclick="goView(151242, \'N\')">노란우산 PE 운용사 선정</a></td></tr></table></html>'
+        url = 'https://www.kbiz.or.kr/ko/contents/bbs/list.do?mnSeq=207&schFld=ttl&schTxt=%EB%85%B8%EB%9E%80%EC%9A%B0%EC%82%B0'
+
+        def acquire(target, referer):
+            return 200, target, {}, page.encode()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report = probe.check(Path(tmp) / 'diag', 'kbiz', acquire=acquire, pause=0, listing_urls=(url,))
+            entry = report['extra_listings'][0]
+            self.assertEqual(entry['http_status'], 200)
+            self.assertTrue((Path(tmp) / 'diag' / entry['file']).exists())
+            if 'rows' not in entry:
+                self.assertEqual(entry['view_ids'], ['151242'])
+                self.assertIn('노란우산 PE 운용사 선정', entry['text'])
+            self.assertFalse(report['published'])
+            for bad in ('https://example.com/list.do', 'https://www.kbiz.or.kr/ko/contents/bbs/view.do?seq=1'):
+                with self.assertRaises(ValueError):
+                    probe.check(Path(tmp) / bad[-6:].replace('/', '_'), 'kbiz', acquire=acquire, pause=0,
+                                listing_urls=(bad,))
+
+
 class DecodeTest(unittest.TestCase):
     def test_euc_kr_page_with_one_stray_byte_stays_readable(self):
         raw = '고용보험기금 제안서 접수 안내'.encode('cp949') + b'\xa0'
