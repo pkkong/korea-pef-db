@@ -1,0 +1,16 @@
+[
+  {
+    "institution_id": "ktcu",
+    "listing_status": "observed_query_boundary",
+    "candidates": 2,
+    "collected": 2,
+    "attachments": 7,
+    "holds": 0,
+    "by_year": {
+      "2021": 1,
+      "2023": 1
+    },
+    "listing_rows": 4,
+    "listing_only": false
+  }
+]
