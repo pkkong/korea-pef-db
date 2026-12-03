@@ -106,13 +106,83 @@ def _equity_2024(notice):
                 {'source_url': url, 'sha256': sha, 'quote': f'Equity Buyout, Growth … {n}개사 {amount[1]}억원 이하 {minimum[1]}억원 이상'}]}}
 
 
+_TYPE_ROW = re.compile(r'([A-Z])타입([\d,]+)억원(내외|이내)(\d+)개펀드결성규모(\d+천억원이상(?:~\d+천억원미만)?)')
+_STAGES_2020 = (('screening', '1차 심사', '1차평가및2차평가대상선정'),
+                ('interview', '2차 심사·실사', '2차평가(구술)및현장실사'),
+                ('selection', '최종 선정', '위탁운용사최종선정'))
+
+
+def _attachment_2020(notice):
+    """2020 layout: the board body only says `첨부와 같이 공고`; the call itself is the
+    lead HWP. Read it only when that one retained attachment states a blind,
+    publicly competed, domestic-office call for 경영참여형 PEF managers with start-up/
+    venture PEFs excluded, and its type rows add up to the stated total."""
+    if not re.search(r'첨부와\s*같이\s*공고', notice['body']):
+        return None
+    required = ('위탁펀드형대체투자운용사선정공고', '펀드운용방식○블라인드형', '공개모집을통한경쟁방식',
+                '사무소의소재지가국내인운용사', '경영참여형사모집합투자기구(PEF)를운용할수있는업무집행사원',
+                '창업·벤처전문경영참여형사모집합투자기구(PEF)운용사제외')
+    offered = [(url, text) for url, text in _offering_attachments(notice)
+               if all(token in re.sub(r'\s+', '', text) for token in required)]
+    if len(offered) != 1:
+        return None
+    url, text = offered[0]
+    compact = re.sub(r'\s+', '', text)
+    if re.search(r'(?<![A-Za-z])VC(?![A-Za-z])|신기술사업투자조합|벤처투자조합', compact):
+        return None
+    overview = re.search(r'일괄선정개요구분선정규모운용사수내용\(대상\)(.*?)계([\d,]+)억원(이내|내외)(\d+)개\*', compact)
+    if not overview:
+        return None
+    rows = _TYPE_ROW.findall(overview[1])
+    # Every character of the overview body must belong to a type row (no unread rows).
+    if len(rows) < 2 or _TYPE_ROW.sub('', overview[1]):
+        return None
+    names = [r[0] for r in rows]
+    if len(set(names)) != len(names):
+        raise ValueError('MG 2020 type rows repeat')
+    total, count = int(overview[2].replace(',', '')), int(overview[4])
+    amounts = [int(r[1].replace(',', '')) for r in rows]
+    counts = [int(r[3]) for r in rows]
+    if sum(amounts) != total or sum(counts) != count:
+        raise ValueError('MG 2020 type rows do not add up to the stated total')
+    year = notice['date'][:4]
+    deadline = re.search(year + r'년(\d{1,2})월(\d{1,2})일‧제안서접수마감‧오후(\d{1,2})시까지', compact)
+    sha = notice['attachment_hashes'][url]
+    def evidence(quote):
+        return {'source_url': url, 'sha256': sha, 'quote': quote}
+    segments = [{'name': f'{name}타입 (결성 {size.replace("천억원", "천억원 ").replace("~", " ~ ").strip()})',
+                 'amount_krw': amount * 100_000_000, 'manager_count': n}
+                for (name, _, _, _, size), amount, n in zip(rows, amounts, counts)]
+    result = {'commitment_amount_krw': total * 100_000_000, 'commitment_label': f'{total:,}억원 {overview[3]}',
+              'manager_count': count, 'manager_count_label': f'{count}개사', 'amount_scope': 'pe_only',
+              'segments': segments,
+              'extraction_evidence': {'pe_allocation': [evidence(
+                  ' / '.join(f'{r[0]}타입 {r[1]}억원 {r[2]} {r[3]}개 펀드 결성 규모 {r[4]}' for r in rows)
+                  + f' / 계 {overview[2]}억원 {overview[3]} {overview[4]}개')]}}
+    if deadline:
+        month, day, hour = map(int, deadline.groups())
+        result.update(deadline=f'{year}-{month:02}-{day:02}T{hour % 12 + 12:02}:00:00+09:00', deadline_precision='datetime')
+        result['extraction_evidence']['deadline'] = [evidence(deadline[0])]
+    planned = []
+    for key, label, token in _STAGES_2020:
+        when = re.search(year + r'년(\d{1,2})월(초|중|말)‧' + re.escape(token), compact)
+        if when:
+            month = int(when[1])
+            planned.append({'stage': key, 'label': label, 'original_label': label,
+                            'date': f'{year}-{month:02}', 'end_date': f'{year}-{month:02}',
+                            'date_label': f'{month}월 {when[2]}', 'precision': 'month_range',
+                            'status': 'planned', 'source_url': url})
+    result['planned_schedule'] = planned
+    return result
+
+
 def allocation(notice):
     if notice.get('institution_id') != 'kfcc':
         return None
     body = notice['body']
     start = re.search(r'(?m)^\d+\.\s*PE\s*부문\s*선정\s*개요\s*$', body)
     if not start:
-        return _equity_2024(notice)
+        return _equity_2024(notice) or _attachment_2020(notice)
     end = re.search(r'(?m)^\d+\.\s*VC\s*부문\s*선정\s*개요\s*$', body[start.end():])
     if not end:
         return None
