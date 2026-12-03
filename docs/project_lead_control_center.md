@@ -16,7 +16,7 @@
 | 서비스 | 공식 주소 | 데이터 경로 | 상태 |
 | --- | --- | --- | --- |
 | 브리프(뉴스레터) | https://kpef-newsletter.vercel.app | 매일 수집 → Supabase → Vercel. 백업 미러 https://pkkong.github.io/kpef-newsletter/ | 매일 발행 정상 |
-| LP 출자사업 | https://kpef-lp.vercel.app | 평일 2회 수집 설정 → Supabase 공개본 → Vercel | 22기관 108사업(12/3 15:33 수동 수집 47050939453 발행 `06faed33…`: MG 2020·노란우산 2025 PE 추가. 노란우산 2025는 협회 재게시 검토 목록 `data/lp_shared_history_reviews.json` 경로). 표 보기·운용사별 선정 행렬·운용사 이력·기관 페이지 연도별 공고 기준 PE 출자 예정 합계 운영 중. 삼성 목록 403(모바일·데스크톱)은 남음. 혼합 법형태·크레딧 범위 묶음은 사용자 결정 대기 |
+| LP 출자사업 | https://kpef-lp.vercel.app | 평일 2회 수집 설정 → Supabase 공개본 → Vercel | 22기관 115사업(12/4 07:35 수동 수집 47218967968 발행 `7046e73e…`: 수은 2020~2023 PE 7사업 추가. 우본 2020·2022는 macOS 실행기 용량 부족으로 다음 발행 대기. 그 전 108사업 `06faed33…`: MG 2020·노란우산 2025 PE 추가. 노란우산 2025는 협회 재게시 검토 목록 `data/lp_shared_history_reviews.json` 경로). 표 보기·운용사별 선정 행렬·운용사 이력·기관 페이지 연도별 공고 기준 PE 출자 예정 합계 운영 중. 삼성 목록 403(모바일·데스크톱)은 남음. 혼합 법형태·크레딧 범위 묶음은 사용자 결정 대기 |
 | GP 운용사 | https://kpef-gp.vercel.app | 금감원 분기 자료 → Supabase 스냅샷 → Vercel | 2025Q4 기준. 프로필에 LP 선정 이력 표시(11/13). 없는 페이지는 404 |
 | Wiki | — | — | 사용자가 다시 기획할 때까지 숨김 |
 
