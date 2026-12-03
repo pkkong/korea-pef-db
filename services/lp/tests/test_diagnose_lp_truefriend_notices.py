@@ -32,25 +32,25 @@ class TruefriendSweepTest(unittest.TestCase):
             query = parse_qs(urlsplit(url).query, keep_blank_values=True)
             year, page = query['fromDate'][0][:4], int(query['currentPage'][0])
             self.assertEqual(query['toDate'][0], f'{year}.12.31')
-            count = probe.ROWS if page == 1 else 3
+            count = 15 if page < 3 else 3
             rows = [(int(year) * 1000 + page * 100 + i, f'공지 {i}', f'{year}.05.{i % 28 + 1:02d}')
                     for i in range(count)]
-            if year == '2022' and page == 2:
+            if year == '2022' and page == 3:
                 rows[0] = (999999, '고용보험기금 사모투자 위탁운용사 선정 공고', '2022.06.01')
             return 200, url, {'Content-Type': 'text/html; charset=UTF-8'}, page_html(rows).encode()
 
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / 'out'
             report = probe.sweep(out, [2021, 2022], acquire=acquire, pause=0)
-            self.assertEqual(len(calls), 4)
+            self.assertEqual(len(calls), 6)
             self.assertTrue(all(y['complete'] for y in report['years'].values()))
-            self.assertEqual(report['notice_count'], 2 * (probe.ROWS + 3))
+            self.assertEqual(report['notice_count'], 2 * (15 + 15 + 3))
             self.assertEqual([c['num'] for c in report['candidates']], [999999])
             self.assertIn('num=999999', report['candidates'][0]['url'])
             self.assertEqual(report['database_writes'], 0)
             saved = json.loads((out / 'summary.json').read_text())
-            self.assertEqual(len(saved['years']['2021']['pages']), 2)
-            self.assertTrue((out / '2022-p02.html').read_bytes().startswith(b'<html>'))
+            self.assertEqual(len(saved['years']['2021']['pages']), 3)
+            self.assertTrue((out / '2022-p03.html').read_bytes().startswith(b'<html>'))
 
     def test_blocked_response_is_kept_without_claiming_completion(self):
         def acquire(url):

@@ -31,7 +31,7 @@ LIST_URL = 'https://www.truefriend.com/main/customer/notice/Notice.jsp'
 VIEW_CMD = 'TF04ga000002'
 LIST_CMD = 'TF04ga000001'
 ROWS = 50
-MAX_PAGES = 40
+MAX_PAGES = 80
 LIMIT = 2_000_000
 HEADERS = {'User-Agent': 'Mozilla/5.0 (LP official board collector)', 'Accept-Encoding': 'identity',
            'Accept-Language': 'ko-KR,ko;q=0.9'}
@@ -140,7 +140,10 @@ def sweep(out, years, acquire=fetch, pause=1.0, max_pages=MAX_PAGES):
             for row in fresh:
                 seen[row['num']] = dict(row, year_page=f'{year}:{page}')
             state['rows'] += len(fresh)
-            if len(rows) < ROWS or not fresh:
+            # The board may ignore the requested page size, so the first page
+            # sets it; a shorter page or one with nothing new ends the year.
+            size = state.setdefault('page_size', len(rows))
+            if not fresh or len(rows) < size:
                 state['complete'] = bool(rows) or page > 1
                 break
             if pause:
@@ -163,6 +166,11 @@ def main():
         parser.error('한국투자증권 주간운용 기간(2015~2023) 안의 연도만 읽는다')
     report = sweep(args.out, range(args.from_year, args.to_year + 1))
     print(json.dumps({key: report[key] for key in ('requests', 'notice_count')}, ensure_ascii=False))
+    for year, state in report['years'].items():
+        print(json.dumps({'year': year, 'complete': state['complete'], 'rows': state['rows'],
+                          'pages': [{k: page.get(k) for k in ('page', 'http_status', 'row_count', 'in_year', 'bytes',
+                                                              'parse_error', 'transport_error')}
+                                    for page in state['pages']]}, ensure_ascii=False))
     for row in report['candidates']:
         print(json.dumps(row, ensure_ascii=False))
 
