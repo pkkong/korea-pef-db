@@ -510,6 +510,46 @@
         }
       ],
       "reported_at": "2023-11-06"
+    },
+    {
+      "program_id": "koreapost-2020-domestic-pe",
+      "stage": "최종 선정",
+      "complete": true,
+      "scope_note": "PE 단독 모집",
+      "managers": [
+        "IMM인베스트먼트",
+        "JKL파트너스"
+      ],
+      "note": "IMM인베스트먼트와 JKL파트너스에 1,000억원씩 총 2,000억원을 출자한다고 보도됐습니다.",
+      "sources": [
+        {
+          "publisher": "딜사이트",
+          "title": "우정사업본부, PEF 위탁운용사 'IMM인베·JKL'",
+          "date": "2020-12-14",
+          "url": "https://dealsite.co.kr/articles/68449"
+        }
+      ],
+      "reported_at": "2020-12-14"
+    },
+    {
+      "program_id": "koreapost-2022-domestic-pe",
+      "stage": "최종 선정",
+      "complete": true,
+      "scope_note": "PE 단독 모집",
+      "managers": [
+        "스틱인베스트먼트",
+        "스카이레이크에쿼티파트너스"
+      ],
+      "note": "스틱인베스트먼트와 스카이레이크에쿼티파트너스가 최종 선정됐고 각 1,500억원 안팎(총 3,000억원)이라고 보도됐습니다.",
+      "sources": [
+        {
+          "publisher": "딜사이트",
+          "title": "스틱·스카이레이크, 우본 PEF 위탁운용사 선정",
+          "date": "2022-08-30",
+          "url": "https://dealsite.co.kr/articles/91350"
+        }
+      ],
+      "reported_at": "2022-08-30"
     }
   ]
 }
