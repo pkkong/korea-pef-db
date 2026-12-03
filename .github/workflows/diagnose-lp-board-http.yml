@@ -373,9 +373,14 @@ jobs:
           config = load_configs()['moel_eif_ocio']
           out = Path('/tmp/eif-ocio-curl')
           for receipt in json.loads((out / 'transport-receipts.json').read_text()):
-              if board.LIST_PATH not in receipt['url'] or receipt['http_status'] != 200:
+              if board.LIST_PATH not in receipt['url']:
                   continue
-              for row in board.parse_listing(_html((out / receipt['response_file']).read_bytes()), receipt['url'], config):
+              try:
+                  rows = board.parse_listing(_html((out / receipt['response_file']).read_bytes()), receipt['url'], config)
+              except ValueError as error:
+                  print('listing unread', receipt['response_file'], receipt['http_status'], receipt['curl_exit'], receipt['bytes'], str(error)[:120])
+                  continue
+              for row in rows:
                   print('listing row', row['date'], row['source_id'], 'PE결과' if row['institution_id'] else '대상아님', row['title'])
           PY
           fi
