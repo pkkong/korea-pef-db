@@ -135,5 +135,21 @@ class PckProgramTests(unittest.TestCase):
         n['title']='해외 대체투자 위탁운용사 선정 공고'
         self.assertFalse(pck.offering_sources(n))
 
+    def test_official_2025_multi_asset_call_without_isolated_blind_pe_track_stays_held(self):
+        # 2025-08-22 official call (seq=8136) excerpt: one 1,000억원 budget across bonds/PEF/PDF/VC,
+        # blind and project funds both allowed, one product per manager -> no isolated PE track.
+        mixed = ('''2025년도 하반기 위탁운용사 선정계획을 아래와 같이 공고합니다.
+1. 선정개요 및 주요 투자조건
+선정 유형 글로벌채권, 사모펀드(PEF,PDF,VC)
+선정운용사 수 유형별 O개사
+운용 규모(예정) 총 1,000억원 내외
+제안서 접수 마감일 2025. 9. 1.(월) 17:00까지
+라) 기관전용 사모집합투자기구 및 이를 운용할 수 있는 업무집행사원
+아) 대체투자 블라인드형인 경우 제안펀드 결성 규모가 1,000억원 이상, 프로젝트형인 경우 500억원 이상
+1) 1개 회사당 1개 상품만 지원 가능
+''')
+        r,_=collect(mixed);n=next(n for n in r['notices'] if n['url']==detail_url(991002))
+        self.assertFalse(pck.offering_sources(n));self.assertEqual(pck.terms(n),{})
+
 
 if __name__=='__main__':unittest.main()
