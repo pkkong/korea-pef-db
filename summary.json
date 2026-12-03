@@ -1,0 +1,13 @@
+[
+  {
+    "institution_id": "ktcu",
+    "listing_status": "query_limit",
+    "candidates": 1,
+    "collected": 0,
+    "attachments": 0,
+    "holds": 0,
+    "by_year": {},
+    "listing_rows": 56,
+    "listing_only": true
+  }
+]
