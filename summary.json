@@ -1,0 +1,37 @@
+[
+  {
+    "institution_id": "poba",
+    "listing_status": "observed_query_boundary",
+    "candidates": 1,
+    "collected": 1,
+    "attachments": 2,
+    "holds": 0,
+    "by_year": {
+      "2026": 1
+    },
+    "listing_rows": 17,
+    "listing_only": false
+  },
+  {
+    "institution_id": "kfcc",
+    "listing_status": "observed_query_boundary",
+    "candidates": 0,
+    "collected": 0,
+    "attachments": 0,
+    "holds": 0,
+    "by_year": {},
+    "listing_rows": 1,
+    "listing_only": false
+  },
+  {
+    "institution_id": "cu",
+    "listing_status": "observed_query_boundary",
+    "candidates": 0,
+    "collected": 0,
+    "attachments": 0,
+    "holds": 0,
+    "by_year": {},
+    "listing_rows": 42,
+    "listing_only": false
+  }
+]
