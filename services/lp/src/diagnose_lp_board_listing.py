@@ -6,8 +6,13 @@ configured search for that one channel, plus the bare listing address without
 a search word, and keeps every response body with its SHA, status, final URL
 and a few safe headers before any parsing. Only same-host redirects are
 followed. Rows are counted with the board's own adapter when the page parses.
+Association repost boards (KVCA, KOFIA) are accepted by their collector channel
+id; for the KOFIA board 17 listing, which the Seoul source worker already
+serves, the bare listing is also read once through that worker when its token
+is present, to tell a runner-only block from a site outage.
 Nothing is published and nothing is written to a database.
 """
+import os
 
 import argparse
 from datetime import datetime, timezone
@@ -23,8 +28,12 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 try:
     from .collect_lp_institution_boards import _html, adapter, load_configs, request_headers
+    from . import collect_shared_lp_notices as shared
+    from .lp_regional_transport import fetch_kofia_listing
 except ImportError:
     from collect_lp_institution_boards import _html, adapter, load_configs, request_headers
+    import collect_shared_lp_notices as shared
+    from lp_regional_transport import fetch_kofia_listing
 
 
 LIMIT = 3_000_000
@@ -86,11 +95,40 @@ def fetch(url, referer=None):
         return response.status, response.geturl(), kept, response.read(LIMIT + 1)
 
 
-def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3):
+def _rows(body, url, channel, config):
+    if channel in shared.CHANNELS:
+        return len(shared.parse_listing(shared.decode_html(body), url, channel)[0])
+    return len(adapter(config).parse_listing(_html(body), url, config))
+
+
+def regional(out, url, token, fetch_regional=fetch_kofia_listing):
+    """One read of the bare KOFIA board 17 listing through the Seoul worker."""
+    entry = {'url': url, 'via': 'seoul_worker'}
+    try:
+        raw = fetch_regional(url, None, token)
+    except (ValueError, OSError) as error:
+        entry['transport_error'] = str(error)[:200]
+        return entry
+    body = raw[:LIMIT]
+    (out / 'regional.bin').write_bytes(body)
+    entry.update({'file': 'regional.bin', 'http_status': 200, 'bytes': len(body),
+                  'sha256': hashlib.sha256(body).hexdigest(), **describe(body)})
+    try:
+        entry['rows'] = _rows(body, url, 'kofia_17', None)
+    except (ValueError, UnicodeError) as error:
+        entry['parse_error'] = str(error)[:200]
+    return entry
+
+
+def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3, token=None, fetch_regional=fetch_kofia_listing):
     configs = load_configs(include_pending=True)
-    if channel not in configs:
+    if channel in shared.CHANNELS:
+        config = {'listing_url': shared.CHANNELS[channel]}
+    elif channel in configs:
+        config = configs[channel]
+    else:
         raise ValueError('unknown institution board channel')
-    config = configs[channel]
+    association = channel in shared.CHANNELS
     host = urlsplit(config['listing_url']).hostname
     out.mkdir(parents=True, exist_ok=False)
     report = {'channel': channel, 'checked_at': datetime.now(timezone.utc).isoformat(),
@@ -104,6 +142,7 @@ def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3):
                 status, final_url, headers, raw = acquire(url, config['listing_url'])
             except OSError as error:
                 entry['transport_error'] = type(error).__name__
+                entry['transport_detail'] = str(error)[:200]
                 break
             body = raw[:LIMIT]
             name = f'{index:02d}-{len(hops)}.bin'
@@ -120,10 +159,10 @@ def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3):
                     break
                 url = urlunsplit(nxt)
                 continue
-            if status == 200 and not hops[-1]['truncated'] and 'list' in urlsplit(url).path and url != config['listing_url']:
+            if (status == 200 and not hops[-1]['truncated'] and 'list' in urlsplit(url).path
+                    and (association or url != config['listing_url'])):
                 try:
-                    rows = adapter(config).parse_listing(_html(body), url, config)
-                    entry['rows'] = len(rows)
+                    entry['rows'] = _rows(body, url, channel, config)
                 except (ValueError, UnicodeError) as error:
                     entry['parse_error'] = str(error)[:200]
             break
@@ -131,6 +170,8 @@ def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3):
         if pause:
             time.sleep(pause)
     report['all_ok'] = all(e.get('http_status') == 200 and 'parse_error' not in e for e in report['requests'][1:])
+    if channel == 'kofia_17' and token:
+        report['regional'] = regional(out, config['listing_url'], token, fetch_regional)
     (out / 'summary.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     return report
 
@@ -140,13 +181,15 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--channel', required=True)
     args = parser.parse_args()
-    report = check(args.out, args.channel)
+    report = check(args.out, args.channel, token=os.environ.get('LP_SOURCE_WORKER_TOKEN') or None)
     for entry in report['requests']:
         print(json.dumps({key: entry.get(key) for key in ('url', 'http_status', 'rows', 'parse_error',
-                                                          'transport_error', 'stopped')}
+                                                          'transport_error', 'transport_detail', 'stopped')}
                          | {'hops': [{k: hop[k] for k in ('url', 'http_status', 'bytes', 'response_headers',
                                                          'title', 'excerpt', 'links')}
                                      for hop in entry['hops']]}, ensure_ascii=False))
+    if 'regional' in report:
+        print(json.dumps({key: value for key, value in report['regional'].items() if key != 'links'}, ensure_ascii=False))
     print(json.dumps({'channel': report['channel'], 'all_ok': report['all_ok']}, ensure_ascii=False))
 
 

@@ -60,6 +60,55 @@ class BoardListingDiagnosticTest(unittest.TestCase):
         self.assertTrue(all(entry['stopped'] == 'redirect to another host or scheme' for entry in report['requests']))
         self.assertTrue(all(len(entry['hops']) == 1 for entry in report['requests']))
 
+    def test_association_board_reads_root_and_listing_and_keeps_timeouts(self):
+        listing = b'<html><table><tr><td><a href="view.do?seq=27">PE notice</a></td></tr></table></html>'
+
+        def acquire(url, referer):
+            if url.endswith('.kr/'):
+                raise TimeoutError('timed out')
+            return 200, url, {'Content-Type': 'text/html'}, listing
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report = probe.check(Path(tmp) / 'diag', 'kofia_212', acquire=acquire, pause=0,
+                                 token='t', fetch_regional=lambda *a: self.fail('worker used for 212'))
+        root, bare = report['requests']
+        self.assertEqual(root['url'], 'https://www.kofia.or.kr/')
+        self.assertEqual(root['transport_error'], 'TimeoutError')
+        self.assertEqual(root['transport_detail'], 'timed out')
+        self.assertEqual(bare['url'], probe.shared.CHANNELS['kofia_212'])
+        self.assertEqual(bare['rows'], 1)
+        self.assertTrue(report['all_ok'])
+        self.assertNotIn('regional', report)
+
+    def test_kofia17_also_reads_the_bare_listing_through_the_seoul_worker(self):
+        listing = b'<html><table><tr><td><a href="view.do?seq=5">notice</a></td></tr></table></html>'
+        seen = []
+
+        def worker(url, referer, token):
+            seen.append((url, referer, token))
+            return listing
+
+        def acquire(url, referer):
+            raise TimeoutError('timed out')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'diag'
+            report = probe.check(out, 'kofia_17', acquire=acquire, pause=0, token='tok', fetch_regional=worker)
+            self.assertTrue((out / 'regional.bin').exists())
+        self.assertFalse(report['all_ok'])
+        self.assertEqual(seen, [(probe.shared.CHANNELS['kofia_17'], None, 'tok')])
+        self.assertEqual(report['regional']['rows'], 1)
+        self.assertEqual(report['regional']['via'], 'seoul_worker')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            failed = probe.check(Path(tmp) / 'diag', 'kofia_17', acquire=acquire, pause=0, token='tok',
+                                 fetch_regional=lambda *a: (_ for _ in ()).throw(ValueError('regional KOFIA17 source unavailable HTTP 502')))
+        self.assertIn('HTTP 502', failed['regional']['transport_error'])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            untokened = probe.check(Path(tmp) / 'diag', 'kofia_17', acquire=acquire, pause=0)
+        self.assertNotIn('regional', untokened)
+
     def test_rejects_unknown_channel_before_any_request(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
