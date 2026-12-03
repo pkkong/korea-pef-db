@@ -1,6 +1,6 @@
 # 프로젝트 리드 현재 상태판
 
-갱신: 2026-12-02 (작성: Claude)
+갱신: 2026-12-03 (작성: Claude)
 
 새 작업을 시작하는 에이전트(Codex·Claude)가 가장 먼저 읽는 현재 상태 문서다. 여기에는 지금 유효한 상태·구조·규칙·다음 작업만 둔다. 날짜별 작업 기록은 [`docs/history/`](history/README.md)로 옮긴다. 2026-11-13 이전의 전체 기록은 [history/project_lead_control_center/until-2026-11-13.md](history/project_lead_control_center/until-2026-11-13.md)에 원문 그대로 있다.
 
@@ -16,7 +16,7 @@
 | 서비스 | 공식 주소 | 데이터 경로 | 상태 |
 | --- | --- | --- | --- |
 | 브리프(뉴스레터) | https://kpef-newsletter.vercel.app | 매일 수집 → Supabase → Vercel. 백업 미러 https://pkkong.github.io/kpef-newsletter/ | 매일 발행 정상 |
-| LP 출자사업 | https://kpef-lp.vercel.app | 평일 2회 수집 설정 → Supabase 공개본 → Vercel | 22기관 100사업·과거 공고 140건(12/3 04:56 발행 46957304203: 새마을금고 2024 Equity 추가. 표 보기·운용사별 선정 행렬 운영 중, 국민연금 2025-1호 벤처 전용 철회). 삼성 모바일 목록 403은 남음. 국민연금 2024-2호 크레딧 PE 범위는 사용자 결정 대기 |
+| LP 출자사업 | https://kpef-lp.vercel.app | 평일 2회 수집 설정 → Supabase 공개본 → Vercel | 22기관 106사업·과거 공고 140건(12/3 09:31 수동 수집 47003968978 발행: IBK 2024 혁신펀드 추가. 표 보기·운용사별 선정 행렬·운용사 이력 운영 중). 기관 페이지 연도별 공고 기준 PE 출자 예정 합계(자체·공동 구분)는 코드 완료, 다음 수집 발행에서 반영. 삼성 목록 403(모바일·데스크톱)은 남음. 혼합 법형태·크레딧 범위 묶음은 사용자 결정 대기 |
 | GP 운용사 | https://kpef-gp.vercel.app | 금감원 분기 자료 → Supabase 스냅샷 → Vercel | 2025Q4 기준. 프로필에 LP 선정 이력 표시(11/13). 없는 페이지는 404 |
 | Wiki | — | — | 사용자가 다시 기획할 때까지 숨김 |
 

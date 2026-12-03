@@ -312,6 +312,43 @@ class InstitutionYearComparison(unittest.TestCase):
         self.assertNotIn('9,999억원', page)
         self.assertNotIn('연간 출자 총액', page)
 
+    def test_year_total_separates_own_joint_and_unsplit_planned_amounts(self):
+        own = self.program('own', '접수 마감', 'test', '테스트기관', event='2024-02-01', label='1,000억원')
+        own['commitment_amount_krw'] = 100_000_000_000
+        split = self.program('split', '접수 마감', 'test', '테스트기관', event='2024-05-01')
+        split.update(commitment_amount_krw=200_000_000_000, contribution_allocations={
+            '테스트기관': 50_000_000_000, '다른기금': 150_000_000_000})
+        plan = self.program('plan', '접수 마감', 'test', '테스트기관', event='2024-06-01')
+        plan['funding_plan'] = {'basis': 'joint_contributors_recruitment_plan',
+                                'planned_joint_commitment_total_krw': 300_000_000_000,
+                                'lead_institution_own_planned_krw': 120_000_000_000}
+        unknown_plan = self.program('unknown-plan', '접수 마감', 'test', '테스트기관', event='2024-07-01')
+        unknown_plan['funding_plan'] = {'basis': 'joint_contributors_recruitment_plan',
+                                        'planned_joint_commitment_total_krw': 40_000_000_000,
+                                        'lead_institution_own_planned_krw': None}
+        bad_sum = self.program('bad-sum', '접수 마감', 'test', '테스트기관', event='2024-08-01')
+        bad_sum.update(commitment_amount_krw=10_000_000_000, contribution_allocations={'테스트기관': 9_000_000_000})
+        mixed = self.program('mixed', '접수 마감', 'test', '테스트기관', event='2024-03-01')
+        mixed.update(asset_scope='PE·VC 공동 모집', commitment_amount_krw=900_000_000_000)
+        reopen = self.program('reopen', '접수 마감', 'test', '테스트기관', event='2024-09-01')
+        reopen.update(title='소형 리그 재공고', commitment_amount_krw=30_000_000_000)
+        missing = self.program('missing', '접수 마감', 'test', '테스트기관', event='2024-10-01',
+                               label='전체 1,000억원 · PE 배정 미확인')
+        missing['commitment_amount_krw'] = 100_000_000_000
+        only_missing = self.program('only-missing', '접수 마감', 'test', '테스트기관', event='2022-01-01')
+        page = self.render([own, split, plan, unknown_plan, bad_sum, mixed, reopen, missing, only_missing])
+        year = page.split('id="recruitment-2024"', 1)[1].split('</section>', 1)[0]
+        total = year.split('<p class="history-total">', 1)[1].split('</p>', 1)[0]
+        # A bare PE amount has no contributor table: it is not assumed to be the institution's own.
+        # own 500 + 1,200; joint 1,500 + 1,800; unsplit 1,000 + 400 + 100.
+        self.assertIn('공고 기준 PE 출자 예정 6,500억원', total)
+        self.assertIn('5건 · 기관 자체 1,700억원 · 공동 출자자 3,300억원 · 출자자 구분 미표시 1,500억원', total)
+        self.assertIn('합계 제외: PE·VC 공동 모집 1건 · 재공고 1건 · 금액 미표시 1건', total)
+        self.assertIn('실제 약정액이 아닙니다', total)
+        self.assertLess(year.index('history-total'), year.index('<table'))
+        old = page.split('id="recruitment-2022"', 1)[1].split('</section>', 1)[0]
+        self.assertNotIn('history-total', old)
+
     def test_only_official_selected_names_and_sourced_strategy_are_compared(self):
         official = self.selected('official', 'test', '테스트기관', '공식선정운용사', 'gp-official')
         official['primary_investment'] = {'text': '국내 성장기업에 60% 이상 투자',

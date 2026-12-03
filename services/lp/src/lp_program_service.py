@@ -169,6 +169,77 @@ def _history_amount(program):
             f' {program["per_fund_qualifier"]}' if program.get('per_fund_qualifier') else '')
     return ''
 
+def _krw(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value < float('inf')
+
+
+def _own_share(allocations, own_names):
+    """The institution's own entry in a sourced contributor table, or None."""
+    if not isinstance(allocations, dict) or not allocations or not all(_krw(v) for v in allocations.values()):
+        return None
+    keys = [k for k in allocations if any(
+        n and len(n) >= 3 and (n in str(k) or str(k) in n) for n in own_names if isinstance(n, str))]
+    return keys[0] if len(keys) == 1 else None
+
+
+def year_funding_summary(programs, own_names):
+    """One year's planned PE commitments from recruitment notices, by funding basis.
+
+    Only amounts the notice states for a PE-only program are added. A joint
+    contributor plan is split into the institution's own and the other
+    contributors' share only where the source table names both; otherwise the
+    amount stays in its own bucket. PE·VC joint recruitment, reannouncements
+    (which may re-offer part of an earlier amount) and missing or unconfirmed
+    amounts are counted but never added. These are planned amounts in notices,
+    not actual commitments.
+    """
+    totals = {'own': 0, 'joint': 0, 'unsplit': 0}
+    counted, excluded = 0, {'mixed': 0, 'reopen': 0, 'missing': 0}
+    for p in programs:
+        if p.get('mixed_scope'):
+            excluded['mixed'] += 1
+            continue
+        if re.search(r'재\s*공고|\(재\)\s*공고|재\s*모집', str(p.get('title') or '')):
+            excluded['reopen'] += 1
+            continue
+        label = str(p.get('commitment_label') or p.get('list_commitment_label') or '')
+        plan = p.get('funding_plan') if isinstance(p.get('funding_plan'), dict) else {}
+        total = plan.get('planned_joint_commitment_total_krw')
+        if plan.get('basis') == 'joint_contributors_recruitment_plan' and _krw(total):
+            own = plan.get('lead_institution_own_planned_krw')
+            if _krw(own) and own <= total:
+                totals['own'] += own
+                totals['joint'] += total - own
+            else:
+                totals['unsplit'] += total
+            counted += 1
+            continue
+        amount = p.get('commitment_amount_krw')
+        if not _krw(amount) or re.search(r'미확인|미정', label):
+            excluded['missing'] += 1
+            continue
+        allocations = p.get('contribution_allocations')
+        key = _own_share(allocations, own_names)
+        if key and sum(allocations.values()) == amount:
+            totals['own'] += allocations[key]
+            totals['joint'] += amount - allocations[key]
+        else:
+            totals['unsplit'] += amount
+        counted += 1
+    if not counted:
+        return ''
+    eok = lambda v: f'{v / 100_000_000:,.0f}억원'
+    parts = [(totals['own'], '기관 자체'), (totals['joint'], '공동 출자자'), (totals['unsplit'], '출자자 구분 미표시')]
+    split = ' · '.join(f'{name} {eok(v)}' for v, name in parts if v)
+    skipped = ' · '.join(f'{name} {excluded[k]}건' for k, name in (
+        ('mixed', 'PE·VC 공동 모집'), ('reopen', '재공고'), ('missing', '금액 미표시')) if excluded[k])
+    html = (f'<p class="history-total"><strong>공고 기준 PE 출자 예정 {eok(sum(totals.values()))}</strong>'
+            f' <span>({counted}건 · {split})</span>')
+    if skipped:
+        html += f'<span class="history-total-note">합계 제외: {h(skipped)}</span>'
+    return html + '<span class="history-total-note">모집 공고의 예정액이며 실제 약정액이 아닙니다</span></p>'
+
+
 CSS = '''*{box-sizing:border-box}body{margin:0;background:#fff;color:#171717;font:15px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}main{max-width:1000px;margin:auto;padding:32px 24px 110px}a{color:inherit;text-underline-offset:4px}header{border-bottom:1px solid #e8e8e8;padding-bottom:22px;margin-bottom:24px}h1{word-break:keep-all;overflow-wrap:break-word;font-size:28px;line-height:1.35;letter-spacing:-1px;margin:12px 0}h2{font-size:19px;margin:32px 0 12px}p{margin:8px 0}.muted,small{color:#737373}small{display:block}.eyebrow{font-size:12px;letter-spacing:1px;color:#666}.controls{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0}input,select{font:inherit;border:1px solid #ddd;border-radius:6px;padding:10px;background:white}input{flex:1;min-width:180px}.program{padding:22px 0;border-bottom:1px solid #e8e8e8}.program h2{font-size:18px;margin:8px 0}.program a{text-decoration:none}.program a:hover{text-decoration:underline}.badge{font-size:12px;background:#f3f5f6;border-radius:4px;padding:4px 8px;color:#414b54}.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:20px 0;border-block:1px solid #eee}.facts strong{display:block}.timeline{padding-left:20px}.timeline li{padding:0 0 22px 12px}.timeline time{font-size:13px;color:#737373}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:15px 10px;border-bottom:1px solid #eee;vertical-align:top}th{font-size:12px;color:#737373}.scroll{overflow:auto}nav:where(.bottom-nav){position:fixed;bottom:0;left:0;right:0;background:#fffffff5;border-top:1px solid #eee;display:flex;justify-content:center;gap:80px;padding:16px;backdrop-filter:blur(10px)}nav:where(.bottom-nav) a{text-decoration:none;color:#777}nav:where(.bottom-nav) .active{color:#171717;font-weight:700}.notice{font-size:13px;color:#737373;background:#f8f8f8;padding:14px 16px;margin:24px 0}[hidden]{display:none!important}@media(max-width:600px){main{padding:22px 18px 90px}h1{font-size:23px}.facts{grid-template-columns:1fr 1fr}nav:where(.bottom-nav){gap:65px}td{min-width:105px}}'''
 
 CSS += """.investment-purpose{padding:16px 0;border-bottom:1px solid #e3e8ee}.investment-purpose>strong{font-size:14px;color:#66717e}.investment-purpose p{margin:6px 0;font-size:16px}.investment-purpose>a{font-size:13px;color:#456181}.back{font-size:14px;color:#6d7783;text-decoration:none}.detail-header{margin-top:22px;padding-bottom:22px}.institution{font-size:15px;color:#456181}.detail-meta{display:flex;align-items:center;justify-content:space-between;gap:16px}.detail-meta>a{font-size:14px;color:#365d87}.detail-header h1{margin:12px 0 20px}.event-list{list-style:none;padding:0;margin:0;border-top:2px solid #344c68}.event{display:grid;grid-template-columns:160px minmax(0,1fr) 55px;gap:18px;padding:14px 0;border-bottom:1px solid #e3e8ee;align-items:start}.event time{font-size:14px;color:#53677f;font-variant-numeric:tabular-nums}.event strong{font-size:16px;font-weight:600}.event>a{font-size:13px;color:#4b6786}.event small{font-size:13px;margin-top:4px}.planned{background:#f8f9fb}.planned-label{font-size:12px;color:#687d94;border:1px solid #dce3ec;border-radius:3px;padding:2px 5px;margin-left:6px}#offering .facts{grid-template-columns:1fr 2fr;border-top:1px solid #e3e8ee}section{margin-bottom:30px}#schedule h2{margin-top:0}#selection{margin-bottom:0}@media(max-width:600px){.event{grid-template-columns:minmax(0,1fr) 48px;gap:5px 10px;padding:14px 0}.event time{grid-column:1;grid-row:1}.event>div{grid-column:1/-1;grid-row:2}.event>a{grid-column:2;grid-row:1}.event time{font-size:13px}.event strong{font-size:15px}.detail-meta{align-items:start}.facts strong{font-size:15px}}"""
@@ -184,6 +255,7 @@ CSS += """
 .lp-sample .history-table th:first-child{width:34%}.lp-sample .history-table th:nth-child(2){width:19%}
 .lp-sample .history-table th:nth-child(3){width:25%}.lp-sample .history-table th:nth-child(4){width:22%}
 .lp-sample .history-program{font-size:14px;font-weight:600;text-decoration:none}
+.lp-sample .history-total{font-size:13px;margin:0 0 10px;color:#404040}.lp-sample .history-total>span{color:#737373}.lp-sample .history-total-note{display:block;font-size:11px;color:#737373}
 .lp-sample .history-date,.lp-sample .history-source{font-size:11px;color:#737373;margin-top:5px}
 .lp-sample .history-state{display:block;font-size:12px;margin-top:5px}.lp-sample .history-state.open{color:#257352}
 .lp-sample .history-table td{font-size:13px}.lp-sample .history-empty{color:#a3a3a3}
@@ -573,6 +645,8 @@ def build(data, out, gp_profiles=None):
                 + ''.join(f'<a href="#{anchor(y)}">{year_label(y)}</a>' for y in ordered_years) + '</nav>')
         for year in ordered_years:
             body += (f'<section class="history-year" id="{anchor(year)}"><h3>{year_label(year)}</h3>'
+                     + (year_funding_summary(years[year], institution_title_names(
+                         group[0]['institution_id'], group[0]['institution_name'])) if year else '') +
                      '<table class="history-table"><caption class="history-caption">'
                      + year_label(year) + ' 출자사업 비교</caption><thead><tr>'
                      '<th scope="col">출자사업</th><th scope="col">출자 예정액</th>'
