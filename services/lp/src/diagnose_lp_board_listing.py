@@ -10,6 +10,9 @@ Association repost boards (KVCA, KOFIA) are accepted by their collector channel
 id; for the KOFIA board 17 listing, which the Seoul source worker already
 serves, the bare listing is also read once through that worker when its token
 is present, to tell a runner-only block from a site outage.
+With --detail-url, one notice page on the same host is also read, kept the
+same way, and parsed with the board's own detail adapter; the raw attachment
+link tags are logged so a changed download link format can be seen.
 Nothing is published and nothing is written to a database.
 """
 import os
@@ -40,6 +43,7 @@ LIMIT = 3_000_000
 _TAG = re.compile(r'<(script|style)\b.*?</\1>|<[^>]+>', re.I | re.S)
 _HREF = re.compile(r'href=["\']([^"\'#]{1,300})["\']', re.I)
 _TITLE = re.compile(r'<title[^>]*>(.*?)</title>', re.I | re.S)
+_FILE_TAG = re.compile(r'<a\b[^>]*(?:download|filedown|attach)[^>]*>', re.I)
 _SAFE_HEADERS = ('Content-Type', 'Content-Length', 'Server', 'Date', 'Location', 'Retry-After', 'Cache-Control')
 
 
@@ -120,7 +124,52 @@ def regional(out, url, token, fetch_regional=fetch_kofia_listing):
     return entry
 
 
-def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3, token=None, fetch_regional=fetch_kofia_listing):
+def detail(out, url, config, acquire=fetch, max_redirects=3):
+    """Read one notice page on the channel's own host and try its detail adapter."""
+    host = urlsplit(config['listing_url']).hostname
+    start = urlsplit(url)
+    if start.scheme != 'https' or start.hostname != host or start.username or start.password:
+        raise ValueError('detail URL must be an https page on the channel host')
+    entry, hops = {'url': url}, []
+    entry['hops'] = hops
+    for _ in range(max_redirects + 1):
+        try:
+            status, final_url, headers, raw = acquire(url, config['listing_url'])
+        except OSError as error:
+            entry['transport_error'] = type(error).__name__
+            entry['transport_detail'] = str(error)[:200]
+            return entry
+        body = raw[:LIMIT]
+        name = f'detail-{len(hops)}.bin'
+        (out / name).write_bytes(body)
+        text = _decode(body)
+        hops.append({'url': url, 'file': name, 'http_status': status, 'final_url': final_url,
+                     'response_headers': headers, 'bytes': len(body),
+                     'sha256': hashlib.sha256(body).hexdigest(), 'truncated': len(raw) > LIMIT,
+                     'file_tags': [tag[:400] for tag in _FILE_TAG.findall(text)[:20]],
+                     **describe(body, ('download', 'file', 'attach'))})
+        location = headers.get('Location')
+        if status in (301, 302, 303, 307, 308) and location:
+            nxt = urlsplit(urljoin(url, location))
+            if nxt.scheme != 'https' or nxt.hostname != host:
+                entry['stopped'] = 'redirect to another host or scheme'
+                return entry
+            url = urlunsplit(nxt)
+            continue
+        break
+    entry['http_status'] = hops[-1]['http_status']
+    if entry['http_status'] == 200 and not hops[-1]['truncated']:
+        try:
+            parsed = adapter(config).parse_detail(_html(body), url, config)
+            entry['parsed'] = {'title': parsed.get('title'), 'date': parsed.get('date'),
+                               'attachments': parsed.get('attachments', [])}
+        except (ValueError, UnicodeError) as error:
+            entry['parse_error'] = str(error)[:200]
+    return entry
+
+
+def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3, token=None, fetch_regional=fetch_kofia_listing,
+          detail_url=None):
     configs = load_configs(include_pending=True)
     if channel in shared.CHANNELS:
         config = {'listing_url': shared.CHANNELS[channel]}
@@ -170,6 +219,10 @@ def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3, token=None, f
         if pause:
             time.sleep(pause)
     report['all_ok'] = all(e.get('http_status') == 200 and 'parse_error' not in e for e in report['requests'][1:])
+    if detail_url:
+        if association:
+            raise ValueError('detail reads are for institution board channels')
+        report['detail'] = detail(out, detail_url, config, acquire, max_redirects)
     if channel == 'kofia_17' and token:
         report['regional'] = regional(out, config['listing_url'], token, fetch_regional)
     (out / 'summary.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
@@ -180,8 +233,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--channel', required=True)
+    parser.add_argument('--detail-url')
     args = parser.parse_args()
-    report = check(args.out, args.channel, token=os.environ.get('LP_SOURCE_WORKER_TOKEN') or None)
+    report = check(args.out, args.channel, token=os.environ.get('LP_SOURCE_WORKER_TOKEN') or None,
+                   detail_url=args.detail_url or None)
     for entry in report['requests']:
         print(json.dumps({key: entry.get(key) for key in ('url', 'http_status', 'rows', 'parse_error',
                                                           'transport_error', 'transport_detail', 'stopped')}
@@ -190,6 +245,12 @@ def main():
                                      for hop in entry['hops']]}, ensure_ascii=False))
     if 'regional' in report:
         print(json.dumps({key: value for key, value in report['regional'].items() if key != 'links'}, ensure_ascii=False))
+    if 'detail' in report:
+        entry = report['detail']
+        print(json.dumps({key: entry.get(key) for key in ('url', 'http_status', 'parsed', 'parse_error',
+                                                          'transport_error', 'transport_detail', 'stopped')}
+                         | {'hops': [{k: hop[k] for k in ('url', 'http_status', 'bytes', 'title', 'file_tags', 'links')}
+                                     for hop in entry['hops']]}, ensure_ascii=False))
     print(json.dumps({'channel': report['channel'], 'all_ok': report['all_ok']}, ensure_ascii=False))
 
 

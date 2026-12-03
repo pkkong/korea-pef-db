@@ -114,6 +114,26 @@ class BoardListingDiagnosticTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 probe.check(Path(tmp) / 'diag', 'nope', acquire=lambda *a: self.fail('requested'), pause=0)
 
+    def test_detail_read_keeps_raw_page_and_logs_changed_download_tags(self):
+        page = ('<html><div id="contents"><div class="file-wrap"><ul><li><em>첨부파일 공고.hwp</em>'
+                '<a href="/fileDown.do?id=abc">내려받기</a></li></ul></div></div></html>')
+        detail_url = 'https://www.kbiz.or.kr/ko/contents/bbs/view.do?seq=1&topFixYn=N&mnSeq=211'
+
+        def acquire(url, referer):
+            return 200, url, {'Content-Type': 'text/html'}, page.encode()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'diag'
+            report = probe.check(out, 'kbiz', acquire=acquire, pause=0, detail_url=detail_url)
+            entry = report['detail']
+            self.assertEqual(entry['http_status'], 200)
+            self.assertIn('parse_error', entry)
+            self.assertEqual(entry['hops'][0]['file_tags'], ['<a href="/fileDown.do?id=abc">'])
+            self.assertTrue((out / entry['hops'][0]['file']).exists())
+            with self.assertRaises(ValueError):
+                probe.check(Path(tmp) / 'other', 'kbiz', acquire=acquire, pause=0,
+                            detail_url='https://example.com/view.do')
+
 
 if __name__ == '__main__':
     unittest.main()

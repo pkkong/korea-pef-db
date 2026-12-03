@@ -18,6 +18,10 @@ on:
         description: With institution=board_listing, the configured institution board or association channel to read (e.g. sema, kofia_212, kofia_17)
         type: string
         default: sema
+      board_detail_url:
+        description: With institution=board_listing, one notice page on the same board host to read and parse (optional)
+        type: string
+        default: ''
       samsung_desktop:
         description: Read the first page of Samsung Fund's public desktop search
         type: boolean
@@ -90,11 +94,17 @@ jobs:
       - name: Retain the first listing responses of one configured institution board
         env:
           CHANNEL: ${{ inputs.board_channel }}
+          DETAIL_URL: ${{ inputs.board_detail_url }}
           # Used only for the KOFIA board 17 bare listing, which the Seoul worker already serves.
           LP_SOURCE_WORKER_TOKEN: ${{ inputs.board_channel == 'kofia_17' && secrets.LP_SOURCE_WORKER_TOKEN || '' }}
         run: |
           [[ "$CHANNEL" =~ ^[a-z][a-z0-9_]{1,39}$ ]] || { echo "board_channel must be a configured channel id"; exit 1; }
-          python3 services/lp/src/diagnose_lp_board_listing.py --out /tmp/lp-board-listing --channel "$CHANNEL"
+          extra=()
+          if [[ -n "$DETAIL_URL" ]]; then
+            [[ "$DETAIL_URL" =~ ^https://[A-Za-z0-9./?=\&_%-]{1,300}$ ]] || { echo "board_detail_url must be a plain https address"; exit 1; }
+            extra=(--detail-url "$DETAIL_URL")
+          fi
+          python3 services/lp/src/diagnose_lp_board_listing.py --out /tmp/lp-board-listing --channel "$CHANNEL" "${extra[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
