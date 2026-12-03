@@ -172,3 +172,19 @@ class KfincoSpanTest(unittest.TestCase):
         self.assertIn(('사모', 2), searched)
         self.assertNotIn(('사모', 3), searched)
         self.assertTrue(all(urlsplit(u).hostname == 'www.kfinco.co.kr' for u in calls))
+
+
+class DetailTailTest(unittest.TestCase):
+    def test_detail_hop_keeps_text_tail_and_whether_the_page_ended(self):
+        config = probe.load_configs(include_pending=True)['sema']
+        host = probe.urlsplit(config['listing_url']).hostname
+
+        def acquire(url, referer):
+            return 200, url, {}, '<html><body><p>메뉴</p><div>본문 끝 문장</div>'.encode()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            entry = probe.detail(out, f'https://{host}/x/view.do?id=1', config, acquire)
+        hop = entry['hops'][0]
+        self.assertFalse(hop['ends_html'])
+        self.assertTrue(hop['text_tail'].endswith('본문 끝 문장'))

@@ -152,6 +152,8 @@ def detail(out, url, config, acquire=fetch, max_redirects=3):
                      'response_headers': headers, 'bytes': len(body),
                      'sha256': hashlib.sha256(body).hexdigest(), 'truncated': len(raw) > LIMIT,
                      'file_tags': [tag[:400] for tag in _FILE_TAG.findall(text)[:20]],
+                     'ends_html': '</html>' in text[-2000:].lower(),
+                     'text_tail': ' '.join(html_lib.unescape(_TAG.sub(' ', text)).split())[-2500:],
                      **describe(body, ('download', 'file', 'attach'))})
         location = headers.get('Location')
         if status in (301, 302, 303, 307, 308) and location:
@@ -333,7 +335,8 @@ def main():
         entry = report['detail']
         print(json.dumps({key: entry.get(key) for key in ('url', 'http_status', 'parsed', 'parse_error',
                                                           'transport_error', 'transport_detail', 'stopped')}
-                         | {'hops': [{k: hop[k] for k in ('url', 'http_status', 'bytes', 'title', 'file_tags', 'links')}
+                         | {'hops': [{k: hop[k] for k in ('url', 'http_status', 'bytes', 'title', 'file_tags', 'links',
+                                                         'ends_html', 'text_tail')}
                                      for hop in entry['hops']]}, ensure_ascii=False))
     if 'kfinco_span' in report:
         span = report['kfinco_span']
