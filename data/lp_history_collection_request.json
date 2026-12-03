@@ -1,14 +1,14 @@
 {
-  "label": "kexim-2020-2023",
-  "attempt": 33,
+  "label": "koreapost-2020-2023",
+  "attempt": 34,
   "runner": "ubuntu-latest",
   "start": "2020-01-01",
   "end": "2023-12-31",
-  "reason": "수출입은행 공식 게시판의 2020~2023 펀드 출자사업 공고·심사·선정 결과(11/14 도달 점검 20행)를 상세·첫 첨부까지 읽어 PE 단독(기관전용 PEF 경영참여목적) 여부를 판독한다. 검토 묶음만 만들며 DB 쓰기·공개 없음.",
+  "reason": "우정사업본부(우체국금융) 공식 게시판의 2020~2023 목록을 읽고 PE 제목 후보의 상세·첨부를 받아 국내 블라인드 PEF 모집·우선협상 단계를 확인한다(2024~2025는 12/3 확인). 검토 묶음만 만들며 DB 쓰기·공개 없음.",
   "institutions": [
-    "kexim"
+    "koreapost"
   ],
-  "max_pages": 30,
-  "page_budget": 60,
-  "max_notices": 40
+  "max_pages": 40,
+  "page_budget": 80,
+  "max_notices": 30
 }
