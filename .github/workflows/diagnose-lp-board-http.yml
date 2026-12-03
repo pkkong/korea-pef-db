@@ -9,7 +9,11 @@ on:
       institution:
         type: choice
         default: cu
-        options: [cu, kfcc, kfinco, tp, kexim, koreapost, moel_eif_ocio, moel_iaci_ocio, all]
+        options: [cu, kfcc, kfinco, tp, kexim, koreapost, moel_eif_ocio, moel_eif_truefriend, moel_iaci_ocio, all]
+      truefriend_years:
+        description: Read Korea Investment & Securities notices for the EIF former lead manager years (e.g. 2020-2023)
+        type: string
+        default: 2020-2023
       samsung_desktop:
         description: Read the first page of Samsung Fund's public desktop search
         type: boolean
@@ -68,6 +72,31 @@ concurrency:
   group: lp-program-collection
   cancel-in-progress: false
 jobs:
+  truefriend-notices:
+    if: inputs.institution == 'moel_eif_truefriend' && github.repository == 'pkkong/korea-pef-db' && github.ref == 'refs/heads/main'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Retain every Korea Investment & Securities notice listing page for the requested years
+        env:
+          YEARS: ${{ inputs.truefriend_years }}
+        run: |
+          [[ "$YEARS" =~ ^(20[0-9]{2})-(20[0-9]{2})$ ]] || { echo "truefriend_years must look like 2020-2023"; exit 1; }
+          python3 services/lp/src/diagnose_lp_truefriend_notices.py --out /tmp/lp-truefriend-notices \
+            --from-year "${BASH_REMATCH[1]}" --to-year "${BASH_REMATCH[2]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lp-truefriend-notices
+          path: /tmp/lp-truefriend-notices
+          retention-days: 30
+          if-no-files-found: error
   samsung-listing:
     if: inputs.institution == 'moel_iaci_ocio' && github.repository == 'pkkong/korea-pef-db' && github.ref == 'refs/heads/main'
     runs-on: ${{ inputs.runner }}
@@ -283,7 +312,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   diagnose:
-    if: inputs.institution != 'kexim' && inputs.institution != 'koreapost' && inputs.institution != 'moel_eif_ocio' && inputs.institution != 'moel_iaci_ocio'
+    if: inputs.institution != 'kexim' && inputs.institution != 'koreapost' && inputs.institution != 'moel_eif_ocio' && inputs.institution != 'moel_eif_truefriend' && inputs.institution != 'moel_iaci_ocio'
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 10
     steps:
