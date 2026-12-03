@@ -93,7 +93,7 @@ jobs:
           # Used only for the KOFIA board 17 bare listing, which the Seoul worker already serves.
           LP_SOURCE_WORKER_TOKEN: ${{ inputs.board_channel == 'kofia_17' && secrets.LP_SOURCE_WORKER_TOKEN || '' }}
         run: |
-          [[ "$CHANNEL" =~ ^[a-z_]{2,40}$ ]] || { echo "board_channel must be a configured channel id"; exit 1; }
+          [[ "$CHANNEL" =~ ^[a-z][a-z0-9_]{1,39}$ ]] || { echo "board_channel must be a configured channel id"; exit 1; }
           python3 services/lp/src/diagnose_lp_board_listing.py --out /tmp/lp-board-listing --channel "$CHANNEL"
       - uses: actions/upload-artifact@v4
         if: always()
