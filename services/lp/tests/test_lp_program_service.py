@@ -137,6 +137,9 @@ class ProgramListPresentation(unittest.TestCase):
         directory = pages['institution-directory.html']
         self.assertLess(directory.index('institution-kexim.html'), directory.index('institution-kgrowth.html'))
         self.assertIn('출자사업 2건 · 선정 운용사 2곳', pages['institution-kexim.html'])
+        self.assertIn('class="inst-table"', directory)
+        self.assertIn('data-sort-key="2" data-numeric>진행 중', directory)
+        self.assertIn('<td data-sort="2" data-label="출자사업">2건</td>', directory)
         for key in ('138', 'kexim-1'):
             page = pages[f'selected-gp-{key}.html']
             self.assertIn('선정 이력 2건', page)
@@ -399,6 +402,23 @@ class InstitutionYearComparison(unittest.TestCase):
         self.assertIn('접수 중', row)
         self.assertIn('11.20 마감', row)
         self.assertIn('aria-label="모집 공고 연도"', page)
+
+
+    def test_year_overview_long_rosters_and_manager_ranking(self):
+        a = self.selected('a', 'test', '테스트기관', '반복운용사', 'gp-repeat', event='2024-02-01')
+        b = self.selected('b', 'test', '테스트기관', '반복운용사', 'gp-repeat', event='2025-02-01')
+        b['selected_gps'] += [dict(b['selected_gps'][0], name=f'운용사{i}', page_key=f'gp-{i}') for i in range(5)]
+        page = self.render([a, b])
+        nav = page.split('aria-label="모집 공고 연도"', 1)[1].split('</nav>', 1)[0]
+        self.assertIn('href="#recruitment-2025">2025년</a>', nav)
+        self.assertLess(nav.index('2025년'), nav.index('2024년'))
+        row = self.row(page, 'b')
+        self.assertIn('6곳', row)
+        self.assertIn('<summary>외 2곳</summary>', row)
+        self.assertIn('운용사4', row.split('<summary>외 2곳</summary>', 1)[1])
+        ranking = page.split('class="gp-rank"', 1)[1]
+        self.assertLess(ranking.index('반복운용사'), ranking.index('운용사0'))
+        self.assertIn('2회', ranking)
 
 
 class GpIdentityAndProfileLinks(unittest.TestCase):

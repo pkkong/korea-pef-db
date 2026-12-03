@@ -183,6 +183,11 @@ def _own_share(allocations, own_names):
 
 
 def year_funding_summary(programs, own_names):
+    totals, counted, excluded = year_funding_totals(programs, own_names)
+    return _year_funding_html(totals, counted, excluded)
+
+
+def year_funding_totals(programs, own_names):
     """One year's planned PE commitments from recruitment notices, by funding basis.
 
     Only amounts the notice states for a PE-only program are added. A joint
@@ -226,6 +231,10 @@ def year_funding_summary(programs, own_names):
         else:
             totals['unsplit'] += amount
         counted += 1
+    return totals, counted, excluded
+
+
+def _year_funding_html(totals, counted, excluded):
     if not counted:
         return ''
     eok = lambda v: f'{v / 100_000_000:,.0f}억원'
@@ -233,8 +242,10 @@ def year_funding_summary(programs, own_names):
     split = ' · '.join(f'{name} {eok(v)}' for v, name in parts if v)
     skipped = ' · '.join(f'{name} {excluded[k]}건' for k, name in (
         ('mixed', 'PE·VC 공동 모집'), ('reopen', '재공고'), ('missing', '금액 미표시')) if excluded[k])
+    # A single unsplit bucket repeats the total, so only the count is shown.
+    only_unsplit = not totals['own'] and not totals['joint']
     html = (f'<p class="history-total"><strong>공고 기준 PE 출자 예정 {eok(sum(totals.values()))}</strong>'
-            f' <span>({counted}건 · {split})</span>')
+            f' <span>({counted}건' + ('' if only_unsplit else f' · {split}') + ')</span>')
     if skipped:
         html += f'<span class="history-total-note">합계 제외: {h(skipped)}</span>'
     return html + '<span class="history-total-note">모집 공고의 예정액이며 실제 약정액이 아닙니다</span></p>'
@@ -247,31 +258,75 @@ CSS += """.investment-purpose{padding:16px 0;border-bottom:1px solid #e3e8ee}.in
 CSS += """.stage-flow{display:flex;list-style:none;padding:12px 0;gap:20px;color:#53677f;font-size:14px}.stage-flow li+li:before{content:"→";margin-right:20px;color:#aaa}.planned-label:empty{display:none}#offering .facts:has(>div:nth-child(3)){grid-template-columns:1fr 1fr 1fr}"""
 
 CSS += """
-.lp-sample .institution-history .history-note{font-size:12px;color:#737373;margin:0 0 12px}
-.lp-sample .history-years{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;margin:0 0 22px}
-.lp-sample .history-year{margin:24px 0 0}.lp-sample .history-year h3{font-size:15px;margin:0 0 7px}
-.lp-sample .history-table{table-layout:fixed;width:100%;border-top:1px solid #d4d4d4}
-.lp-sample .history-table th,.lp-sample .history-table td{min-width:0;padding:12px 8px;overflow-wrap:anywhere}
-.lp-sample .history-table th:first-child{width:34%}.lp-sample .history-table th:nth-child(2){width:19%}
-.lp-sample .history-table th:nth-child(3){width:25%}.lp-sample .history-table th:nth-child(4){width:22%}
-.lp-sample .history-program{font-size:14px;font-weight:600;text-decoration:none}
-.lp-sample .history-total{font-size:13px;margin:0 0 10px;color:#404040}.lp-sample .history-total>span{color:#737373}.lp-sample .history-total-note{display:block;font-size:11px;color:#737373}
-.lp-sample .history-date,.lp-sample .history-source{font-size:11px;color:#737373;margin-top:5px}
-.lp-sample .history-state{display:block;font-size:12px;margin-top:5px}.lp-sample .history-state.open{color:#257352}
-.lp-sample .history-table td{font-size:13px}.lp-sample .history-empty{color:#a3a3a3}
-.lp-sample .history-table ul{list-style:none;padding:0;margin:0}.lp-sample .history-table li+li{margin-top:5px}
-.lp-sample .history-strategy a{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.lp-sample .institution-history>h2{margin:8px 0 12px}
+.lp-sample .history-note{font-size:12px;color:var(--secondary);margin:8px 0 0}
+.lp-sample .year-overview{table-layout:auto;width:100%;border-top:1px solid var(--text)}
+.lp-sample .year-overview th,.lp-sample .year-overview td{padding:9px 10px;font-size:13px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--separator)}
+.lp-sample .year-overview thead th{font-size:12px;font-weight:500;color:var(--secondary)}
+.lp-sample .year-overview th:first-child{text-align:left}.lp-sample .year-overview tbody th a{font-weight:650;text-decoration:none}
+.lp-sample .year-overview tbody tr:hover{background:var(--surface-muted)}.lp-sample .year-overview tbody th a:after{content:" ↓";color:var(--tertiary);font-weight:400}
+.lp-sample .history-year{margin:40px 0 0;scroll-margin-top:12px}
+.lp-sample .history-year h3{font-size:18px;letter-spacing:-.3px;margin:0 0 4px}.lp-sample .history-year h3 span{font-size:13px;font-weight:500;color:var(--tertiary);margin-left:4px}
+.lp-sample .history-total{font-size:13px;margin:0 0 12px;color:var(--secondary);line-height:1.6}
+.lp-sample .history-total strong{color:var(--text);font-weight:650}.lp-sample .history-total-note{font-size:11.5px;color:var(--tertiary)}.lp-sample .history-total-note:before{content:" · "}
+.lp-sample .history-table{table-layout:fixed;width:100%;border-top:1px solid var(--text)}
+.lp-sample .history-table thead th{font-size:12px;font-weight:500;color:var(--secondary);padding:9px 10px}
+.lp-sample .history-table th:first-child{width:50%}.lp-sample .history-table th:nth-child(2){width:22%}
+.lp-sample .history-table td{min-width:0;padding:14px 10px;font-size:13px;vertical-align:top;overflow-wrap:anywhere;word-break:keep-all}
+.lp-sample .history-table a{text-decoration:none}.lp-sample .history-table a:hover{text-decoration:underline}
+.lp-sample .history-program{display:block;font-size:15px;font-weight:650;line-height:1.45;letter-spacing:-.2px;color:var(--text)}
+.lp-sample .history-meta{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:6px}
+.lp-sample .history-state{font-size:12px;font-weight:600;color:var(--secondary)}.lp-sample .history-state.open{color:#c4322a}
+.lp-sample .history-state[data-phase]:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px;background:#c8c8cc}
+.lp-sample .history-state[data-phase=open]:before{background:#c4322a}.lp-sample .history-state[data-phase=review]:before{background:#d08a1a}.lp-sample .history-state[data-phase=done]:before{background:#2f7d4f}
+.lp-sample .history-scope{font-size:11px;color:var(--secondary);background:var(--surface-muted);border-radius:4px;padding:1px 6px}
+.lp-sample .history-date{font-size:12px;color:var(--tertiary);margin-top:4px}.lp-sample .history-date a{color:var(--secondary)}
+.lp-sample .history-amount{font-weight:650;color:var(--text);font-variant-numeric:tabular-nums}
+.lp-sample .history-table ul{list-style:none;padding:0;margin:0}
+.lp-sample .history-leagues{margin-top:6px!important}.lp-sample .history-leagues li{font-size:12px;color:var(--secondary);line-height:1.6}
+.lp-sample .history-strategy,.lp-sample .history-more{margin-top:6px;font-size:12px}
+.lp-sample .history-strategy summary,.lp-sample .history-more summary{cursor:pointer;color:var(--secondary);list-style:none;display:inline}
+.lp-sample .history-strategy summary::-webkit-details-marker,.lp-sample .history-more summary::-webkit-details-marker{display:none}
+.lp-sample .history-strategy summary:after,.lp-sample .history-more summary:after{content:" ▾";color:var(--tertiary)}.lp-sample details[open]>summary:after{content:" ▴"}
+.lp-sample .history-strategy ul{margin-top:4px!important;padding-left:10px!important;border-left:2px solid var(--separator)}.lp-sample .history-strategy li{color:var(--secondary);line-height:1.55}.lp-sample .history-strategy li+li{margin-top:4px}
+.lp-sample .history-count{display:block;font-weight:650;margin-bottom:2px}
+.lp-sample .history-gps li{line-height:1.7}.lp-sample .history-gps a{color:var(--text)}
+.lp-sample .history-source{font-size:11.5px;margin-top:6px}.lp-sample .history-source a{color:var(--secondary)}
+.lp-sample .history-empty{color:var(--tertiary)}
 .lp-sample .history-caption{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.lp-sample details.institution-gps summary small{display:inline;margin-left:8px;font-size:12px;color:var(--tertiary)}
+.lp-sample .gp-rank{list-style:none;padding:0;margin:12px 0 0;columns:3;column-gap:28px}
+.lp-sample .gp-rank li{display:flex;justify-content:space-between;gap:8px;break-inside:avoid;padding:6px 0;border-bottom:1px solid var(--separator);font-size:13px}
+.lp-sample .gp-rank a{text-decoration:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lp-sample .gp-rank a:hover{text-decoration:underline}
+.lp-sample .gp-rank span{flex-shrink:0;color:var(--tertiary);font-size:12px;font-variant-numeric:tabular-nums}
+.lp-sample .inst-table{table-layout:auto;width:100%;border-top:1px solid var(--text)}
+.lp-sample .inst-table th,.lp-sample .inst-table td{padding:11px 10px;font-size:13px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--separator);vertical-align:middle}
+.lp-sample .inst-table th:first-child,.lp-sample .inst-table td:first-child{text-align:left;width:40%}
+.lp-sample .inst-table thead th{font-size:12px;font-weight:500;color:var(--secondary)}
+.lp-sample .inst-table th button{all:unset;cursor:pointer}.lp-sample .inst-table th button:after{content:" ↕";color:var(--tertiary)}.lp-sample .inst-table th button[aria-sort]:after{content:""}
+.lp-sample .inst-table tbody tr:hover{background:var(--surface-muted)}
+.lp-sample .inst-name a{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--text)}.lp-sample .inst-name .lp-mark{width:32px;height:32px;font-size:10px;flex-shrink:0}
+.lp-sample .inst-name b{display:block;font-size:14.5px;font-weight:650;white-space:normal}.lp-sample .inst-name small{display:block;font-size:11.5px;color:var(--tertiary)}
+.lp-sample .inst-table em{font-style:normal;font-weight:650;color:#c4322a}
 @media(max-width:600px){
+.lp-sample .year-overview th,.lp-sample .year-overview td{padding:8px 4px;font-size:12px}
 .lp-sample .history-table,.lp-sample .history-table tbody{display:block}
-.lp-sample .history-table thead{display:none}.lp-sample .history-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid #e5e5e5;padding:12px 0;gap:12px 16px}
+.lp-sample .history-table thead{display:none}.lp-sample .history-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid var(--separator);padding:14px 0;gap:10px 16px}
 .lp-sample .history-table td{display:block;border:0;padding:0;min-width:0}
-.lp-sample .history-table td:first-child,.lp-sample .history-table td:last-child{grid-column:1/-1}
-.lp-sample .history-table td[data-label]:before{content:attr(data-label);display:block;font-size:11px;color:#737373;margin-bottom:4px}
-.lp-sample .history-table .history-gps{display:flex;flex-wrap:wrap;gap:3px 14px}
-.lp-sample .history-table .history-gps li+li{margin-top:0}.lp-sample .history-program{font-size:15px}
+.lp-sample .history-table td:first-child{grid-column:1/-1}
+.lp-sample .history-table td[data-label]:before{content:attr(data-label);display:block;font-size:11px;color:var(--tertiary);margin-bottom:3px}
+.lp-sample .gp-rank{columns:1}
+.lp-sample .inst-table thead{display:none}.lp-sample .inst-table,.lp-sample .inst-table tbody{display:block}
+.lp-sample .inst-table tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 8px;padding:13px 0;border-bottom:1px solid var(--separator)}
+.lp-sample .inst-table td{display:block;border:0;padding:0;text-align:left;font-size:12.5px}.lp-sample .inst-table td:first-child{grid-column:1/-1;width:auto}
+.lp-sample .inst-table td[data-label]:before{content:attr(data-label);display:block;font-size:11px;color:var(--tertiary)}
+.lp-sample .inst-table td:nth-child(5){display:none}
 }
 """
+
+DIRECTORY_SCRIPT = """<script>(function(){const q=document.querySelector('.inst-controls input'),body=document.querySelector('.inst-table tbody');
+q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();let n=0;[...body.rows].forEach(r=>{r.hidden=!!v&&!r.dataset.search.toLowerCase().includes(v);if(!r.hidden)n++});document.querySelector('#empty').hidden=n!==0});
+let dir={};document.querySelectorAll('.inst-table [data-sort-key]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.sortKey,num=b.hasAttribute('data-numeric');dir[i]=dir[i]===-1?1:-1;const rows=[...body.rows];rows.sort((a,c)=>{let x=i?a.cells[i].dataset.sort:a.dataset.search,y=i?c.cells[i].dataset.sort:c.dataset.search;if(num){x=+x;y=+y}return (x<y?-1:x>y?1:0)*dir[i]});rows.forEach(r=>body.appendChild(r));document.querySelectorAll('.inst-table [data-sort-key]').forEach(x=>x.removeAttribute('aria-sort'));b.setAttribute('aria-sort',dir[i]===1?'ascending':'descending')}))})();</script>"""
 
 # 40px monogram slot, like the publisher and GP logo circles in 브리프·GP rows.
 INSTITUTION_MARKS = {
@@ -626,7 +681,28 @@ def build(data, out, gp_profiles=None):
             for g in p['selected_gps']:
                 names.setdefault(gp_name_key(g['name']), g)
         return ''.join(f'<li><a href="selected-gp-{h(g["page_key"])}.html">{h(g["name"])}</a></li>' for g in names.values())
+    def year_overview(years, ordered_years, anchor, year_label, own_names):
+        """Year-by-year comparison that doubles as the jump navigation."""
+        eok = lambda v: f'{v / 100_000_000:,.0f}억원'
+        empty = '<span class="history-empty">—</span>'
+        rows = ''
+        for year in ordered_years:
+            programs_y = years[year]
+            totals, counted, _ = year_funding_totals(programs_y, own_names) if year else ({}, 0, {})
+            planned = sum(totals.values()) if counted else 0
+            done = sum(board.phase(p['display_status']) == 'done' for p in programs_y)
+            gps = len({gp_name_key(g['name']) for p in programs_y for g in p['selected_gps']})
+            rows += (f'<tr><th scope="row"><a href="#{anchor(year)}">{year_label(year)}</a></th>'
+                     f'<td>{len(programs_y)}건</td><td>{done}건</td>'
+                     f'<td>{eok(planned) if planned else empty}</td>'
+                     f'<td>{f"{gps}곳" if gps else empty}</td></tr>')
+        return ('<nav class="history-years" aria-label="모집 공고 연도"><table class="year-overview">'
+                '<thead><tr><th scope="col">모집 연도</th><th scope="col">출자사업</th><th scope="col">결과 발표</th>'
+                '<th scope="col">PE 출자 예정</th><th scope="col">선정 운용사</th></tr></thead>'
+                f'<tbody>{rows}</tbody></table></nav>'
+                '<p class="history-note">PE 출자 예정: PE 전용 모집 공고에 적힌 예정액 합계 (PE·VC 공동 모집·재공고 제외, 실제 약정액 아님)</p>')
     def institution_history(group):
+        own_names = institution_title_names(group[0]['institution_id'], group[0]['institution_name'])
         years = defaultdict(list)
         recruitment = {}
         for p in group:
@@ -640,18 +716,15 @@ def build(data, out, gp_profiles=None):
         anchor = lambda year: 'recruitment-' + (year or 'undated')
         body = ('<section class="institution-history" aria-labelledby="institution-history-title">'
                 '<h2 id="institution-history-title">연도별 출자사업</h2>'
-                '<p class="history-note">모집 공고 게시 연도 기준 · 공고별 출자 예정액</p>'
-                '<nav class="history-years" aria-label="모집 공고 연도">'
-                + ''.join(f'<a href="#{anchor(y)}">{year_label(y)}</a>' for y in ordered_years) + '</nav>')
+                + year_overview(years, ordered_years, anchor, year_label, own_names))
+        empty = '<span class="history-empty">—</span>'
         for year in ordered_years:
-            body += (f'<section class="history-year" id="{anchor(year)}"><h3>{year_label(year)}</h3>'
-                     + (year_funding_summary(years[year], institution_title_names(
-                         group[0]['institution_id'], group[0]['institution_name'])) if year else '') +
+            body += (f'<section class="history-year" id="{anchor(year)}"><h3>{year_label(year)} <span>{len(years[year])}건</span></h3>'
+                     + (year_funding_summary(years[year], own_names) if year else '') +
                      '<table class="history-table"><caption class="history-caption">'
                      + year_label(year) + ' 출자사업 비교</caption><thead><tr>'
-                     '<th scope="col">출자사업</th><th scope="col">출자 예정액</th>'
-                     '<th scope="col">전략·리그</th><th scope="col">선정 운용사</th>'
-                     '</tr></thead><tbody>')
+                     '<th scope="col">출자사업</th><th scope="col">출자 예정액 · 리그</th>'
+                     '<th scope="col">선정 운용사</th></tr></thead><tbody>')
             # Preserve open/nearest-deadline priority, then latest sourced stage.
             ordered = sorted(years[year], key=lambda p: (
                 p['status'] != '접수 중', (p.get('deadline') or '9999') if p['status'] == '접수 중' else '',
@@ -659,11 +732,11 @@ def build(data, out, gp_profiles=None):
             for p in ordered:
                 url = f'program-{h(p["id"])}.html'
                 original = recruitment[p['id']]
-                posted = (source(original['url'], '모집 ' + original['date'].replace('-', '.'))
-                          if original else '모집 공고일 미확인')
+                dates = [source(original['url'], '모집 ' + original['date'].replace('-', '.'))
+                         if original else '모집 공고일 미확인']
                 last = max(p['events'], key=lambda e: (e['date'], e['url']))
                 if not original or last['url'] != original['url']:
-                    posted += '<br>' + source(last['url'], last['type'] + ' ' + last['date'].replace('-', '.'))
+                    dates.append(source(last['url'], last['type'] + ' ' + last['date'].replace('-', '.')))
                 status = p['display_status']
                 # Final/intermediate results keep their actual stage date above;
                 # an old application deadline must not stand in for that date.
@@ -673,11 +746,10 @@ def build(data, out, gp_profiles=None):
                 timing = ' · ' + short_date(p['deadline']) + ' 마감' if show_deadline else ''
                 if p.get('reported_result'):
                     timing = ' · ' + short_date(p['reported_result']['reported_at']) + ' 보도'
-                scope = ' · PE·VC 공동 모집' if p.get('mixed_scope') else ''
+                scope = '<span class="history-scope">PE·VC 공동 모집</span>' if p.get('mixed_scope') else ''
                 amount = _history_amount(p)
-                empty = '<span class="history-empty">—</span>'
-                amount_html = f'<a href="{url}#offering">{h(amount)}</a>' if amount else empty
-                strategies = []
+                amount_html = f'<span class="history-amount">{h(amount)}</span>' if amount else empty
+                strategies, leagues = [], []
                 objective = p.get('primary_investment') or {}
                 if str(objective.get('source_url') or '').startswith('https://'):
                     items = objective.get('items') or [objective.get('text')]
@@ -691,22 +763,53 @@ def build(data, out, gp_profiles=None):
                         if (isinstance(segment_amount, (int, float)) and not isinstance(segment_amount, bool)
                                 and 0 < segment_amount < float('inf')):
                             name = f'{name} · {segment_amount / 100_000_000:,.0f}억원'
-                        strategies.append(f'<a href="{url}#offering">{h(name)}</a>')
-                strategy_html = ('<ul class="history-strategy">' + ''.join(
-                    f'<li>{item}</li>' for item in dict.fromkeys(strategies)) + '</ul>') if strategies else empty
-                selections = gp_links([p])
-                selected_html = '<ul class="history-gps">' + selections + '</ul>' if selections else empty
-                if selections:
+                        leagues.append(h(name))
+                league_html = ('<ul class="history-leagues">' + ''.join(
+                    f'<li>{item}</li>' for item in dict.fromkeys(leagues)) + '</ul>') if leagues else ''
+                strategy_html = ('<details class="history-strategy"><summary>투자 대상</summary><ul>' + ''.join(
+                    f'<li>{item}</li>' for item in dict.fromkeys(strategies)) + '</ul></details>') if strategies else ''
+                names = {}
+                for g in p['selected_gps']:
+                    names.setdefault(gp_name_key(g['name']), g)
+                links = [f'<a href="selected-gp-{h(g["page_key"])}.html">{h(g["name"])}</a>' for g in names.values()]
+                if links:
+                    shown, rest = links[:4], links[4:]
+                    selected_html = (f'<span class="history-count">{len(links)}곳</span>'
+                                     '<ul class="history-gps">' + ''.join(f'<li>{x}</li>' for x in shown) + '</ul>')
+                    if rest:
+                        selected_html += (f'<details class="history-more"><summary>외 {len(rest)}곳</summary>'
+                                          '<ul class="history-gps">' + ''.join(f'<li>{x}</li>' for x in rest) + '</ul></details>')
                     origins = dict.fromkeys(g['source_url'] for g in p['selected_gps'])
                     selected_html += '<div class="history-source">' + ' · '.join(
                         source(origin, '선정 원문') for origin in origins) + '</div>'
+                else:
+                    selected_html = empty
                 body += (f'<tr data-program-id="{h(p["id"])}"><td><a class="history-program" href="{url}">{h(p["list_title"])}</a>'
-                         f'<div class="history-date">{posted}</div><span class="history-state{" open" if status == "접수 중" else ""}">'
-                         f'{h(status + scope + timing)}</span></td><td data-label="출자 예정액">{amount_html}</td>'
-                         f'<td data-label="전략·리그">{strategy_html}</td><td data-label="공식 선정 운용사">{selected_html}</td></tr>')
+                         f'<div class="history-meta"><span data-phase="{board.phase(status)}" class="history-state{" open" if status == "접수 중" else ""}">'
+                         f'{h(status + timing)}</span>{scope}</div>'
+                         f'<div class="history-date">{"<span> · </span>".join(dates)}</div>{strategy_html}</td>'
+                         f'<td data-label="출자 예정액 · 리그">{amount_html}{league_html}</td>'
+                         f'<td data-label="선정 운용사">{selected_html}</td></tr>')
             body += '</tbody></table></section>'
         return body + '</section>'
-    directory = sorted(institutions.items(), key=lambda kv: max(max(e['date'] for e in p['events']) for p in kv[1]), reverse=True)
+    def gp_ranking(group):
+        """Managers this institution selected, most frequent first."""
+        counts, display, latest_day = defaultdict(int), {}, {}
+        for p in group:
+            seen = set()
+            for g in p['selected_gps']:
+                key = gp_name_key(g['name'])
+                if key in seen:
+                    continue
+                seen.add(key)
+                counts[key] += 1
+                display.setdefault(key, g)
+                day = max(e['date'] for e in p['events'])[:4]
+                latest_day[key] = max(latest_day.get(key, ''), day)
+        order = sorted(counts, key=lambda k: (-counts[k], -int(latest_day[k] or 0), display[k]['name']))
+        return '<ol class="gp-rank">' + ''.join(
+            f'<li><a href="selected-gp-{h(display[k]["page_key"])}.html">{h(display[k]["name"])}</a>'
+            f'<span>{counts[k]}회 · {latest_day[k]}</span></li>' for k in order) + '</ol>'
     for key,group in institutions.items():
         title=group[0]['institution_name']
         selected = selection_count(group)
@@ -714,19 +817,34 @@ def build(data, out, gp_profiles=None):
         body=f'<a class="back" href="institution-directory.html">← 출자기관</a>{institution_header_html(key, title, summary)}'
         body += institution_history(group)
         if selected:
-            body += (f'<details class="institution-gps"><summary><h2>선정 운용사 <span>{selected}곳</span></h2></summary>'
-                     f'<ul class="gp-names">{gp_links(group)}</ul></details>')
+            body += (f'<details class="institution-gps"><summary><h2>선정 운용사 <span>{selected}곳</span></h2>'
+                     '<small>선정 횟수순</small></summary>' + gp_ranking(group) + '</details>')
         (out/f'institution-{key}.html').write_text(shell(title,body,as_of,description=f'{title}의 기관전용 사모펀드 출자사업 {summary}.',path=f'institution-{key}.html'))
+    directory = sorted(institutions.items(), key=lambda kv: max(max(e['date'] for e in p['events']) for p in kv[1]), reverse=True)
     rows = ''
     for key, group in directory:
         selected = selection_count(group)
-        last = max(max(e['date'] for e in p['events']) for p in group)
-        meta = f'출자사업 {len(group)}건' + (f' · 선정 운용사 {selected}곳' if selected else '')
-        rows += (f'<article class="program"><a class="program-link" href="institution-{h(key)}.html">'
-                 f'{institution_mark_html(key, group[0]["institution_name"])}<div class="program-body">'
-                 f'<h2 class="program-title">{h(group[0]["institution_name"])}</h2>'
-                 f'<div class="program-bottom"><span>{h(meta)}</span><span>{h(short_date(last))} 최근 공고·결과</span></div></div></a></article>')
-    body = f'<header class="list-header"><p class="result-summary">출자기관 {len(directory)}곳</p></header>{rows}'
+        last = max(max(e['date'] for e in p['events']) for p in group)[:10]
+        active = sum(board.phase(p['display_status']) in ('open', 'review') for p in group)
+        seen = sorted({(_recruitment_notice(p) or {'date': ''})['date'][:4] for p in group} - {''})
+        span = f'{seen[0]}–{seen[-1]}' if len(seen) > 1 else (seen[0] if seen else '—')
+        kind = LP_TYPE_LABELS.get(INSTITUTION_PROFILES.get(key, {}).get('lp_type', ''), '')
+        name = group[0]['institution_name']
+        rows += (f'<tr data-search="{h(name)}"><td class="inst-name"><a href="institution-{h(key)}.html">'
+                 f'{institution_mark_html(key, name)}<span><b>{h(name)}</b>'
+                 + (f'<small>{h(kind)}</small>' if kind else '') + '</span></a></td>'
+                 f'<td data-sort="{len(group)}" data-label="출자사업">{len(group)}건</td>'
+                 f'<td data-sort="{active}" data-label="진행 중">{f"<em>{active}건</em>" if active else "—"}</td>'
+                 f'<td data-sort="{selected}" data-label="선정 운용사">{f"{selected}곳" if selected else "—"}</td>'
+                 f'<td data-sort="{h(span)}" data-label="수록 연도">{h(span)}</td>'
+                 f'<td data-sort="{h(last)}" data-label="최근 공고·결과">{h(last.replace("-", "."))}</td></tr>')
+    head = ''.join(f'<th scope="col"><button type="button" data-sort-key="{i}"{" data-numeric" if n else ""}>{label}</button></th>'
+                   for i, (label, n) in enumerate((('출자기관', False), ('출자사업', True), ('진행 중', True),
+                                                   ('선정 운용사', True), ('수록 연도', False), ('최근 공고·결과', False))))
+    body = (f'<header class="list-header"><p class="result-summary">출자기관 {len(directory)}곳 · 출자사업 {len(programs)}건</p></header>'
+            '<div class="controls inst-controls"><input type="search" aria-label="출자기관 검색" placeholder="출자기관 검색"></div>'
+            f'<table class="inst-table"><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table>'
+            '<p id="empty" hidden>조건에 맞는 출자기관이 없습니다.</p>' + DIRECTORY_SCRIPT)
     (out/'institution-directory.html').write_text(shell('출자기관', body, as_of, description='기관전용 사모펀드 출자사업을 공고한 출자기관 목록입니다.', path='institution-directory.html'))
     matrix_groups = []
     for root, entries in histories.items():
