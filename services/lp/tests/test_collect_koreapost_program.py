@@ -395,3 +395,41 @@ class KoreaPostHistoryReviewTests(unittest.TestCase):
     def test_reviewed_history_notices_do_not_hold_current_program_or_become_candidates(self):
         self.assertEqual(post.discovery_candidates(self.notices), [])
         self.assertEqual(post._suggestions(self.notices), [])
+
+
+class KoreaPostRecruitmentOnlyHistoryTests(unittest.TestCase):
+    """2020·2022 domestic PEF recruitments (reviewed 2026-12-04, run 47213199669) have no
+    official result post: they publish recruitment terms only, never a GP list."""
+
+    def test_recruitment_only_reviews_rebuild_without_gps(self):
+        recipes = {r["id"]: r for r in post._history_recipes()}
+        self.assertEqual({k: recipes[k]["program"]["commitment_amount_krw"]
+                          for k in ("koreapost-2020-domestic-pe", "koreapost-2022-domestic-pe")},
+                         {"koreapost-2020-domestic-pe": 200000000000, "koreapost-2022-domestic-pe": 300000000000})
+        for key in ("koreapost-2020-domestic-pe", "koreapost-2022-domestic-pe"):
+            recipe = copy.deepcopy(recipes[key])
+            self.assertNotIn("preferred", recipe)
+            self.assertEqual({f["field"] for f in recipe["facts"]} >= {"investment_structure", "venture_fund_excluded", "blind"}, True)
+            source = recipe["sources"][0]
+            number = source["source_id"].split(":")[1]
+            quotes = {}
+            for fact in recipe["facts"]:
+                quotes.setdefault(fact["location"], []).append(fact["quote"])
+            n = {"source_id": source["source_id"], "title": source["title"], "date": source["date"],
+                 "url": f"{post.BASE}/board.es?mid=a10510000000&bid=0041&act=view&list_no={number}",
+                 "body": "\n".join(quotes.get("body", [])), "attachments": list(source["attachment_hashes"]),
+                 "attachment_hashes": dict(source["attachment_hashes"]),
+                 "attachment_texts": {u: " ".join(quotes.get(u, [])) for u in source["attachment_hashes"]}}
+            n["sha256"] = post._fingerprint(n)
+            recipe["sources"][0]["sha256"] = n["sha256"]
+            with patch.object(post, "_history_recipes", return_value=[recipe]):
+                programs, holds = post._history_project([n], "2026-12-04T00:00:00+09:00")
+                self.assertEqual(holds, [])
+                self.assertEqual(programs[0]["status"], "접수 마감")
+                self.assertEqual(programs[0]["selected_gps"], [])
+                self.assertNotIn("preferred_gps", programs[0])
+                # An unread HWP (no attachment text) leaves the quoted terms unverified.
+                n2 = copy.deepcopy(n)
+                n2["attachment_texts"] = {}
+                programs, holds = post._history_project([n2], "2026-12-04T00:00:00+09:00")
+                self.assertEqual(programs, [])

@@ -755,6 +755,18 @@ def collect(seed_program: dict, checked_at: str, fetch=None) -> dict:
                     if notice["source_id"] in reviewed_ids:
                         raise
                     notice["attachment_read_error"] = type(error).__name__
+            elif notice["source_id"] in history_ids and raw.startswith(bytes.fromhex("d0cf11e0")):
+                # Reviewed past notices (2020) carry their terms only in an HWP 공고문.
+                # The shared reader gives the text the review quoted; an unreadable
+                # file leaves the quote unverified, which holds that program only.
+                try:
+                    try:
+                        from .lp_attachment_text import extract_attachment
+                    except ImportError:
+                        from lp_attachment_text import extract_attachment
+                    notice["attachment_texts"][attachment_url] = extract_attachment(raw)["text"]
+                except Exception as error:
+                    notice["attachment_read_error"] = type(error).__name__
         notices.append(notice)
     programs, holds = project(notices, checked_at)
     return {"checked_at": checked_at, "notices": notices, "programs": programs,
