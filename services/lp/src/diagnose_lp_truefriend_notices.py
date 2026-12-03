@@ -46,7 +46,7 @@ _TAG = re.compile(r'<[^>]+>')
 # Title words that make a row worth reading in full: the fund itself, or a
 # private equity manager selection the old lead manager would announce.
 CANDIDATE_WORDS = ('고용보험', '고용노동부', 'PEF', '사모', '위탁운용', '운용사 선정', '운용사선정',
-                   '대체투자', '블라인드')
+                   '대체투자', '블라인드', '선정', '기금', '출자')
 
 
 def listing_url(year, page):
