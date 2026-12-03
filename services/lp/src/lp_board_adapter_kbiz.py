@@ -151,13 +151,22 @@ def parse_detail(html, url, config):
                     or p.username or p.password or p.fragment or p.path != '/download.do'):
                 raise ValueError('KBIZ download route mismatch')
             args = parse_qs(p.query, keep_blank_values=True)
-            if (set(args) != {'orgalFle', 'saveFle', 'fleDwnDs', 'seq'} or any(len(v) != 1 or not v[0] for v in args.values())
-                    or args['fleDwnDs'] != ['bbsAttachFile'] or not re.fullmatch(r'\d+', args['seq'][0])
+            # Observed file keys: a plain number (`seq`) until 2026-12-03, then a hex-encoded
+            # encrypted key (`seqEncr`). Exactly one of the two is accepted.
+            keys = set(args) - {'orgalFle', 'saveFle', 'fleDwnDs'}
+            if (len(keys) != 1 or not {'orgalFle', 'saveFle', 'fleDwnDs'} <= set(args)
+                    or any(len(v) != 1 or not v[0] for v in args.values())):
+                raise ValueError('KBIZ download identity mismatch')
+            key = keys.pop()
+            file_id = args[key][0]
+            if (args['fleDwnDs'] != ['bbsAttachFile']
+                    or not (key == 'seq' and re.fullmatch(r'\d+', file_id)
+                            or key == 'seqEncr' and re.fullmatch(r'(?:[a-fA-F0-9]{2}){4,128}', file_id))
                     or not re.fullmatch(r'[a-fA-F0-9]+', args['orgalFle'][0])
                     or not re.fullmatch(r'\d+\.[A-Za-z0-9]+', args['saveFle'][0])):
                 raise ValueError('KBIZ download identity mismatch')
-            if args['seq'][0] in seen or not name:
+            if file_id in seen or not name:
                 raise ValueError('KBIZ duplicate/unnamed file')
-            seen.add(args['seq'][0]); attachments.append(dict(name=name, url=target))
+            seen.add(file_id); attachments.append(dict(name=name, url=target))
     source.update(source_id='kbiz:' + q['seq'][0], url=url, attachments=attachments)
     return source

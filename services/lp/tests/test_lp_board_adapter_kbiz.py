@@ -39,6 +39,17 @@ class KbizTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             kbiz.parse_detail(DETAIL, DETAIL_URL.replace('seq=123', 'seq=124'), CONFIG)
 
+    def test_detail_accepts_the_encrypted_file_key_observed_2026_12_03(self):
+        enc = '413236304b712b5732303252387730497842315243673d3d'
+        page = DETAIL.replace('&seq=456">다운로드</a>', '&amp;seqEncr=' + enc + '" class="btn120">다운로드</a>'
+                              '<a href="#" class="btn120" data-ds="bbsAttachFile" data-seq="' + enc + '">보기</a>')
+        n = kbiz.parse_detail(page, DETAIL_URL, CONFIG)
+        self.assertEqual(n['attachments'][0]['name'], '선정계획.hwp')
+        self.assertTrue(n['attachments'][0]['url'].endswith('seqEncr=' + enc))
+        for bad in ('seqEncr=' + enc + '&amp;seq=1', 'seqEncr=xyz', 'seqEncr=4', 'other=' + enc):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                kbiz.parse_detail(page.replace('seqEncr=' + enc + '"', bad + '"'), DETAIL_URL, CONFIG)
+
     def test_title_comparison_only_omitted_observed_category(self):
         self.assertTrue(kbiz.titles_match('국내 펀드 모집', '[사업공고] 국내 펀드 모집'))
         for a, b in [('[사업공고] 국내 펀드 모집', '[입찰공고] 국내 펀드 모집'),
