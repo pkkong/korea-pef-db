@@ -73,7 +73,7 @@ def page(program_id, record, institution_name=''):
     title = escape(record['title'], quote=True)
     return f'''<!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{title} | 목록에서 내린 사업</title>
 <meta name="robots" content="noindex, follow">
 <style>body{{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.6;color:#1f2933;background:#fff}}a{{color:#1d4ed8}}</style>

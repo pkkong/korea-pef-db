@@ -74,7 +74,7 @@ def alias_page(old_id, program):
     institution = escape(str(program.get('institution_name') or ''), quote=True)
     return f'''<!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{title} | 합쳐진 사업</title>
 <meta name="robots" content="noindex, follow">
 <link rel="canonical" href="{target}">

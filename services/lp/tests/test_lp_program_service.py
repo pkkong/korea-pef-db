@@ -138,6 +138,8 @@ class ProgramListPresentation(unittest.TestCase):
         self.assertLess(directory.index('institution-kexim.html'), directory.index('institution-kgrowth.html'))
         self.assertIn('출자사업 2건 · 선정 운용사 2곳', pages['institution-kexim.html'])
         self.assertIn('class="inst-table"', directory)
+        # Same edge-to-edge viewport as the 브리프 shell, so the shared safe-area padding applies.
+        self.assertIn('viewport-fit=cover', directory)
         self.assertIn('data-sort-key="2" data-numeric>진행 중', directory)
         self.assertIn('<td data-sort="2" data-label="출자사업">2건</td>', directory)
         for key in ('138', 'kexim-1'):
