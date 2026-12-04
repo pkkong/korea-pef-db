@@ -128,7 +128,7 @@ def main():
     # with the observed detail query keys so the allow-list can be checked against the site.
     kofia212_receipt={}
     try:
-        from urllib.parse import urlsplit, parse_qsl
+        from urllib.parse import parse_qsl
         from services.lp.src.collect_shared_lp_notices import parse_detail
         k212=CHANNELS['kofia_212'];k212_raw=fetch_kofia(k212,None,token)
         k212_rows,_=association_rows(_complete_html(k212_raw,'listing'),k212,'kofia_212')
