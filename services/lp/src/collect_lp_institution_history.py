@@ -243,6 +243,19 @@ def ktcu_notice(row, receipt, fetch, checked_at):
     return notice
 
 
+def koreapost_credit_title(title):
+    """우본 domestic acquisition-finance or PEF credit-strategy calls (12/4 user decision: PE credit
+    leagues are published as 크레딧). History review only: their titles lack `PEF`, or are classed
+    outside policy by the credit keyword, so the PE title filter never read their originals.
+    Domestic infrastructure/real-estate loan funds stay out."""
+    compact = re.sub(r'\s+', '', title).casefold()
+    if not ('우체국' in compact or '우정사업본부' in compact) or '국내' not in compact:
+        return False
+    if any(term in compact for term in ('인프라', '부동산')):
+        return False
+    return '인수금융' in compact or ('pef' in compact and '크레딧' in compact)
+
+
 def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=1500, checked_at=None, fetch_factory=None,
                          max_notices=400):
     """Board-listing institutions with a dedicated (non-history) collector: listing rows only.
@@ -290,7 +303,8 @@ def collect_listing_only(institution, start, end, *, max_pages=150, page_budget=
     read, wanted = DETAIL_READERS[institution]
     fetch = (fetch_factory or (lambda *a: inventory.kexim_fetcher() if institution == 'kexim'
                                else ktcu_get if institution == 'ktcu' else koreapost_get))(None)
-    candidates = sorted((r for r in rows if history_candidate(r, institution) and wanted(r['title'])),
+    candidates = sorted((r for r in rows if history_candidate(r, institution) and wanted(r['title'])
+                         or institution == 'koreapost' and r.get('relevant') and koreapost_credit_title(r['title'])),
                         key=lambda r: (r['date'], r['url']), reverse=True)
     if len(candidates) > max_notices:
         bundle['holds'].append({'stage': 'history_budget', 'error': f'{len(candidates)} candidates > {max_notices}; oldest left'})

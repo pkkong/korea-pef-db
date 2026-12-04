@@ -61,6 +61,16 @@ class InstitutionHistoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             history.collect_listing_only('tp', '2024-01-01', '2025-12-31')
 
+    def test_koreapost_history_reads_domestic_credit_titles_only(self):
+        t = history.koreapost_credit_title
+        self.assertTrue(t('[우정사업본부 공고 2024-56호] 2024년 우체국예금 국내 선순위 인수금융 위탁운용사 모집 공고'))
+        self.assertTrue(t('(우체국예금) 국내 중순위 인수금융 우선협상대상 운용사 선정 결과 알림'))
+        self.assertTrue(t('[우정사업본부 공고 2025-20호] 2025년 우체국예금 국내 PEF 크레딧전략 위탁운용사 모집 공고'))
+        self.assertFalse(t('우체국예금 국내인프라 대출형 블라인드펀드 위탁운용사 선정 결과 알림'))
+        self.assertFalse(t('우체국금융 국내부동산 대출형 블라인드펀드 1차 정량평가 결과'))
+        self.assertFalse(t('우체국예금 해외PEF 멀티전략 SMA 위탁운용사 우선협상대상자 선정 결과 알림'))
+        self.assertFalse(t('우체국예금 국내주식 위탁운용사 선정 공고'))
+
     def test_ktcu_history_uses_title_searches_and_reads_pe_details(self):
         from urllib.parse import parse_qs, urlsplit
         rows = {'PEF': [('44569', '2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고', '2021-04-30'),
