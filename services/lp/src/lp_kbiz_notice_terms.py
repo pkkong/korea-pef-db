@@ -75,11 +75,97 @@ def _historical_track(n):
     return {'mixed': mixed, 'quotes': [_body_quote(n, q) for q in quotes]}
 
 
+_LEAGUE = r'-(일반|소형|중형|대형|크레딧)[:：]총?((?:\d{1,3}(?:,\d{3})+|\d+))억원이내\((\d+)개사이내\)'
+
+
+def _pe_division_document(n):
+    """The PE-division offering document attached to a KBIZ PE-titled notice (2024 repost).
+
+    The 2024 notice attaches a joint programme overview whose PE division has
+    its own document (제안요청서[PE부문]): its own budget, leagues, legal
+    vehicle and the PE/VC one-division rule. Only that labelled document, bound
+    to a retained file hash, is read; the VC division and joint total are not.
+    """
+    if n.get('institution_id') != 'kbiz':
+        return None
+    title = _compact(n.get('title', ''))
+    if (not re.search(r'국내블라인드PE펀드', title) or re.search(r'VC|결과|취소|정정|수정|변경|연장|평가', title)):
+        return None
+    found = []
+    for url, text in (n.get('attachment_texts') or {}).items():
+        sha = (n.get('attachment_hashes') or {}).get(url, '')
+        if not isinstance(text, str) or not re.fullmatch('[0-9a-f]{64}', sha):
+            continue
+        # HWP section bullets come through as private-use glyphs.
+        c = re.sub(r'[\ue000-\uf8ff]', '', _compact(text))
+        if '제안요청서[PE부문]' not in c[:120]:
+            continue
+        overview = re.search(r'선정개요및진행일정\[PE펀드\]선정개요구분내용(.*?)신청자격', c)
+        if overview:
+            found.append((url, sha, c, overview[1]))
+    return found[0] if len(found) == 1 else None
+
+
+def _pe_division_track(n):
+    doc = _pe_division_document(n)
+    if not doc:
+        return None
+    url, sha, c, o = doc
+    mode = re.search(r'운용방식∙블라인드형태의PE펀드(?=운용사소재지)', o)
+    domestic = re.search(r'운용사소재지∙국내(?:\(해외GP의경우제안서접수일이전에국내법인이존재하는경우\))?(?=투자기구)', o)
+    legal = re.search(r"투자기구∙[‘'][^’']*자본시장과금융투자업에관한법률[’']에의한기관전용사모집합투자기구(?=선정유형)", o)
+    application = re.search(r'각운용사는매년1개부문의출자사업에만지원가능\(PE/VC공통\)', c)
+    if not all((mode, domestic, legal, application)) or re.search(r'창업|벤처|신기술|일반사모', legal[0]):
+        return None
+    return {'url': url, 'sha256': sha, 'overview': o, 'quotes': [m[0] for m in (mode, domestic, legal, application)]}
+
+
+def _pe_division_terms(n, track):
+    o = track['overview']
+    budget = re.search(r'출자규모∙\[PE펀드\][:：]총((?:\d{1,3}(?:,\d{3})+|\d+))억원이내(?:\*잔여액발생시해당그룹내배분가능)?((?:' + _LEAGUE + r')+)$', o)
+    if not budget:
+        raise ValueError('KBIZ PE division budget layout changed')
+    amount = int(budget[1].replace(',', '')) * 100_000_000
+    segments = [{'name': m[1], 'amount_krw': int(m[2].replace(',', '')) * 100_000_000,
+                 'manager_count': int(m[3]), 'count_approximate': False} for m in re.finditer(_LEAGUE, budget[2])]
+    if (len({s['name'] for s in segments}) != len(segments) or sum(s['amount_krw'] for s in segments) != amount):
+        raise ValueError('KBIZ PE division league totals do not reconcile')
+    body = _compact(n['body'])
+    stated = re.search(r'출자금액[:：]총((?:\d{1,3}(?:,\d{3})+|\d+))억원이내', body)
+    if not stated or int(stated[1].replace(',', '')) * 100_000_000 != amount:
+        raise ValueError('KBIZ notice body and PE division budget differ')
+    count = sum(s['manager_count'] for s in segments)
+    evidence = {'source_url': track['url'], 'sha256': track['sha256'], 'quote': budget[0]}
+    result = {'amount_scope': 'pe_only', 'commitment_amount_krw': amount, 'commitment_label': f'{amount/100_000_000:,.0f}억원 이내',
+              'total_commitment_amount_krw': amount, 'manager_count': count, 'manager_count_label': f'{count}개사 이내',
+              'segments': segments, 'extraction_evidence': {
+                  'pe_allocation': [evidence],
+                  'pe_track': [{'source_url': track['url'], 'sha256': track['sha256'], 'quote': q} for q in track['quotes']]}}
+    rows = list(re.finditer(r'제안서접수마감일[:：](20\d{2})\.(\d{1,2})\.(\d{1,2})\(([월화수목금토일])\)(\d{1,2}):(\d{2})', body))
+    if len(rows) == 1:
+        y, mo, d, wd, hh, mm = rows[0].groups()
+        value = datetime(int(y), int(mo), int(d), int(hh), int(mm))
+        if '월화수목금토일'[value.weekday()] != wd or value.date().isoformat() < n['date']:
+            raise ValueError('KBIZ PE division deadline invalid')
+        result.update(deadline=value.isoformat() + '+09:00', deadline_precision='datetime')
+        result['extraction_evidence']['deadline'] = [{'source_url': n['url'], 'sha256': n['sha256'],
+                                                      'quote': _body_quote(n, rows[0][0])}]
+    return result
+
+
+def pe_division_track(n):
+    """True only for the reviewed PE-division document path (not older body tables)."""
+    return bool(not _historical_track(n) and _pe_division_track(n))
+
+
 def pe_track(n):
     if n.get('institution_id')!='kbiz':return []
     historical = _historical_track(n)
     if historical:
         return historical['quotes']
+    division = _pe_division_track(n)
+    if division:
+        return division['quotes']
     title=re.sub(r'\s+','',n['title'])
     body=re.sub(r'\s+','',n['body'])
     if not ('국내' in title and '블라인드' in title) or re.search(r'VC펀드|부동산|대출|평가기관',title,re.I):return []
@@ -168,6 +254,9 @@ def _historical_deadline(n):
 def terms(n):
     quotes=pe_track(n)
     if not quotes:raise ValueError('Independent KBIZ domestic PE blind application not verified')
+    division = None if _historical_track(n) else _pe_division_track(n)
+    if division:
+        return _pe_division_terms(n, division)
     historical = _historical_track(n)
     if historical:
         try:

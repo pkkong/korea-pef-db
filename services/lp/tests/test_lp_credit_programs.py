@@ -77,6 +77,19 @@ class CreditProgramTests(unittest.TestCase):
         self.assertEqual(sum(totals.values()), 1_000_000_000_000)
         self.assertEqual((counted, excluded['credit']), (1, 1))
 
+    def test_credit_league_inside_pe_programme_is_left_out_of_equity_total(self):
+        kbiz = {'id': 'kbiz-2024', 'asset_scope': 'PE', 'title': '국내 블라인드 PE펀드', 'commitment_label': '4,700억원 이내',
+                'commitment_amount_krw': 470_000_000_000, 'segments': [
+                    {'name': '일반', 'amount_krw': 280_000_000_000}, {'name': '소형', 'amount_krw': 90_000_000_000},
+                    {'name': '크레딧', 'amount_krw': 100_000_000_000}]}
+        totals, counted, excluded = year_funding_totals([kbiz], ['중소기업중앙회'])
+        self.assertEqual(sum(totals.values()), 370_000_000_000)
+        self.assertEqual((counted, excluded['credit_league']), (1, 1))
+        # Unreconciled leagues never subtract a guessed share.
+        broken = {**kbiz, 'segments': kbiz['segments'][:2] + [{'name': '크레딧', 'amount_krw': 50_000_000_000}]}
+        totals, _, excluded = year_funding_totals([broken], ['중소기업중앙회'])
+        self.assertEqual((sum(totals.values()), excluded['credit_league']), (470_000_000_000, 0))
+
 
 if __name__ == '__main__':
     unittest.main()

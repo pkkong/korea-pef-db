@@ -199,7 +199,7 @@ def year_funding_totals(programs, own_names):
     not actual commitments.
     """
     totals = {'own': 0, 'joint': 0, 'unsplit': 0}
-    counted, excluded = 0, {'mixed': 0, 'credit': 0, 'reopen': 0, 'missing': 0}
+    counted, excluded = 0, {'mixed': 0, 'credit': 0, 'credit_league': 0, 'reopen': 0, 'missing': 0}
     for p in programs:
         if p.get('mixed_scope'):
             excluded['mixed'] += 1
@@ -227,6 +227,15 @@ def year_funding_totals(programs, own_names):
         if not _krw(amount) or re.search(r'미확인|미정', label):
             excluded['missing'] += 1
             continue
+        segments = [s for s in p.get('segments') or [] if isinstance(s, dict)]
+        credit = sum(s['amount_krw'] for s in segments if str(s.get('name') or '') == '크레딧' and _krw(s.get('amount_krw')))
+        if credit and all(_krw(s.get('amount_krw')) for s in segments) and sum(s['amount_krw'] for s in segments) == amount:
+            # A credit league inside a PE programme (중기중앙회 2024) is shown on the
+            # programme but kept out of the equity PE total, like credit programmes.
+            totals['unsplit'] += amount - credit
+            excluded['credit_league'] += 1
+            counted += 1
+            continue
         allocations = p.get('contribution_allocations')
         key = _own_share(allocations, own_names)
         if key and sum(allocations.values()) == amount:
@@ -245,7 +254,8 @@ def _year_funding_html(totals, counted, excluded):
     parts = [(totals['own'], '기관 자체'), (totals['joint'], '공동 출자자'), (totals['unsplit'], '출자자 구분 미표시')]
     split = ' · '.join(f'{name} {eok(v)}' for v, name in parts if v)
     skipped = ' · '.join(f'{name} {excluded[k]}건' for k, name in (
-        ('mixed', 'PE·VC 공동 모집'), ('credit', '크레딧'), ('reopen', '재공고'), ('missing', '금액 미표시')) if excluded[k])
+        ('mixed', 'PE·VC 공동 모집'), ('credit', '크레딧'), ('credit_league', '크레딧 리그'), ('reopen', '재공고'),
+        ('missing', '금액 미표시')) if excluded[k])
     # A single unsplit bucket repeats the total, so only the count is shown.
     only_unsplit = not totals['own'] and not totals['joint']
     html = (f'<p class="history-total"><strong>공고 기준 PE 출자 예정 {eok(sum(totals.values()))}</strong>'

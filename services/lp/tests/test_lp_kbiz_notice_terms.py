@@ -247,3 +247,56 @@ class KbizTrackTests(unittest.TestCase):
                     self.assertEqual(programs[0]['manager_count'], 6)
                 self.assertEqual(programs[0]['deadline'], '2020-08-13T17:00:00+09:00')
                 self.assertEqual(programs[0]['selected_gps'], [])
+
+
+DIVISION_URL = 'https://www.kofia.or.kr/brd/m_212/down.do?brd_id=www_member_notice&seq=27&data_tp=A&file_seq=1'
+DIVISION_TEXT = ('『국내 블라인드 PE·VC 펀드 선정 공모』\n제안요청서[PE부문]\n2024. 8.\n'
+                 ' 출자 금액 및 선정 수 : 총 5,800억 이내\n ㅇ [VC펀드] 1,100억원 이내\n'
+                 ' 선정개요 및 진행일정 [PE펀드] \n  선정 개요\n구 분\n내 용\n운용방식\n∙ 블라인드 형태의 PE 펀드\n'
+                 '운용사 소재지\n∙ 국내(해외 GP의 경우 제안서 접수일 이전에 국내 법인이 존재하는 경우)\n'
+                 '투자기구\n∙ ‘자본시장과 금융투자업에 관한 법률’에 의한 기관전용 사모집합투자기구\n'
+                 '선정 유형\n∙ 일반 : 펀드 결성 예정규모 2,000억원 초과\n출자규모\n'
+                 '∙ [PE펀드] : 총 4,700억원 이내  *잔여액 발생 시 해당 그룹 내 배분 가능\n'
+                 ' - 일반 : 총 2,800억원 이내(4개사 이내)\n - 소형 : 총 900억원 이내(3개사 이내)\n'
+                 ' - 크레딧 : 1,000억원 이내(2개사 이내)   \n신청 자격\n'
+                 ' - 각 운용사는 매년 1개 부문의 출자사업에만 지원 가능(PE/VC 공통)\n')
+
+
+def division_notice(**changes):
+    n = {'institution_id': 'kbiz', 'source_channel': 'kofia_212', 'date': '2024-08-14',
+         'url': 'https://www.kofia.or.kr/brd/m_212/view.do?seq=27', 'sha256': 'a' * 64,
+         'title': '[중소기업중앙회] 2024년도 중소기업중앙회 국내 블라인드 PE펀드 선정 공고',
+         'body': ('2024년도 중소기업중앙회 국내 블라인드 PE펀드 선정 계획을 아래와 같이 공고하오니 많은 관심과 참여 바랍니다. '
+                  '1. 선정개요 - 출자금액 : 총 4,700억원 이내 - 선정 수 : 일반 4개사 이내(총 2,800억원 이내), '
+                  '소형 3개사 이내(총 900억원 이내), 크레딧 2개사 이내(총 1,000억원 이내) '
+                  '2. 제안서 접수 마감일 : 2024. 8. 30(금) 15:00 [오후 3시까지 접수분에 한함]'),
+         'attachment_texts': {DIVISION_URL: DIVISION_TEXT}, 'attachment_hashes': {DIVISION_URL: 'b' * 64}}
+    n.update(changes)
+    return n
+
+
+class PeDivisionDocumentTest(unittest.TestCase):
+    def test_reads_pe_division_budget_leagues_and_deadline(self):
+        n = division_notice()
+        self.assertTrue(terms.pe_division_track(n))
+        result = terms.terms(n)
+        self.assertEqual(result['commitment_amount_krw'], 470_000_000_000)
+        self.assertEqual([(s['name'], s['amount_krw'] // 100_000_000, s['manager_count']) for s in result['segments']],
+                         [('일반', 2800, 4), ('소형', 900, 3), ('크레딧', 1000, 2)])
+        self.assertEqual(result['deadline'], '2024-08-30T15:00:00+09:00')
+        self.assertEqual(result['amount_scope'], 'pe_only')
+
+    def test_requires_bound_pe_division_document(self):
+        for changes in ({'attachment_hashes': {}},
+                        {'attachment_texts': {DIVISION_URL: DIVISION_TEXT.replace('제안요청서[PE부문]', '제안요청서')}},
+                        {'attachment_texts': {DIVISION_URL: DIVISION_TEXT.replace('기관전용', '창업·벤처전문')}},
+                        {'title': '[중소기업중앙회] 2024년도 중소기업중앙회 국내 블라인드 VC펀드 선정 공고'}):
+            self.assertFalse(terms.pe_division_track(division_notice(**changes)))
+
+    def test_body_and_document_budget_must_agree(self):
+        n = division_notice(body=division_notice()['body'].replace('총 4,700억원', '총 5,800억원'))
+        with self.assertRaises(ValueError):
+            terms.terms(n)
+        bad = DIVISION_TEXT.replace('1,000억원 이내(2개사', '900억원 이내(2개사')
+        with self.assertRaises(ValueError):
+            terms.terms(division_notice(attachment_texts={DIVISION_URL: bad}))

@@ -17,6 +17,22 @@
       "reviewed_at": "2026-12-03",
       "evidence_run": "https://github.com/pkkong/korea-pef-db/actions/runs/47045976338",
       "note": "중소기업중앙회 사업공고 제2025-12호. 기관전용 사모집합투자기구(경영참여 포함)만 허용하는 블라인드 국내 PE 펀드, 총 3,000억원 이내(일반 700억원×3개사·중소형 300억원×3개사), 2025-10-01 15:00 마감. 중기중앙회 입찰·사업공고 게시판(mnSeq=211)의 2024~2025 행에는 없다."
+    },
+    {
+      "institution_id": "kbiz",
+      "source_channel": "kofia_212",
+      "source_id": "kofia_212:27",
+      "url": "https://www.kofia.or.kr/brd/m_212/view.do?seq=27&srchFr=&srchTo=&srchWord=&srchTp=&multi_itm_seq=0&itm_seq_1=0&itm_seq_2=0&company_cd=&company_nm=",
+      "title": "[중소기업중앙회] 2024년도 중소기업중앙회 국내 블라인드 PE펀드 선정 공고",
+      "date": "2024-08-14",
+      "issuer_name": null,
+      "sha256": "34fbab473ef8fc04b4dd893493b955c28e9f696ccb194c13b4b0bf40d6de4e8e",
+      "attachment_sha256": {
+        "https://www.kofia.or.kr/brd/m_212/down.do?brd_id=www_member_notice&seq=27&data_tp=A&file_seq=1": "35c6a026aaf48873072486d4ebc92bce662c08a8d43261d6b051875899b55c7a"
+      },
+      "reviewed_at": "2026-12-05",
+      "evidence_run": "https://github.com/pkkong/korea-pef-db/actions/runs/47380438512",
+      "note": "중소기업중앙회 2024 국내 블라인드 PE펀드(금투협 m_212 재게시, 12/4 B-8b 서울 경로로 판독). 공고 본문: 총 4,700억원 이내, 일반 4개사(2,800억원)·소형 3개사(900억원)·크레딧 2개사(1,000억원), 2024-08-30 15:00 마감. 첨부 제안요청서[PE부문]: 블라인드 PE, 운용사 소재지 국내, 기관전용 사모집합투자기구, 매년 1개 부문(PE/VC 공통)만 지원. VC부문(1,100억원)은 같은 문서 개요에만 있고 따로 모집된다. KVCA에는 2024 VC 공고만 있고 중기중앙회 자체 게시판(mnSeq=211)에는 없다."
     }
   ]
 }

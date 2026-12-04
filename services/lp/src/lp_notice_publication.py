@@ -414,7 +414,10 @@ def minimum_fund_size(n):
 def _terms(n, shared_notice, checked_at):
     terms = {}
     try:
-        if n.get('source_channel') == 'institution_board':
+        if n['institution_id'] == 'kbiz' and kbiz_terms.pe_division_track(n):
+            # The PE-division offering document is the PE track's own source on any channel.
+            terms = kbiz_terms.terms(n)
+        elif n.get('source_channel') == 'institution_board':
             terms = (pck_programs.terms(n) if n['institution_id'] == 'pck_pension' else
                      kbiz_terms.terms(n) if n['institution_id'] == 'kbiz' and kbiz_terms.pe_track(n) else
                      kfinco_terms.terms(n) if n['institution_id'] == 'kfinco' else
