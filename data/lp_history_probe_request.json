@@ -1,11 +1,13 @@
 {
   "start": "2024-01-01",
   "runner": "ubuntu-latest",
-  "max_pages": 80,
-  "detail_institutions": [
-    "kbiz"
+  "detail_rows": [
+    {
+      "channel": "kofia_212",
+      "date": "2024-08-14",
+      "title": "[중소기업중앙회] 2024년도 중소기업중앙회 국내 블라인드 PE펀드 선정 공고",
+      "url": "https://www.kofia.or.kr/brd/m_212/view.do?seq=27&srchFr=&srchTo=&srchWord=&srchTp=&multi_itm_seq=0&itm_seq_1=0&itm_seq_2=0&company_cd=&company_nm="
+    }
   ],
-  "detail_start": "2024-01-01",
-  "detail_end": "2024-12-31",
-  "reason": "노란우산(중소기업중앙회) 2024 국내 블라인드 PE 공고 재게시(금투협 m_212 2024-08-14 seq=27)를 읽는다. 12/3 1차(macOS)는 금투협 목록 시간 초과로 못 읽어 ubuntu로 다시 시도한다. 2025 공고는 KVCA po_no=680에서 판독 완료(PE 단독 3,000억원). 읽기 전용(보관함·DB 쓰기·공개 없음). 이 파일을 바꾸면 점검이 다시 실행된다."
+  "reason": "노란우산(중소기업중앙회) 2024 국내 블라인드 PE 공고 재게시(금투협 m_212 2024-08-14 seq=27, 11/14 협회 목록 점검 행)를 직접 읽는다. 금투협은 11/27부터 실행기 차단이라 12/4 사용자 결정(B-8b)의 서울 경로로 상세·공고 첨부를 읽어 검토 목록(data/lp_shared_history_reviews.json)에 넣을 본문·첨부 지문을 얻는다. 읽기 전용(보관함·DB 쓰기·공개 없음). 이 파일을 바꾸면 점검이 다시 실행된다."
 }

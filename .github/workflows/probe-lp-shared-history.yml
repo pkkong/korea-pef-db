@@ -1,7 +1,7 @@
 name: Probe LP association repost history
 
 # Read-only: walks the KVCA/KOFIA repost boards back to the probe start date and
-# keeps list rows only. No body download, DB write or publication. Results go to
+# keeps list rows only (or reads the known rows in detail_rows directly). No DB write or publication. Results go to
 # the lp-history-shared-probe branch.
 on:
   push:
@@ -47,6 +47,10 @@ jobs:
           import json, subprocess, sys
           r = json.load(open('data/lp_history_probe_request.json'))
           args = ['--start', r['start'], '--max-pages', str(r.get('max_pages', 400))]
+          if r.get('detail_rows'):
+              # Known rows only: read their details directly, no board walk.
+              json.dump(r['detail_rows'], open('/tmp/lp-shared-detail-rows.json', 'w'), ensure_ascii=False)
+              args += ['--detail-rows', '/tmp/lp-shared-detail-rows.json']
           if r.get('detail_institutions'):
               args += ['--detail-institutions', ','.join(r['detail_institutions']),
                        '--detail-start', r.get('detail_start', r['start']), '--detail-end', r.get('detail_end', '9999-12-31')]

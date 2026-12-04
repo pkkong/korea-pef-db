@@ -73,6 +73,49 @@ def walk(channel, base, start, max_pages, fetch):
     return rows, stops, len(done)
 
 
+def direct_rows(rows, aliases):
+    """Known repost rows (channel, url, title, date) from an earlier list walk."""
+    picked = []
+    for row in rows:
+        channel = row['channel']
+        if channel not in shared.CHANNELS:
+            raise ValueError(f'unknown association channel: {channel}')
+        parsed = shared.urlsplit(row['url'])
+        if parsed.scheme != 'https' or parsed.netloc != shared.urlsplit(shared.CHANNELS[channel]).netloc:
+            raise ValueError('detail row host mismatch')
+        institution, _ = shared.match_issuer(row['title'], row.get('issuer_name'), '', aliases)
+        if not institution:
+            raise ValueError(f'detail row issuer not matched: {row["title"]}')
+        picked.append((institution, {'source_id': shared.source_id(row['url'], channel), 'url': row['url'],
+                                     'title': row['title'], 'date': row['date'], 'issuer_name': row.get('issuer_name'),
+                                     'channel': channel, 'listing_url': shared.CHANNELS[channel]}))
+    return picked
+
+
+def direct_details(rows, out, budget):
+    """Read-only detail/attachment reads of known rows; writes details.json and README.md."""
+    from datetime import datetime, timezone
+    out.mkdir(parents=True, exist_ok=True)
+    aliases = shared.load_aliases()
+    detail_fetch = lambda url, referer=None, html_kind=None: shared.fetch_bytes(url, referer, html_kind=html_kind,
+                                                                                retry_budget=budget)
+    notices, holds = read_details(direct_rows(rows, aliases), detail_fetch, aliases, datetime.now(timezone.utc).isoformat())
+    (out / 'details.json').write_text(json.dumps({'notices': notices, 'holds': holds, 'transport': budget.events},
+                                                 ensure_ascii=False, indent=2) + '\n')
+    lines = ['# 협회 재게시 상세 직접 판독', '', '| 게시판 | 날짜 | 제목 | 범위 | 본문 지문 | 첨부 판독 |', '| --- | --- | --- | --- | --- | ---: |']
+    for n in notices:
+        lines.append(f"| {n['source_channel']} | {n['date']} | {n['title']} | {n['source_scope']} | {n['sha256'][:12]} | {len(n['attachment_texts'])} |")
+    for h in holds:
+        lines.append(f"| 보류 | {h.get('stage')} | {h.get('url')} | {str(h.get('error'))[:200]} | | |")
+    regional = sum(1 for e in budget.events if e.get('runner_block_recovery'))
+    lines += ['', f'서울 경로 사용 이벤트: {regional}']
+    (out / 'coverage.json').write_text(json.dumps({'mode': 'direct_details', 'notices': len(notices), 'holds': len(holds)},
+                                                  ensure_ascii=False, indent=2) + '\n')
+    (out / 'README.md').write_text('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
+    return 0 if notices and not holds else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--start', required=True)
@@ -81,8 +124,14 @@ def main():
     parser.add_argument('--detail-institutions', default='', help='comma-separated institution ids to read details for')
     parser.add_argument('--detail-start', default='')
     parser.add_argument('--detail-end', default='')
+    parser.add_argument('--detail-rows', type=Path, help='JSON list of known repost rows to read directly, no board walk')
     args = parser.parse_args()
-    fetch = lambda url: shared.fetch_bytes(url, html_kind='listing')
+    # One run-wide budget so an observed KOFIA runner block uses the reviewed
+    # Seoul route (B-8b) exactly as the daily association collector does.
+    budget = shared._FetchRetryBudget(shared.CHANNELS)
+    fetch = lambda url: shared.fetch_bytes(url, html_kind='listing', retry_budget=budget)
+    if args.detail_rows:
+        return direct_details(json.loads(args.detail_rows.read_text()), args.out, budget)
     args.out.mkdir(parents=True, exist_ok=True)
     summary, lines = {}, [f'# 협회 재게시 게시판 과거 도달 범위 (시작 {args.start})', '',
                           '목록 행만 읽었습니다. 관련 제목 수는 PE 사업 수가 아닙니다.', '',
@@ -112,7 +161,8 @@ def main():
         from datetime import datetime, timezone
         aliases = shared.load_aliases()
         picked = detail_rows(all_rows, institutions, args.detail_start or args.start, args.detail_end or '9999-12-31', aliases)
-        detail_fetch = lambda url, referer=None, html_kind=None: shared.fetch_bytes(url, referer, html_kind=html_kind)
+        detail_fetch = lambda url, referer=None, html_kind=None: shared.fetch_bytes(url, referer, html_kind=html_kind,
+                                                                                    retry_budget=budget)
         notices, holds = read_details(picked, detail_fetch, aliases, datetime.now(timezone.utc).isoformat())
         (args.out / 'details.json').write_text(json.dumps({'notices': notices, 'holds': holds}, ensure_ascii=False, indent=2) + '\n')
         lines += ['', f'## 상세 판독 ({",".join(sorted(institutions))})', '', '| 게시판 | 날짜 | 제목 | 범위 | 첨부 판독 |', '| --- | --- | --- | --- | ---: |']
@@ -126,4 +176,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())
