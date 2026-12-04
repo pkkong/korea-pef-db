@@ -1,7 +1,7 @@
 """Authenticated LP-only byte transport for observed official-source runner blocks.
 
 The service runs in Seoul and allows only fixed official KFCC/KFINCO/CU/SEMA routes
-and public KOFIA17 listing pages.
+and KOFIA m_17/m_212 listing, detail and attachment routes.
 Its response is still reparsed and validated by the ordinary issuer collector.
 """
 import hashlib
@@ -192,6 +192,60 @@ def fetch_kofia_listing(url, referer, token):
         raise
     except Exception:
         raise ValueError('regional KOFIA17 transport unavailable') from None
+
+
+KOFIA_BOARDS = {'m_17', 'm_212'}
+KOFIA_LISTING = dict(srchFr='', srchTo='', srchWord='', srchTp='', multi_itm_seq='0',
+                     itm_seq_1='0', itm_seq_2='0', company_cd='', company_nm='')
+
+
+def kofia_url(url, referer=False):
+    """Allow KOFIA m_17/m_212 listing pages 1-3, notice details and attachments.
+
+    12/4 user decision (B-8b): GitHub runners time out on KOFIA since 11/27, so the
+    association collector may read these routes in Seoul after an observed block.
+    """
+    if (not isinstance(url, str) or len(url) > 4096 or re.search(r'[\x00-\x20\x7f\\#]', url)):
+        raise ValueError('invalid KOFIA regional URL')
+    p = urlsplit(url)
+    m = re.fullmatch(r'/brd/(m_[0-9]+)/(list|view|down)\.do', p.path)
+    if (p.scheme != 'https' or p.hostname != 'www.kofia.or.kr' or p.username or p.password
+            or p.port not in {None, 443} or p.fragment or not m or m.group(1) not in KOFIA_BOARDS
+            or not url.startswith(('https://www.kofia.or.kr'+p.path, 'https://www.kofia.or.kr:443'+p.path))):
+        raise ValueError('unsupported KOFIA regional route')
+    pairs = parse_qsl(p.query, keep_blank_values=True, strict_parsing=bool(p.query))
+    q = dict(pairs)
+    if len(q) != len(pairs):
+        raise ValueError('duplicate KOFIA query keys')
+    fixed = all(q.get(k) == v for k, v in KOFIA_LISTING.items())
+    page = q.get('page') in {'1', '2', '3'}
+    seq = bool(re.fullmatch(r'[0-9]{1,12}', q.get('seq', '')))
+    keys = set(q)
+    if m.group(2) == 'list':
+        if q and (keys != set(KOFIA_LISTING) | {'page'} or not fixed or not page):
+            raise ValueError('unsupported KOFIA listing query')
+    elif m.group(2) == 'view':
+        base = set(KOFIA_LISTING) | {'seq'}
+        if not seq or not (keys == {'seq'} or keys == base and fixed or keys == base | {'page'} and fixed and page):
+            raise ValueError('unsupported KOFIA detail query')
+    elif (referer or not seq or not (keys == {'seq'} or keys == {'seq', 'file_seq'}
+                                     and re.fullmatch(r'[0-9]{1,4}', q['file_seq']))):
+        raise ValueError('unsupported KOFIA attachment query')
+    return url
+
+
+def fetch_kofia(url, referer, token):
+    kofia_url(url)
+    if referer:
+        kofia_url(referer, referer=True)
+    if isinstance(token, str) and re.search(r'[\x00-\x20\x7f]', token):
+        raise ValueError('invalid regional token')
+    try:
+        return _fetch(url, referer, token, 'KOFIA')
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError('regional KOFIA transport unavailable') from None
 
 
 SEMA_SEARCHES = {'블라인드', '위탁운용사', '출자', '운용사', '펀드', ''}

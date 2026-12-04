@@ -279,7 +279,7 @@ test('KOFIA17 rejects other routes, every unexpected search field and unsafe URL
     KOFIA_ROOT.replace('www.kofia.or.kr','www.kofia.or.kr.evil.example'),
     KOFIA_ROOT.replace('www.kofia.or.kr','u:p@www.kofia.or.kr'),
     KOFIA_ROOT.replace('www.kofia.or.kr','www.kofia.or.kr:444'),KOFIA_ROOT+'#fragment',
-    KOFIA_ROOT.replace('m_17','m_212'),KOFIA_ROOT.replace('list.do','view.do?seq=123'),
+    KOFIA_ROOT.replace('m_17','m_95'),KOFIA_ROOT.replace('list.do','view.do?seq=12a'),
     KOFIA_ROOT.replace('list.do','download.do?file=1'),
     KOFIA_ROOT.replace('/brd/','/brd/../brd/'),KOFIA_ROOT.replace('/brd/','/%62rd/'),
     KOFIA_ROOT.replace('/brd/','/brd/%2e%2e/brd/'),KOFIA_ROOT.replace('/brd/','/brd/%252e%252e/brd/'),
@@ -289,9 +289,34 @@ test('KOFIA17 rejects other routes, every unexpected search field and unsafe URL
     invalid.push(page.replace(key+'=',key+'=arbitrary'));
   for(const key of ['multi_itm_seq','itm_seq_1','itm_seq_2'])invalid.push(page.replace(key+'=0',key+'=1'));
   for(const url of invalid)assert.equal((await invoke({url})).statusCode,400,url);
-  for(const referer of [LIST,CU_BASE,'https://evil.example/',KOFIA_ROOT.replace('list.do','view.do?seq=1')])
+  for(const referer of [LIST,CU_BASE,'https://evil.example/',KOFIA_ROOT.replace('list.do','down.do?seq=1')])
     assert.equal((await invoke({url:page,referer})).statusCode,400);
   assert.equal(calls.length,0);
+});
+
+const KOFIA212='https://www.kofia.or.kr/brd/m_212/';
+const LISTQ='company_cd=&company_nm=&itm_seq_1=0&itm_seq_2=0&multi_itm_seq=0';
+const SRCH='srchFr=&srchTo=&srchTp=&srchWord=';
+
+test('KOFIA B-8b permits m_212/m_17 listing, detail and attachment routes only',async()=>{
+  const bytes=Buffer.from('<html>공식</html>');
+  global.fetch=async(...args)=>{calls.push(args);return new Response(bytes);};
+  const detail=KOFIA212+`view.do?${LISTQ}&seq=95&${SRCH}`;
+  const valid=[[KOFIA212+'list.do'],[kofiaPage(2).replace('m_17','m_212'),KOFIA212+'list.do'],
+    [KOFIA212+'view.do?seq=27'],[detail,KOFIA212+'list.do'],[detail+'&page=3'],
+    [KOFIA_ROOT.replace('list.do','view.do?seq=2080')],
+    [KOFIA212+'down.do?seq=27&file_seq=1',KOFIA212+'view.do?seq=27'],[KOFIA212+'down.do?seq=27',detail]];
+  for(const [url,referer] of valid)assert.equal((await invoke(referer?{url,referer}:{url})).statusCode,200,url);
+  assert.equal(calls.length,valid.length);
+  const invalid=[KOFIA212+'view.do',KOFIA212+'view.do?seq=',KOFIA212+'view.do?seq=1&seq=2',
+    KOFIA212+'view.do?seq=1&srchWord=PE',detail.replace('srchWord=','srchWord=PE'),detail+'&page=4',
+    detail.replace('multi_itm_seq=0','multi_itm_seq=1'),KOFIA212+'view.do?seq=1&extra=',
+    KOFIA212+'down.do',KOFIA212+'down.do?seq=1&file_seq=x',KOFIA212+'down.do?seq=1&file_seq=1&name=a',
+    KOFIA212+'down.do?file_seq=1',KOFIA212+'write.do?seq=1',KOFIA212+'../m_95/view.do?seq=1',
+    'https://www.kofia.or.kr/brd/m_95/view.do?seq=1','https://www.kofia.or.kr/brd/m_212/view.do?seq=1#x'];
+  for(const url of invalid)assert.equal((await invoke({url})).statusCode,400,url);
+  assert.equal((await invoke({url:KOFIA212+'view.do?seq=1',referer:KOFIA212+'down.do?seq=1'})).statusCode,400);
+  assert.equal(calls.length,valid.length);
 });
 
 test('KOFIA17 authentication, partial HTTP and stream failures never return a valid hash',async()=>{

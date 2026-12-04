@@ -39,16 +39,16 @@ class SharedCollectionTests(unittest.TestCase):
 
     def test_healthy_and_non_short_read_failures_do_not_select_seoul(self):
         root=shared.CHANNELS['kofia_17']
-        for error in (None,TimeoutError('offline'),ssl.SSLError('TLS'),subprocess.CalledProcessError(22,['curl'])):
+        for error in (None,ssl.SSLError('TLS'),subprocess.CalledProcessError(22,['curl']),HTTPError(root,404,'nf',{},None)):
             budget=shared._FetchRetryBudget(('kofia_17',));budget.channel='kofia_17'
             with self.subTest(error=error), patch.dict(shared.os.environ,{'LP_SOURCE_WORKER_TOKEN':'test-token'}), \
-                 patch.object(shared,'fetch_kofia_listing') as seoul, \
+                 patch.object(shared,'fetch_kofia_listing') as seoul, patch.object(shared,'fetch_kofia') as block, \
                  patch.object(shared,'_fetch_bytes_once',side_effect=error,return_value=b'<html>complete</html>'), \
                  patch.object(shared.time,'sleep'):
                 if error:
                     with self.assertRaises(type(error)):shared.fetch_bytes(root,html_kind='listing',retry_budget=budget)
                 else:shared.fetch_bytes(root,html_kind='listing',retry_budget=budget)
-                seoul.assert_not_called()
+                seoul.assert_not_called();block.assert_not_called()
 
     def test_seoul_never_bypasses_exhausted_budget_or_http10_tls_failure(self):
         root=shared.CHANNELS['kofia_17']
@@ -80,6 +80,59 @@ class SharedCollectionTests(unittest.TestCase):
              patch.object(shared,'fetch_kofia_listing') as seoul,patch.object(shared.time,'sleep'):
             with self.assertRaises(shared.IncompleteHTML):shared.fetch_bytes(KOFIA,html_kind='listing',retry_budget=budget)
         seoul.assert_not_called()
+
+    def test_kofia_runner_block_reads_seoul_once_then_rest_of_run(self):
+        # B-8b: an observed time-out/refusal moves this and later KOFIA reads to Seoul.
+        detail='https://www.kofia.or.kr/brd/m_212/view.do?seq=27'
+        attachment='https://www.kofia.or.kr/brd/m_212/down.do?seq=27&file_seq=1'
+        for error in (TimeoutError('timed out'),URLError(TimeoutError('timed out')),URLError('timed out'),
+                      subprocess.CalledProcessError(28,['curl']),subprocess.CalledProcessError(7,['curl']),
+                      ConnectionRefusedError('refused')):
+            budget=shared._FetchRetryBudget(('kofia_212',));budget.channel='kofia_212'
+            with self.subTest(error=error), patch.dict(shared.os.environ,{'LP_SOURCE_WORKER_TOKEN':'test-token'}), \
+                 patch.object(shared,'_fetch_bytes_once',side_effect=error) as runner, \
+                 patch.object(shared,'fetch_kofia',side_effect=[b'<html>list</html>',b'<html>detail</html>',b'%PDF-1.7']) as seoul, \
+                 patch.object(shared.time,'sleep') as sleep:
+                self.assertEqual(shared.fetch_bytes(KOFIA,html_kind='listing',retry_budget=budget),b'<html>list</html>')
+                self.assertEqual(shared.fetch_bytes(detail,html_kind='detail',retry_budget=budget),b'<html>detail</html>')
+                self.assertEqual(shared.fetch_bytes(attachment,detail,retry_budget=budget),b'%PDF-1.7')
+            self.assertEqual(runner.call_count,1);sleep.assert_not_called()
+            self.assertEqual([c.args for c in seoul.call_args_list],
+                             [(KOFIA,None,'test-token'),(detail,None,'test-token'),(attachment,detail,'test-token')])
+            self.assertEqual(budget.remaining,4)
+            self.assertEqual(budget.events[0]['stop_reason'],'runner_block')
+            self.assertTrue(all(e['runner_block_recovery'] and e['regional_recovery'] for e in budget.events[1:]))
+            self.assertNotIn('test-token',str(budget.events))
+
+    def test_kofia_runner_block_needs_token_budget_and_board_route(self):
+        cases=[('',KOFIA,True),('test-token','https://www.kofia.or.kr/brd/m_95/view.do?seq=1',True),
+               ('test-token',KOFIA,False)]
+        for token,url,with_budget in cases:
+            budget=shared._FetchRetryBudget(('kofia_212',)) if with_budget else None
+            if budget:budget.channel='kofia_212'
+            with self.subTest(token=token,url=url), patch.dict(shared.os.environ,{'LP_SOURCE_WORKER_TOKEN':token}), \
+                 patch.object(shared,'_fetch_bytes_once',side_effect=TimeoutError('timed out')), \
+                 patch.object(shared,'fetch_kofia') as seoul,patch.object(shared.time,'sleep'):
+                with self.assertRaises(TimeoutError):shared.fetch_bytes(url,html_kind='listing',retry_budget=budget)
+                seoul.assert_not_called()
+
+    def test_kofia_seoul_failure_or_partial_html_is_held_without_runner_retry(self):
+        for result in (ValueError('regional KOFIA source unavailable HTTP 502'),b'<html>partial'):
+            budget=shared._FetchRetryBudget(('kofia_212',));budget.channel='kofia_212'
+            with self.subTest(result=result), patch.dict(shared.os.environ,{'LP_SOURCE_WORKER_TOKEN':'test-token'}), \
+                 patch.object(shared,'_fetch_bytes_once',side_effect=TimeoutError('timed out')) as runner, \
+                 patch.object(shared,'fetch_kofia',side_effect=[result]) as seoul,patch.object(shared.time,'sleep'):
+                with self.assertRaises(Exception):shared.fetch_bytes(KOFIA,html_kind='listing',retry_budget=budget)
+            self.assertEqual((runner.call_count,seoul.call_count),(1,1))
+            self.assertEqual(budget.events[-1]['stop_reason'],'regional_failed')
+
+    def test_kofia_seoul_referer_is_dropped_when_not_an_allowed_route(self):
+        budget=shared._FetchRetryBudget(('kofia_212',));budget.channel='kofia_212';budget.kofia_blocked=True
+        url='https://www.kofia.or.kr/brd/m_212/down.do?seq=1'
+        with patch.dict(shared.os.environ,{'LP_SOURCE_WORKER_TOKEN':'test-token'}), \
+             patch.object(shared,'fetch_kofia',return_value=b'%PDF') as seoul:
+            shared.fetch_bytes(url,'https://evil.example/',retry_budget=budget)
+        self.assertEqual(seoul.call_args.args,(url,None,'test-token'))
 
     def test_kofia17_listing_prefers_identity_curl_without_urllib(self):
         complete=b'<html><table><tr><td><a href="view.do?seq=987">verified</a></td></tr></table></html>'

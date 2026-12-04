@@ -26,10 +26,10 @@ from urllib.request import Request, HTTPRedirectHandler, build_opener
 
 try:
     from .lp_transport_errors import transient_dns
-    from .lp_regional_transport import fetch_kofia_listing
+    from .lp_regional_transport import fetch_kofia_listing, fetch_kofia, kofia_url
 except ImportError:
     from lp_transport_errors import transient_dns
-    from lp_regional_transport import fetch_kofia_listing
+    from lp_regional_transport import fetch_kofia_listing, fetch_kofia, kofia_url
 
 ROOT = Path(__file__).resolve().parents[3]
 CHANNELS = {
@@ -358,6 +358,7 @@ class _FetchRetryBudget:
         self.events = []
         self.kofia17_http10 = False
         self.kofia17_regional = False
+        self.kofia_blocked = False
 
     def consume(self, kind=None):
         if self.remaining == 0:
@@ -372,17 +373,51 @@ class _FetchRetryBudget:
     def finish(self, channel):
         self.reserved.pop(channel, None)
 
-    def record(self, url, kind, attempt, *, error=None, retry=False, reason=None, http10=False, regional=False):
+    def record(self, url, kind, attempt, *, error=None, retry=False, reason=None, http10=False, regional=False,
+               block=False):
         event = dict(source_channel=self.channel, url=url, kind=kind or 'attachment',
                      attempt=attempt + 1, outcome='error' if error else 'ok',
                      retry=retry, remaining=self.remaining,
                      reserved=dict(self.reserved), framing_recovery=http10, regional_recovery=regional)
+        if block:
+            event['runner_block_recovery'] = True
         if error is not None:
             event['error_type'] = type(error).__name__
             if isinstance(error, subprocess.CalledProcessError):event['curl_exit'] = error.returncode
             if isinstance(error, HTTPError):event['http_status'] = error.code
         if reason:event['stop_reason'] = reason
         self.events.append(event)
+
+
+KOFIA_BLOCK_PATH = re.compile(r'/brd/m_(?:17|212)/(?:list|view|down)\.do')
+
+
+def _runner_block(error):
+    """Connect/read time-outs or refusals: the KOFIA runner block seen since 11/27 (B-8b)."""
+    if isinstance(error, HTTPError):
+        return False
+    if isinstance(error, URLError):
+        return _runner_block(error.reason) or 'timed out' in str(error.reason)
+    if isinstance(error, subprocess.CalledProcessError):
+        return error.returncode in {7, 28}
+    return isinstance(error, (TimeoutError, ConnectionRefusedError, ConnectionResetError, subprocess.TimeoutExpired))
+
+
+def _kofia_seoul(url, referer, token, html_kind, budget, attempt):
+    """One Seoul read for a KOFIA route; incomplete or refused bytes stay a hold."""
+    try:
+        kofia_url(referer, referer=True)
+    except ValueError:
+        referer = None
+    try:
+        raw = fetch_kofia(url, referer, token)
+        if html_kind:
+            _complete_html(raw, html_kind)
+    except Exception as error:
+        budget.record(url, html_kind, attempt, error=error, reason='regional_failed', regional=True, block=True)
+        raise
+    budget.record(url, html_kind, attempt, regional=True, block=True)
+    return raw
 
 
 def fetch_bytes(url, referer=None, *, retry_budget=None, html_kind=None):
@@ -396,6 +431,12 @@ def fetch_bytes(url, referer=None, *, retry_budget=None, html_kind=None):
     http10=bool(kofia17 and retry_budget is not None and retry_budget.kofia17_http10)
     token=os.environ.get('LP_SOURCE_WORKER_TOKEN','')
     regional=bool(kofia17 and token and retry_budget is not None and retry_budget.kofia17_regional)
+    # B-8b (12/4 user decision): after an observed runner time-out/refusal on KOFIA,
+    # that request and the rest of this run's KOFIA m_17/m_212 reads go through Seoul.
+    block_route=bool(parsed.scheme=='https' and parsed.netloc=='www.kofia.or.kr' and token
+                     and retry_budget is not None and KOFIA_BLOCK_PATH.fullmatch(parsed.path))
+    if block_route and retry_budget.kofia_blocked:
+        return _kofia_seoul(url, referer, token, html_kind, retry_budget, 0)
     for attempt in range(3):
         try:
             if regional:
@@ -410,6 +451,10 @@ def fetch_bytes(url, referer=None, *, retry_budget=None, html_kind=None):
                 elif http10:retry_budget.kofia17_http10=True
             return raw
         except Exception as error:
+            if block_route and not regional and _runner_block(error):
+                retry_budget.record(url, html_kind, attempt, error=error, reason='runner_block')
+                retry_budget.kofia_blocked = True
+                return _kofia_seoul(url, referer, token, html_kind, retry_budget, attempt + 1)
             reason = ('regional_failed' if regional else 'per_request_limit' if attempt == 2 else
                       'non_transient' if not _transient_fetch_error(error) else
                       'reserved_or_exhausted_budget' if retry_budget is not None and not retry_budget.consume(html_kind) else None)

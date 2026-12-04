@@ -56,4 +56,27 @@ class KofiaTransportTests(unittest.TestCase):
                 self.assertEqual(receipt.read.call_args.args[0],relay.MAX_BYTES+1)
 
 
+    def test_b8b_board_routes_allow_only_m17_m212_listing_detail_and_attachment(self):
+        board='https://www.kofia.or.kr/brd/m_212/'
+        listq='company_cd=&company_nm=&itm_seq_1=0&itm_seq_2=0&multi_itm_seq=0'
+        detail=board+'view.do?'+listq+'&seq=95&srchFr=&srchTo=&srchTp=&srchWord='
+        valid=[(board+'list.do',None),(ROOT+'?'+urlencode(QUERY).replace('page=2','page=3'),ROOT),
+               (board+'view.do?seq=27',None),(detail,board+'list.do'),(detail+'&page=1',None),
+               (board+'down.do?seq=27&file_seq=1',board+'view.do?seq=27'),(board+'down.do?seq=27',detail)]
+        for url,referer in valid:
+            with self.subTest(url=url),patch.object(relay,'build_opener') as opener:
+                opener.return_value.open.return_value=self.response()
+                relay.fetch_kofia(url,referer,'test-token')
+                self.assertEqual(json.loads(opener.return_value.open.call_args.args[0].data)['url'],url)
+        bad=[(board+'view.do',None),(board+'view.do?seq=1&seq=2',None),(board+'view.do?seq=1&srchWord=PE',None),
+             (detail+'&page=4',None),(detail.replace('multi_itm_seq=0','multi_itm_seq=1'),None),
+             (board+'down.do?seq=1&file_seq=x',None),(board+'down.do?file_seq=1',None),(board+'write.do?seq=1',None),
+             ('https://www.kofia.or.kr/brd/m_95/view.do?seq=1',None),(board+'view.do?seq=1#x',None),
+             (board.replace('/brd/','/brd/%2e%2e/brd/')+'view.do?seq=1',None),(board+'../m_212/view.do?seq=1',None),
+             (board+'view.do?seq=1',board+'down.do?seq=1'),(board+'view.do?seq=1','https://evil.example/')]
+        with patch.object(relay,'build_opener') as opener:
+            for url,referer in bad:
+                with self.subTest(url=url,referer=referer),self.assertRaises(ValueError):relay.fetch_kofia(url,referer,'test-token')
+            opener.assert_not_called()
+
 if __name__=='__main__':unittest.main()

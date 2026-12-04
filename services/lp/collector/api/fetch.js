@@ -18,7 +18,7 @@ function authorized(req) {
 
 function officialUrl(value, referer = false) {
   if (typeof value === 'string' && /^https:\/\/www\.sema\.or\.kr(?::443)?\//.test(value)) return sema.officialUrl(value, referer);
-  if (typeof value === 'string' && /^https:\/\/www\.kofia\.or\.kr(?::443)?\//.test(value)) return kofia.officialUrl(value);
+  if (typeof value === 'string' && /^https:\/\/www\.kofia\.or\.kr(?::443)?\//.test(value)) return kofia.officialUrl(value, referer);
   if (typeof value === 'string' && /^https:\/\/www\.cu\.co\.kr(?::443)?\//.test(value)) return cu.officialUrl(value, referer);
   if (typeof value === 'string' && /^https:\/\/www\.kfinco\.co\.kr(?::443)?\//.test(value)) return kfinco.officialUrl(value, referer);
   if (typeof value !== 'string' || value.length > 4096 || /[\x00-\x20\x7f\\#]/.test(value) ||

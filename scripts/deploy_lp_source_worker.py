@@ -75,7 +75,7 @@ def main():
             if attempt==7:raise RuntimeError('Source worker health verification failed') from None
             time.sleep(3)
     sys.path.insert(0,str(ROOT))
-    from services.lp.src.lp_regional_transport import fetch_kfcc, fetch_kfinco, fetch_cu, fetch_kofia_listing, fetch_sema
+    from services.lp.src.lp_regional_transport import fetch_kfcc, fetch_kfinco, fetch_cu, fetch_kofia_listing, fetch_sema, fetch_kofia
     from services.lp.src.collect_shared_lp_notices import CHANNELS, _complete_html, parse_listing as association_rows
     from services.lp.src.discover_kfinco_originals import LIST_URL, listing
     from services.lp.src.collect_lp_institution_boards import load_configs,listing_urls
@@ -124,7 +124,22 @@ def main():
                       'bytes':len(sema_raw),'sha256':hashlib.sha256(sema_raw).hexdigest()}
     except Exception as error:
         sema_receipt={'error':str(error)[:200]}
-    print(json.dumps({'cu_audit_listing_rows':cu_audit_rows,'sema_listing':sema_receipt,'service':'lp-source-worker','region':health['region'],'release':release,
+    # B-8b: KOFIA m_212 listing and its first detail in Seoul, reported (not required)
+    # with the observed detail query keys so the allow-list can be checked against the site.
+    kofia212_receipt={}
+    try:
+        from urllib.parse import urlsplit, parse_qsl
+        from services.lp.src.collect_shared_lp_notices import parse_detail
+        k212=CHANNELS['kofia_212'];k212_raw=fetch_kofia(k212,None,token)
+        k212_rows,_=association_rows(_complete_html(k212_raw,'listing'),k212,'kofia_212')
+        kofia212_receipt.update(rows=len(k212_rows),bytes=len(k212_raw))
+        if k212_rows:
+            first=k212_rows[0]['url'];kofia212_receipt['detail_query_keys']=sorted(k for k,_ in parse_qsl(urlsplit(first).query,keep_blank_values=True))
+            detail=parse_detail(_complete_html(fetch_kofia(first,k212,token),'detail'),first,'kofia_212')
+            kofia212_receipt.update(detail_title=bool(detail['title']),detail_attachments=len(detail['attachments']))
+    except Exception as error:
+        kofia212_receipt['error']=str(error)[:200]
+    print(json.dumps({'cu_audit_listing_rows':cu_audit_rows,'sema_listing':sema_receipt,'kofia212':kofia212_receipt,'service':'lp-source-worker','region':health['region'],'release':release,
         'kofia_listing_pages':kofia_receipts,
         'url':BASE,'verified_cu_listing_rows':len(cu_rows),'cu_bytes':len(cu_raw),
         'verified_kfinco_listing_rows':len(kfinco_rows),'kfinco_bytes':len(kfinco_raw),
