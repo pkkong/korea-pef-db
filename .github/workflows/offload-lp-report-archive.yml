@@ -5,12 +5,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: inspect, offload (DB reports), offload-storage (Storage archives), verify, restore
+        description: inspect, offload (DB reports), offload-storage (Storage archives), purge-storage (delete verified Storage copies), verify, restore
         type: choice
-        options: [inspect, offload, offload-storage, verify, restore]
+        options: [inspect, offload, offload-storage, purge-storage, verify, restore]
         default: inspect
       limit:
-        description: Maximum reports per batch (1-50)
+        description: Maximum reports per batch (1-50; purge-storage 1-200)
         type: string
         default: '10'
       run_id:
@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v6
         with:

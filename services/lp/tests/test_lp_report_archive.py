@@ -412,3 +412,22 @@ class ProductionChunkThresholdTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+
+class ArchiveDeletionTests(unittest.TestCase):
+    def test_delete_objects_accepts_only_archive_names_and_checks_response(self):
+        calls=[]
+        def transport(method,url,headers,body,limit,timeout):
+            calls.append((method,url,json.loads(body)))
+            return 200,json.dumps([{'name':n} for n in json.loads(body)['prefixes']]).encode()
+        store=a.ArchiveStore(ORIGIN,'key',transport)
+        names=['runs/r1/'+'0'*64+'.manifest.json.gz','chunks/'+'1'*64+'.txt.gz']
+        self.assertEqual(store.delete_objects(names),2)
+        self.assertEqual(calls[0][0],'DELETE');self.assertTrue(calls[0][1].endswith('/storage/v1/object/'+a.BUCKET))
+        for bad in ['chunks/x.txt.gz','runs/../x','other/'+'0'*64+'.json.gz','runs/r1/','']:
+            with self.assertRaises(a.ArchiveError):store.delete_objects([bad])
+        def wrong(method,url,headers,body,limit,timeout):
+            return 200,json.dumps([{'name':'chunks/'+'9'*64+'.txt.gz'}]).encode()
+        with self.assertRaises(a.ArchiveError):a.ArchiveStore(ORIGIN,'key',wrong).delete_objects(names)
+        with self.assertRaises(a.ArchiveError):
+            a.ArchiveStore(ORIGIN,'key',lambda *x:(403,b'{}')).delete_objects(names)

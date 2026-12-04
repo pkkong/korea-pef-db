@@ -136,6 +136,94 @@ class OffloadScriptTests(unittest.TestCase):
             self.assertEqual(script.replace_row('current', '1', {'x': 1}), 'protected')
         self.assertFalse(any('UPDATE' in str(call) for call in conn.execute.call_args_list))
 
+    def _purge_fixture(self, busy=False):
+        fake = FakeGitHub(release_exists=True)
+        store = off.ReleaseStore('pkkong/korea-pef-db', 'token-x', fake)
+        blob, descriptor = off.seal('old', REPORT, KEY)
+        asset_id = store.upload(7, descriptor['asset_name'], blob)
+        stub = off.make_stub('old', descriptor, repository=store.repository, asset_id=asset_id)
+        sha = '0' * 64
+        objects = {f'runs/old/{sha}.manifest.json.gz': 10, f'runs/kept/{sha}.manifest.json.gz': 20,
+                   'chunks/' + 'a' * 64 + '.txt.gz': 30, 'chunks/' + 'b' * 64 + '.txt.gz': 40, 'other/file': 5}
+        archive = MagicMock()
+        archive.referenced_objects.return_value = {f'runs/kept/{sha}.manifest.json.gz', 'chunks/' + 'b' * 64 + '.txt.gz'}
+        archive.delete_objects.side_effect = lambda names: len(names)
+        remaining = dict(objects)
+
+        def listing(bucket):
+            return dict(remaining)
+
+        def delete(names):
+            for name in names:
+                remaining.pop(name)
+            return len(names)
+        archive.delete_objects.side_effect = delete
+        patches = [patch.object(script, 'storage_maintenance_busy', return_value=busy),
+                   patch.object(script, 'inspect', return_value=dict(snapshot([]), storage_bytes=1)),
+                   patch.object(script, 'storage_objects', side_effect=listing),
+                   patch.object(script, 'archive_stub_rows', return_value=[('kept', {'_lp_report_archive': {}})]),
+                   patch('services.lp.src.lp_report_archive.validate_locator', return_value={}),
+                   patch.object(script, 'offloaded_rows', return_value=[('old', stub)]),
+                   patch.object(script, 'load_key', return_value=KEY)]
+        return store, archive, remaining, patches
+
+    def test_purge_deletes_only_verified_offloaded_runs_and_unreferenced_chunks(self):
+        store, archive, remaining, patches = self._purge_fixture()
+        for item in patches:
+            item.start()
+        try:
+            result = script.purge_storage(store, archive, limit=10)
+        finally:
+            for item in patches:
+                item.stop()
+        self.assertEqual(result['verified_runs'], ['old'])
+        self.assertEqual((result['deleted_run_objects'], result['deleted_chunks']), (1, 1))
+        self.assertEqual(sorted(remaining), sorted(['runs/kept/' + '0' * 64 + '.manifest.json.gz',
+                                                   'chunks/' + 'b' * 64 + '.txt.gz', 'other/file']))
+
+    def test_purge_refuses_while_storage_maintenance_runs(self):
+        store, archive, remaining, patches = self._purge_fixture(busy=True)
+        for item in patches:
+            item.start()
+        try:
+            with self.assertRaises(script.MaintenanceError):
+                script.purge_storage(store, archive)
+        finally:
+            for item in patches:
+                item.stop()
+        archive.delete_objects.assert_not_called()
+
+    def test_purge_keeps_storage_copy_when_release_asset_is_bad(self):
+        store, archive, remaining, patches = self._purge_fixture()
+        for item in patches:
+            item.start()
+        try:
+            with patch.object(store, 'download', return_value=b'tampered'):
+                with self.assertRaises(off.OffloadError):
+                    script.purge_storage(store, archive)
+        finally:
+            for item in patches:
+                item.stop()
+        archive.delete_objects.assert_not_called()
+        self.assertEqual(len(remaining), 5)
+
+    def test_purge_keeps_chunks_while_unverified_runs_remain(self):
+        store, archive, remaining, patches = self._purge_fixture()
+        sha = '0' * 64
+        remaining['runs/zz-later/' + sha + '.manifest.json.gz'] = 7
+        for item in patches:
+            item.start()
+        rows = patch.object(script, 'offloaded_rows', return_value=[
+            ('old', script.offloaded_rows.return_value[0][1]), ('zz-later', script.offloaded_rows.return_value[0][1])])
+        try:
+            with rows:
+                result = script.purge_storage(store, archive, limit=1)
+        finally:
+            for item in patches:
+                item.stop()
+        self.assertEqual((result['remaining_runs'], result['deleted_chunks']), (1, 0))
+        self.assertIn('chunks/' + 'a' * 64 + '.txt.gz', remaining)
+
     def test_workflow_is_manual_and_scoped(self):
         from pathlib import Path
         text = (Path(__file__).resolve().parents[3] / '.github/workflows/offload-lp-report-archive.yml').read_text()
@@ -145,6 +233,8 @@ class OffloadScriptTests(unittest.TestCase):
         self.assertIn('permissions:\n  contents: read', text)
         self.assertIn('persist-credentials: false', text)
         self.assertIn('group: lp-program-collection', text)
+        self.assertIn('purge-storage', text)
+        self.assertIn('actions: read', text)
 
 
 if __name__ == '__main__':

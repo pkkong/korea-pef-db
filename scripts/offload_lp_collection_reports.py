@@ -6,14 +6,18 @@ store, keeping only a locator and hashes in Supabase. The repository is public,
 so reports are sealed (AES-256-GCM) with a key held only in the private LP
 database before upload, read back, decrypted and hash-checked before the
 database row is replaced by a small locator. Protected rows (latest reports and
-the published run) are never moved. This script never deletes a Storage object,
-a release asset, a report row, a review decision or a published page.
+the published run) are never moved. This script never deletes a release asset,
+a report row, a review decision or a published page. Only ``purge-storage``
+deletes Supabase Storage archive objects, and only for reports already moved to
+verified release assets (see that function).
 
 Modes:
   inspect          sizes and candidates (read only)
   offload          full JSONB reports still in the database -> release assets
   offload-storage  reports archived in Supabase Storage -> release assets
-                   (Storage objects are kept; deleting them is a later, separate step)
+                   (Storage objects are kept; deleting them is purge-storage)
+  purge-storage    re-verify offloaded reports, then delete their Storage objects
+                   and chunks no remaining Storage archive references
   verify           download, decrypt and hash-check every offloaded report
   restore          put one offloaded report (exact --run-id) back into the database
 """
@@ -183,6 +187,112 @@ def verify(release_store, *, limit=200):
     return {'checked_at': datetime.now(timezone.utc).isoformat(), 'verified': results}
 
 
+MAINTAIN_WORKFLOW = 'maintain-lp-report-storage.yml'
+_STORAGE_LIST_SQL = ('SELECT name,COALESCE(CASE WHEN metadata->>\'size\' ~ \'^[0-9]+$\' '
+                     'THEN (metadata->>\'size\')::bigint END,0) FROM storage.objects '
+                     'WHERE bucket_id=%s ORDER BY name LIMIT 200001')
+
+
+def storage_objects(bucket):
+    with connect() as conn:
+        readonly(conn)
+        rows = conn.execute(_STORAGE_LIST_SQL, (bucket,)).fetchall()
+    if len(rows) > 200000:
+        raise MaintenanceError('Storage inventory exceeds bounded size')
+    return {row[0]: int(row[1]) for row in rows}
+
+
+def archive_stub_rows():
+    with connect() as conn:
+        readonly(conn)
+        rows = conn.execute(
+            f"SELECT run_id,report FROM {TABLE} WHERE CASE WHEN pg_column_size(report)<=%s THEN report ? '_lp_report_archive' ELSE false END "
+            'ORDER BY collected_at,run_id LIMIT 5001', (MIN_REPORT_BYTES,)).fetchall()
+    if len(rows) > 5000:
+        raise MaintenanceError('Archive inventory exceeds bounded size')
+    return rows
+
+
+def storage_maintenance_busy(release_store):
+    """True when a Storage archive run could be writing or reusing chunks right now."""
+    for status in ('in_progress', 'queued', 'waiting', 'pending', 'requested'):
+        runs = release_store._json('GET', f'/repos/{release_store.repository}/actions/workflows/'
+                                   f'{MAINTAIN_WORKFLOW}/runs?status={status}&per_page=5')
+        if not isinstance(runs, dict) or type(runs.get('total_count')) is not int:
+            raise MaintenanceError('Could not confirm that Storage maintenance is idle')
+        if runs['total_count']:
+            return True
+    return False
+
+
+def purge_storage(release_store, archive_store, *, limit=50):
+    """Delete Storage copies of reports that already live in verified release assets.
+
+    Order: refuse while Storage maintenance runs; collect every object the remaining
+    Storage archive locators need (manifests and chunks); for at most ``limit``
+    offloaded runs, download and decrypt the release asset and compare hashes, then
+    delete only that run's ``runs/<id>/`` objects. Unreferenced ``chunks/`` are
+    deleted only once no unverified offloaded run still has Storage objects, so a
+    bad asset never loses its last copy. Objects with unknown names are kept.
+    """
+    from services.lp.src.lp_report_archive import BUCKET, validate_locator
+    if type(limit) is not int or not 1 <= limit <= 200:
+        raise MaintenanceError('Purge batch must contain one to two hundred reports')
+    if storage_maintenance_busy(release_store):
+        raise MaintenanceError('Storage maintenance is running; nothing deleted')
+    before = inspect()
+    objects = storage_objects(BUCKET)
+    archived = archive_stub_rows()
+    archived_ids = {run_id for run_id, _ in archived}
+    referenced = set()
+    for run_id, stub in archived:
+        validate_locator(stub, run_id)
+        referenced |= archive_store.referenced_objects(stub)
+    missing = sorted(path for path in referenced if path not in objects)
+    if missing:
+        raise MaintenanceError(f'{len(missing)} referenced Storage archive objects are already missing; nothing deleted')
+    offloaded = dict(offloaded_rows())
+    by_run = {}
+    for name in objects:
+        parts = name.split('/')
+        if len(parts) == 3 and parts[0] == 'runs' and parts[1] in offloaded and parts[1] not in archived_ids \
+                and name not in referenced:
+            by_run.setdefault(parts[1], []).append(name)
+    keys, verified, deleted_runs, freed = {}, [], 0, 0
+    for run_id in sorted(by_run)[:limit]:
+        meta = off.validate_stub(offloaded[run_id], run_id)
+        if meta['repository'] != release_store.repository:
+            raise MaintenanceError('Offloaded report points at another repository')
+        key = keys.get(meta['key_id']) or keys.setdefault(meta['key_id'], load_key(meta['key_id']))
+        off.open_blob(run_id, release_store.download(meta['asset_id'], meta['blob_bytes']), meta, key)
+        deleted_runs += archive_store.delete_objects(by_run[run_id])
+        freed += sum(objects[name] for name in by_run[run_id])
+        verified.append(run_id)
+        print(json.dumps({'lp_purge_progress': {'run_id': run_id, 'objects': len(by_run[run_id])}}),
+              file=sys.stderr, flush=True)
+    remaining_runs = sorted(set(by_run) - set(verified))
+    orphan_chunks = sorted(name for name in objects if name.startswith('chunks/') and name not in referenced)
+    deleted_chunks = 0
+    if not remaining_runs and orphan_chunks:
+        if storage_maintenance_busy(release_store):
+            raise MaintenanceError('Storage maintenance started; run objects deleted, chunks kept')
+        deleted_chunks = archive_store.delete_objects(orphan_chunks)
+        freed += sum(objects[name] for name in orphan_chunks)
+    after_objects = storage_objects(BUCKET)
+    lost = sorted(path for path in referenced if path not in after_objects)
+    if lost:
+        raise MaintenanceError(f'{len(lost)} referenced Storage archive objects disappeared during purge')
+    after = inspect()
+    if before['published'] != after['published'] or before['reviews'] != after['reviews']:
+        raise MaintenanceError('Public state or review decisions changed during purge')
+    unknown = sum(1 for name in after_objects if not name.startswith(('runs/', 'chunks/')))
+    return {'verified_runs': verified, 'remaining_runs': len(remaining_runs), 'deleted_run_objects': deleted_runs,
+            'deleted_chunks': deleted_chunks, 'kept_referenced_objects': len(referenced),
+            'kept_unknown_objects': unknown, 'freed_bytes': freed,
+            'bucket_bytes_before': sum(objects.values()), 'bucket_bytes_after': sum(after_objects.values()),
+            'storage_bytes_after': after['storage_bytes']}
+
+
 def restore(release_store, run_id):
     before = inspect()
     stub, revision = read_report(run_id)
@@ -200,7 +310,7 @@ def restore(release_store, run_id):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--mode', choices=['inspect', 'offload', 'offload-storage', 'verify', 'restore'], default='inspect')
+    parser.add_argument('--mode', choices=['inspect', 'offload', 'offload-storage', 'purge-storage', 'verify', 'restore'], default='inspect')
     parser.add_argument('--keep', type=int, default=3)
     parser.add_argument('--limit', type=int, default=10)
     parser.add_argument('--run-id')
@@ -219,6 +329,10 @@ def main():
                 archive_store = ArchiveStore(os.environ['SUPABASE_URL'], os.environ['SUPABASE_SERVICE_ROLE_KEY'],
                                              cache_bytes=64 * 1024 * 1024)
                 result = offload(store, source='storage', keep=args.keep, limit=args.limit, archive_store=archive_store)
+            elif args.mode == 'purge-storage':
+                from services.lp.src.lp_report_archive import ArchiveStore
+                archive_store = ArchiveStore(os.environ['SUPABASE_URL'], os.environ['SUPABASE_SERVICE_ROLE_KEY'])
+                result = purge_storage(store, archive_store, limit=args.limit)
             elif args.mode == 'verify':
                 result = verify(store, limit=max(args.limit, 200))
             else:

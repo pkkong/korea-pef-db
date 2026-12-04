@@ -2,7 +2,9 @@
 
 Injected transport: (method, url, headers, body, max_bytes, timeout) ->
 (status_code, response_bytes). The default transport rejects all redirects.
-This module never changes a database or deletes an object/report.
+This module never changes a database. The only deletion is
+``ArchiveStore.delete_objects``, used by the S-2 purge step after the same
+reports were moved to sealed release assets and verified there.
 """
 from __future__ import annotations
 import base64
@@ -374,6 +376,50 @@ class ArchiveStore:
             return status
         raise ArchiveError('archive is not proven inaccessible to public readers')
 
+    def referenced_objects(self, stub):
+        """Object paths one archive locator needs: its manifest and, for v2, its chunks."""
+        descriptor = validate_locator(stub)
+        paths = {descriptor['object_path']}
+        if descriptor['version'] == 2:
+            raw = _unpack(self._download(descriptor), descriptor, MAX_RAW_BYTES)
+            try:
+                manifest = json.loads(raw.decode('utf-8'))
+            except (ValueError, UnicodeError, RecursionError):
+                raise ArchiveError('invalid archive manifest JSON') from None
+            refs = manifest.get('chunks') if isinstance(manifest, dict) else None
+            if not isinstance(refs, list) or len(refs) > MAX_CHUNK_REFS:
+                raise ArchiveError('invalid archive skeleton or references')
+            for ref in refs:
+                if not isinstance(ref, dict) or not isinstance(ref.get('object_path'), str) \
+                        or not _CHUNK_PATH.fullmatch(ref['object_path']):
+                    raise ArchiveError('invalid chunk reference schema')
+                paths.add(ref['object_path'])
+        return paths
+
+    def delete_objects(self, paths):
+        """Delete exact archive object names (runs/... manifests or chunks/...), 100 per call."""
+        names = sorted(set(paths))
+        for name in names:
+            if not isinstance(name, str) or not (_RUN_OBJECT.fullmatch(name) or _CHUNK_PATH.fullmatch(name)):
+                raise ArchiveError('refusing to delete a non-archive object name')
+        deleted = 0
+        for start in range(0, len(names), 100):
+            batch = names[start:start + 100]
+            status, raw = self._request('DELETE', '/storage/v1/object/' + BUCKET,
+                                        json.dumps({'prefixes': batch}).encode(), limit=4 * 1024 * 1024,
+                                        extra={'Content-Type': 'application/json'})
+            if status != 200:
+                raise _safe_http_failure('archive object deletion failed', status, raw)
+            try:
+                result = json.loads(raw)
+            except (ValueError, UnicodeError):
+                raise ArchiveError('invalid archive deletion response') from None
+            if not isinstance(result, list) or any(not isinstance(item, dict) or item.get('name') not in batch
+                                                   for item in result):
+                raise ArchiveError('archive deletion response names unexpected objects')
+            deleted += len(result)
+        return deleted
+
     def restore(self, stub):
         descriptor = validate_locator(stub)
         self.ensure_private_bucket()
@@ -388,6 +434,8 @@ CHUNK_THRESHOLD = 256 * 1024
 MAX_CHUNK_REFS = 10000
 MAX_PATH_DEPTH = 100
 _CHUNK_FIELDS = {'raw_sha256','gzip_sha256','raw_bytes','gzip_bytes'}
+_CHUNK_PATH = re.compile(r'chunks/[0-9a-f]{64}\.txt\.gz')
+_RUN_OBJECT = re.compile(r'runs/[A-Za-z0-9][A-Za-z0-9_-]{0,127}/[0-9a-f]{64}(?:\.manifest)?\.json\.gz')
 
 def _chunk_metadata(meta):
     if not isinstance(meta,dict) or set(meta)!=_CHUNK_FIELDS:raise ArchiveError('invalid chunk metadata')
