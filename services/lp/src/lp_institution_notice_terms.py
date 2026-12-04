@@ -335,6 +335,7 @@ def extract_terms(n):
     evidence = result.setdefault('extraction_evidence', {})
     totals, counts, per_fund, deadlines = set(), set(), set(), set()
     dates_only, dated_quotes = set(), []
+    submit_deadlines, submit_quotes = set(), []
     mixed = bool(re.search(r'PE\s*[·,/]\s*VC|PE.*VC', n['title'], re.I))
     kdb_vehicles_sources = {url for url, text, _ in sources if n.get('institution_id') == 'kdb' and kdb_joint_size_offering(text)}
     kdb_joint = bool(kdb_vehicles_sources)
@@ -451,6 +452,15 @@ def extract_terms(n):
         if re.search(labels + r"\s*[:：]*\s*[’'‘]?(?:20\d{2}|\d{2})[.년]\d{1,2}[.월]\d{2,4}:\d{2}", date_text):
             result.pop('deadline', None)
             result['deadline_error'] = '접수 날짜와 시각 경계 불명확'
+        # "제안서 접수 : `20년 9월 8일(화) 16:00까지" (과기공 2020 일정 표): a submission line that
+        # ends at one date-time. Used only when no labelled deadline was read at all.
+        submit = (r"제안서접수\s*[:：]\s*[`’'‘]?(20\d{2}|\d{2})[.년]\s*(\d{1,2})[.월]\s*(\d{1,2})[.일]?\s*"
+                  r'(?:\([월화수목금토일](?:요일)?\)\s*)?(오후|오전)?\s*(\d{1,2})(?::(\d{2})|시)까지')
+        for m in re.finditer(submit, date_text):
+            hour = int(m[5]) % 12 + 12 if m[4]=='오후' else (0 if m[4]=='오전' and m[5]=='12' else int(m[5]))
+            year = int(m[1]) if len(m[1]) == 4 else 2000 + int(m[1])
+            submit_deadlines.add(datetime(year,int(m[2]),int(m[3]),hour,int(m[6] or 0)).isoformat() + '+09:00')
+            submit_quotes.append({'source_url': url, 'sha256': sha, 'quote': m[0]})
         # A direct/quick-delivery cutoff can conflict with the captioned time.
         delivery = re.findall(r'(?:직접제출|퀵).{0,90}?(\d{1,2})(?:시|:\d{2})까지', text)
         if delivery and deadlines and any(int(h) != int(d[11:13]) for h in delivery for d in deadlines):
@@ -493,6 +503,10 @@ def extract_terms(n):
     if per_fund:
         amount, qualifier = next(iter(per_fund))
         result.update(per_fund_amount_krw=amount, per_fund_qualifier=qualifier)
+    if (not deadlines and not dates_only and len(submit_deadlines) == 1
+            and min(submit_deadlines)[:10] >= n['date'] and not result.get('deadline_error')):
+        evidence.setdefault('deadline', []).extend(submit_quotes)
+        deadlines = set(submit_deadlines)
     if not deadlines and dates_only and len(dates_only) == 1 and min(dates_only) >= n['date']:
         evidence.setdefault('deadline', []).extend(dated_quotes)
         result.update(deadline=next(iter(dates_only)), deadline_precision='date')

@@ -1000,6 +1000,19 @@ class HistoryScopeAndHeadlineTests(unittest.TestCase):
         result = headline_amount(self.notice('2022년 PE·VC 블라인드펀드 정기출자 시행 공고', body, institution='sema'))
         self.assertEqual((result['commitment_label'], result['amount_scope']), ('PE 부문 1,500억원 이내', 'pe_only'))
 
+    def test_pe_league_table_gives_manager_count_only_when_it_reconciles(self):
+        """과기공 2020: the PE section's league row "일반 200억원~300억원 4개 1,000억원"."""
+        from services.lp.src.lp_notice_publication import headline_amount
+        body = ('1PE 선정개요 구 분 내 용 출자 규모 및 출자 부문 ․출자규모 총 1,000억원 이내 선정부문 운용사당 약정규모 '
+                '운용사수 배정액 일 반 200억원~300억원 4개 1,000억원 투자 기구 PEF '
+                '2VC 선정개요 출자규모 :총 820억원 이내 선정부문 운용사당 약정규모 운용사수 배정액 '
+                '일 반 100억원~200억원 5개 700억원 루 키 50억원 2개 120억원')
+        result = headline_amount(self.notice('2020년 PE·VC 블라인드펀드 정기출자 시행 공고', body, institution='sema'))
+        self.assertEqual((result['commitment_label'], result['manager_count']), ('PE 부문 1,000억원 이내', 4))
+        self.assertIn('4개1,000억원', result['extraction_evidence']['manager_count'][0]['quote'])
+        broken = headline_amount(self.notice('x', body.replace('4개 1,000억원', '4개 900억원'), institution='sema'))
+        self.assertNotIn('manager_count', broken)
+
     def test_repeated_table_caption_does_not_open_a_second_pe_section(self):
         from services.lp.src.lp_notice_publication import _pe_section
         body = ('1. PE 부문 선정개요 출자규모 : 총 1,200억원 2. VC 부문 선정개요 PE 부문 선정개요 - 구분 출자규모 : 총 600억원')

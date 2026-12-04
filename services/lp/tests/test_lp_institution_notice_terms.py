@@ -315,6 +315,21 @@ class DeadlineCaptionTests(unittest.TestCase):
         result = extract_terms(self.notice('접수마감일: 2026. 8. 20. 그리고 접수마감일: 2026. 8. 27.'))
         self.assertNotIn('deadline', result)
 
+    def test_schedule_submission_line_with_short_year(self):
+        """과기공 2020: "제안서 접수 : `20년 9월 8일(화) 16:00까지" in the schedule list."""
+        n = dict(self.notice('○ 일정 - 제안서 접수 : `20년 9월 8일(화) 16:00까지 도착에 한하여 접수 '
+                             '- 구술심사 : `20년 10월 2∼3주'), date='2020-08-26')
+        result = extract_terms(n)
+        self.assertEqual((result['deadline'], result['deadline_precision']), ('2020-09-08T16:00:00+09:00', 'datetime'))
+
+    def test_submission_line_never_overrides_a_labelled_deadline(self):
+        result = extract_terms(self.notice('접수마감일: 2026. 8. 20.(목) 제안서 접수 : 2026년 8월 27일(목) 17:00까지'))
+        self.assertEqual((result['deadline'], result['deadline_precision']), ('2026-08-20', 'date'))
+
+    def test_submission_period_start_is_not_a_deadline(self):
+        result = extract_terms(self.notice('제안서 접수 : 2026년 8월 20일(목) 10:00 ~ 8월 27일 17:00'))
+        self.assertNotIn('deadline', result)
+
 
 class IaciScheduleIntegrationTests(unittest.TestCase):
     def notice(self, year=2025):

@@ -366,7 +366,37 @@ def headline_amount(n):
     if len(counts) == 1:  # "총 1,500억원 (3건 선정 예정)"
         count = int(next(iter(counts)))
         result.update(manager_count=count, manager_count_label=f'{count}개사')
+    elif pe_only and not counts:
+        league = _pe_league_count(pe_only, int(amount.replace(',', '')))
+        if league:
+            count, quote = league
+            result.update(manager_count=count, manager_count_label=f'{count}개사')
+            result['extraction_evidence']['manager_count'] = [
+                {'source_url': n['url'], 'sha256': n['sha256'], 'quote': quote}]
     return result
+
+
+# PE-section league table "선정부문 운용사당 약정규모 운용사수 배정액 / 일반 200억원~300억원 4개 1,000억원"
+# (과기공 2020). The rows' allocations must add up to the PE total before a count is used.
+_PE_LEAGUE_TABLE = re.compile(r'선정부문운용사당약정규모운용사수배정액((?:[가-힣]+[\d,]+억원(?:~[\d,]+억원)?\d+개[\d,]+억원)+)')
+_PE_LEAGUE_ROW = re.compile(r'([가-힣]+)([\d,]+)억원(?:~([\d,]+)억원)?(\d+)개([\d,]+)억원')
+
+
+def _pe_league_count(sections, total):
+    """(manager count, quote) from one reconciled PE league table; None when absent or ambiguous."""
+    tables = {m[0] for s in sections for m in _PE_LEAGUE_TABLE.finditer(re.sub(r'\s+', '', s))}
+    if len(tables) != 1:
+        return None
+    quote = next(iter(tables))
+    rows = _PE_LEAGUE_ROW.findall(quote)
+    count = sum(int(r[3]) for r in rows)
+    allocated = sum(int(r[4].replace(',', '')) for r in rows)
+    for _, low, high, number, amount in rows:
+        low, top, number, amount = (int(low.replace(',', '')), int((high or low).replace(',', '')),
+                                    int(number), int(amount.replace(',', '')))
+        if not (number > 0 and low * number <= amount <= top * number):
+            return None
+    return (count, quote) if count > 0 and allocated == total else None
 
 
 # Minimum fund size a proposal must reach, from explicit notice wording only.
