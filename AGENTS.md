@@ -159,7 +159,7 @@ Every non-trivial subagent task should state:
 - 2026-11-16 사용자 승인: LP 미션이 끝날 때까지 사용량이 자연 회복되면 스스로 이어서 한다. 이번 Codex 재개는 기존 `lp-db` 예약 하나를 현재 담당 채팅으로 옮겨 60분 간격으로 활성화하는 승인으로 기록한다. 새 예약을 중복 생성하지 않으며 유료 충전·리셋 사용·예산 증액은 승인하지 않는다. 다음 Claude/Codex 교대에는 위 확인 규칙을 다시 적용한다.
 - 운영 경로는 두 에이전트가 모두 실행할 수 있는 코드·GitHub Actions·문서로만 만든다. 한쪽 도구에만 있는 기능(Codex 전용 automation, Claude 전용 skill 등)에 운영 절차를 의존시키지 않는다.
 - commit에는 작성 에이전트 표시(trailer 등)를 남겨 이력에서 누가 했는지 구분되게 한다.
-- 로컬 검증 기준 환경은 CI와 같은 Python 3.12 + `services/newsletter/web/requirements.txt` + `olefile==0.47` + `pypdf==6.10.0`이며, `python3 scripts/run_regression_tests.py`와 `python3 scripts/check_architecture_contracts.py`를 공통 검사로 쓴다.
+- 로컬 검증 기준 환경은 CI와 같은 Python 3.12 + `services/newsletter/web/requirements.txt` + `olefile==0.47` + `pypdf==6.10.0` + `cryptography==44.0.0`(LP 보고서 봉인 이전 검사)이며, `python3 scripts/run_regression_tests.py`와 `python3 scripts/check_architecture_contracts.py`를 공통 검사로 쓴다.
 
 ## Cross-Chat / Handoff Discipline
 
