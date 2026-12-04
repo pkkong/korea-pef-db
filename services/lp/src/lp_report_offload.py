@@ -62,7 +62,10 @@ def new_key():
 
 
 def canonical(report):
-    from services.lp.src.lp_report_archive import _canonical, ArchiveError
+    try:
+        from services.lp.src.lp_report_archive import _canonical, ArchiveError
+    except ImportError:  # publisher runs with services/lp/src as its import root
+        from lp_report_archive import _canonical, ArchiveError
     try:
         return _canonical(report)
     except ArchiveError:

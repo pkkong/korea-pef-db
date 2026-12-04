@@ -237,5 +237,73 @@ class OffloadScriptTests(unittest.TestCase):
         self.assertIn('actions: read', text)
 
 
+class PublicationOffloadTests(unittest.TestCase):
+    """Publication tier after Storage: sealed asset before any full JSONB write."""
+
+    def setUp(self):
+        import sys
+        from pathlib import Path
+        src = str(Path(__file__).resolve().parents[1] / 'src')
+        if src not in sys.path:
+            sys.path.insert(0, src)
+        import publish_lp_programs
+        self.pub = publish_lp_programs
+
+    def _store(self, github):
+        return off.ReleaseStore('pkkong/korea-pef-db', 'token', transport=github)
+
+    def _json(self, report):
+        return json.dumps(report, sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+
+    def test_verified_asset_returns_small_locator(self):
+        github = FakeGitHub(release_exists=True)
+        with patch.object(self.pub, 'publication_phase') as phases:
+            stub = self.pub.offload_collection_report(REPORT, self._json(REPORT), 'run-9',
+                                                      release_store=self._store(github), key_loader=lambda: KEY)
+        meta = off.validate_stub(stub, 'run-9')
+        self.assertEqual(meta['raw_bytes'], len(self._json(REPORT).encode()))
+        self.assertNotIn('한글'.encode(), github.assets[meta['asset_id']][1])
+        self.assertLess(len(json.dumps(stub)), 4096)
+        self.assertIn('collection_report_offload', [c.args[0] for c in phases.call_args_list])
+
+    def test_failures_return_none_so_database_path_keeps_report(self):
+        def broken_key():
+            raise ValueError('offload key unavailable')
+        cases = {'key': (FakeGitHub(release_exists=True), broken_key),
+                 'redirect': (FakeGitHub(release_exists=True, redirect_host='evil.example'), lambda: KEY)}
+        for name, (github, loader) in cases.items():
+            with self.subTest(case=name), patch.object(self.pub, 'publication_phase') as phases:
+                stub = self.pub.offload_collection_report(REPORT, self._json(REPORT), 'run-9',
+                                                          release_store=self._store(github), key_loader=loader)
+                self.assertIsNone(stub)
+                self.assertIn('collection_report_offload_fallback', [c.args[0] for c in phases.call_args_list])
+
+    def test_missing_token_skips_release_entirely(self):
+        with patch.dict('os.environ', {'GITHUB_REPOSITORY': 'pkkong/korea-pef-db'}, clear=True), \
+             patch.object(self.pub, 'publication_phase') as phases, \
+             patch.object(self.pub, '_offload_key') as key:
+            self.assertIsNone(self.pub.offload_collection_report(REPORT, self._json(REPORT), 'run-9'))
+        key.assert_not_called()
+        self.assertEqual([c.args[0] for c in phases.call_args_list], ['collection_report_offload_unavailable'])
+
+    def test_publish_prefers_offload_locator_over_full_report(self):
+        stub = {off.MARKER: {'placeholder': True}}
+        conn = MagicMock()
+        conn.__enter__.return_value = conn
+        with patch.object(self.pub, 'archive_collection_report', return_value=None), \
+             patch.object(self.pub, 'offload_collection_report', return_value=stub) as offload, \
+             patch.object(self.pub, 'connect', return_value=conn), \
+             patch.object(self.pub, 'publication_revision', return_value='same'), \
+             patch.object(self.pub, 'store_documents', return_value=0), \
+             patch.object(self.pub, 'store_public_state'), \
+             patch.object(self.pub, 'store_collection_report') as full, \
+             patch.object(self.pub, 'store_report_locator') as locator, \
+             patch.object(self.pub, 'publication_phase'):
+            run_id = self.pub.publish_prepared({'notices': []}, {}, {}, 'same', 'multi_lp', wrap_json=lambda x: x)
+        offload.assert_called_once()
+        full.assert_not_called()
+        locator.assert_called_once_with(conn, stub, run_id, 'multi_lp')
+
+
 if __name__ == '__main__':
     unittest.main()

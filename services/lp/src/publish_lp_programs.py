@@ -183,6 +183,61 @@ def archive_collection_report(report, report_json, run_id):
     return stub
 
 
+OFFLOAD_KEY_TABLE = 'lp_program_private.report_offload_keys'
+
+
+def _offload_key():
+    """Read the single existing offload key; publication never creates one."""
+    import lp_report_offload as off
+    with connect() as conn:
+        conn.execute('SET TRANSACTION READ ONLY')
+        conn.execute("SET LOCAL statement_timeout='15s'")
+        if not conn.execute('SELECT to_regclass(%s) IS NOT NULL', (OFFLOAD_KEY_TABLE,)).fetchone()[0]:
+            raise ValueError('offload key table missing')
+        rows = conn.execute(f'SELECT key_id,key_material FROM {OFFLOAD_KEY_TABLE} LIMIT 2').fetchall()
+    if len(rows) != 1:
+        raise ValueError('offload key unavailable')
+    key = bytes(rows[0][1])
+    if off.key_id(key) != rows[0][0]:
+        raise ValueError('offload key mismatch')
+    return key
+
+
+def offload_collection_report(report, report_json, run_id, release_store=None, key_loader=None):
+    """Second tier after Storage (S-2, 2026-12-05): seal the full report into an
+    encrypted release asset, read it back and verify it before the publication
+    transaction. Returns a locator stub, or None so the caller keeps the full
+    JSONB path. Large reports written whole into the database preceded both
+    12/4 database outages, so this path is tried before that last resort.
+    """
+    started = time.monotonic()
+    repository, token = os.environ.get('GITHUB_REPOSITORY', ''), os.environ.get('LP_REPORT_RELEASE_TOKEN', '')
+    if release_store is None and not (repository and token):
+        publication_phase('collection_report_offload_unavailable', started)
+        return None
+    raw = report_json.encode('utf-8')
+    try:
+        import lp_report_offload as off
+        store = release_store or off.ReleaseStore(repository, token)
+        key = (key_loader or _offload_key)()
+        blob, descriptor = off.seal(run_id, report, key)
+        if descriptor['raw_sha256'] != hashlib.sha256(raw).hexdigest() or descriptor['raw_bytes'] != len(raw):
+            raise ValueError('offload checksum')
+        release = store.ensure_release()
+        asset_id = store.upload(release['id'], descriptor['asset_name'], blob)
+        restored = off.open_blob(run_id, store.download(asset_id, descriptor['blob_bytes']), descriptor, key)
+        if off.canonical(restored) != raw:
+            raise ValueError('offload read-back differs')
+        stub = off.make_stub(run_id, descriptor, repository=store.repository, asset_id=asset_id)
+    except Exception:
+        # Sanitized: tokens, keys and release responses never reach logs.
+        publication_phase('collection_report_offload_fallback', started)
+        return None
+    publication_phase('collection_report_offload', started, report_bytes=len(raw),
+                      asset_bytes=descriptor['blob_bytes'])
+    return stub
+
+
 def store_report_locator(conn, stub, run_id, institution):
     """Record the verified Storage locator in the publication transaction."""
     started = time.monotonic()
@@ -577,6 +632,8 @@ def publish_prepared(report, data, pages, revision, institution, wrap_json=None,
     run_id = hashlib.sha256((stamp+report_json).encode()).hexdigest()[:24]
     publication_phase('collection_report_serialization', started, report_bytes=len(report_json.encode('utf-8')))
     stub = archive_collection_report(report, report_json, run_id)
+    if stub is None:
+        stub = offload_collection_report(report, report_json, run_id)
     with connect() as conn:
         # READ COMMITTED sees changes made while this lock was waiting.
         conn.execute('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
