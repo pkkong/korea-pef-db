@@ -3,7 +3,10 @@ import hashlib
 import io
 import unittest
 from unittest.mock import Mock, patch
-from urllib.error import HTTPError
+import http.client
+import socket
+import ssl
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from services.lp.src import lp_regional_transport as relay
 from services.lp.src import collect_lp_institution_boards as boards
@@ -92,6 +95,45 @@ class SemaSessionTests(unittest.TestCase):
         self.assertFalse(boards.sema_block_page(b'<table class="dataTbl">' + '해외 접속 제한'.encode() + b'</table>'))
         kfcc = boards.Session(boards.load_configs()['kfcc'])
         self.assertFalse(any(isinstance(h, boards.SemaRedirect) for h in kfcc.opener.handlers))
+
+    def test_dropped_connection_twice_selects_seoul_for_rest_of_run(self):
+        dropped = http.client.RemoteDisconnected('Remote end closed connection without response')
+        self.direct([dropped, URLError(TimeoutError('timed out'))])
+        with patch.dict('os.environ', {'LP_SOURCE_WORKER_TOKEN': 'test-token'}), \
+                patch.object(boards.time, 'sleep'), \
+                patch.object(boards, 'fetch_sema', return_value=b'ok') as fetch:
+            self.assertEqual(self.session(LIST, ROOT), b'ok')
+            self.assertEqual(self.session.opener.open.call_count, 2)
+            self.assertEqual(self.session(DETAIL, LIST), b'ok')
+            self.assertEqual(self.session.opener.open.call_count, 2)
+            self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(self.session.regional_fetches, 2)
+
+    def test_one_drop_then_success_and_non_connection_errors_stay_direct(self):
+        dropped = ConnectionResetError('reset')
+        self.direct([dropped, regional_response(b'<html>direct</html>')])
+        with patch.dict('os.environ', {'LP_SOURCE_WORKER_TOKEN': 'test-token'}), \
+                patch.object(boards.time, 'sleep'), patch.object(boards, 'fetch_sema') as fetch:
+            self.assertEqual(self.session(LIST, ROOT), b'<html>direct</html>')
+            fetch.assert_not_called()
+        self.assertFalse(self.session.sema_runner_dropped)
+        for error in [URLError(ssl.SSLCertVerificationError('bad cert')),
+                      URLError(socket.gaierror(socket.EAI_NONAME, 'no name')),
+                      HTTPError(LIST, 503, 'Unavailable', {}, io.BytesIO(b''))]:
+            self.assertFalse(boards.sema_connection_dropped(error), error)
+        session = boards.Session(self.config)
+        session.opener = Mock(); session.opener.open.side_effect = [ConnectionResetError(), ConnectionResetError()]
+        with patch.dict('os.environ', {'LP_SOURCE_WORKER_TOKEN': ''}), patch.object(boards.time, 'sleep'):
+            with self.assertRaises(ConnectionResetError):
+                session(LIST, ROOT)
+        kfcc = boards.Session(boards.load_configs()['kfcc'])
+        kfcc.opener = Mock(); kfcc.opener.open.side_effect = [ConnectionResetError(), ConnectionResetError()]
+        url = kfcc.config['listing_url']
+        with patch.dict('os.environ', {'LP_SOURCE_WORKER_TOKEN': 'test-token'}), patch.object(boards.time, 'sleep'), \
+                patch.object(boards, 'fetch_sema') as fetch:
+            with self.assertRaises(ConnectionResetError):
+                kfcc(url)
+            fetch.assert_not_called()
 
 
 if __name__ == '__main__':

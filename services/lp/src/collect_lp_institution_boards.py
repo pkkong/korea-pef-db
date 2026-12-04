@@ -241,6 +241,16 @@ class SemaRedirect(OfficialRedirect):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def sema_connection_dropped(exc):
+    """12/5 B-8a: SEMA closes or stalls overseas (runner) connections without any
+    HTTP answer while the Seoul transport reads it. Only a closed/reset/refused
+    connection or a timeout counts; HTTP, TLS and DNS errors do not."""
+    if isinstance(exc, HTTPError):
+        return False
+    reason = exc.reason if isinstance(exc, URLError) else exc
+    return isinstance(reason, (TimeoutError, ConnectionError)) and not transient_dns(exc)
+
+
 def sema_block_page(raw):
     return (isinstance(raw, bytes) and len(raw) < 512 * 1024 and SEMA_BLOCK_TEXT in raw
             and b'dataTbl' not in raw and b'writeForm' not in raw)
@@ -250,6 +260,7 @@ class Session:
     def __init__(self, config):
         self.config = config
         self.regional_fetches = 0
+        self.sema_runner_dropped = False
         self.native_ipv4_fetches = 0
         self.dns_ipv4_fetches = 0
         self.alternate_dns_lookups = 0
@@ -315,6 +326,10 @@ class Session:
                 headers['Origin'] = planner.BASE
         native_ipv4 = False
         dns_ipv4 = False
+        if self.config['institution_id'] == 'sema' and self.sema_runner_dropped:
+            # 12/5 B-8a: after both direct attempts of one request were dropped,
+            # the rest of the same run reads SEMA through Seoul (like B-8b KOFIA).
+            return self._sema_regional(url, referer)
         for attempt in range(2):
             if native_ipv4:
                 try:
@@ -362,6 +377,10 @@ class Session:
                 # An ordinary timeout/HTTP/TLS/content error cannot select it.
                 native_ipv4 = self.config['institution_id'] == 'cu' and transient_dns(exc)
                 dns_ipv4 = transient_dns(exc) and not native_ipv4
+                if (attempt and self.config['institution_id'] == 'sema' and sema_connection_dropped(exc)
+                        and os.environ.get('LP_SOURCE_WORKER_TOKEN', '')):
+                    self.sema_runner_dropped = True
+                    return self._sema_regional(url, referer)
                 if attempt or not transient:
                     raise
                 time.sleep(1)
