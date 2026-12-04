@@ -509,6 +509,121 @@
       "reported_at": "2026-11-02"
     },
     {
+      "program_id": "sema-2021-36b1858361ee7de2",
+      "stage": "최종 선정",
+      "complete": true,
+      "scope_note": "PE 부문",
+      "managers": [
+        "어펄마캐피탈파트너스",
+        "큐캐피탈파트너스",
+        "이음PE",
+        "크레센도에쿼티파트너스"
+      ],
+      "note": "2021년 PEF 출자사업 선정 4곳(1,200억원을 400억원씩 균등 출자)으로, 2022년 출자사업 기사에서 지난해 결과로 보도됐습니다. VC 부문은 이 서비스 범위가 아니어서 표시하지 않습니다.",
+      "sources": [
+        {
+          "publisher": "딜사이트",
+          "title": "JKL·스틱·IMM·NH PE, 과기공 PEF 운용사 낙점",
+          "date": "2022-10-19",
+          "url": "https://dealsite.co.kr/articles/93233"
+        }
+      ],
+      "reported_at": "2022-10-19"
+    },
+    {
+      "program_id": "sema-2022-641f47707e470119",
+      "stage": "우선협상대상자",
+      "complete": true,
+      "scope_note": "PE 부문",
+      "managers": [
+        "JKL파트너스",
+        "스틱인베스트먼트",
+        "IMM프라이빗에쿼티",
+        "NH투자증권PE"
+      ],
+      "note": "PEF 출자사업 운용사로 낙점됐고 현장실사 뒤 10월 말 확정 예정이라고 보도됐습니다(평가 순위별 500억·400억·300억·300억원). 최종 확정 보도는 찾지 못했습니다. VC 부문은 이 서비스 범위가 아니어서 표시하지 않습니다.",
+      "sources": [
+        {
+          "publisher": "딜사이트",
+          "title": "JKL·스틱·IMM·NH PE, 과기공 PEF 운용사 낙점",
+          "date": "2022-10-19",
+          "url": "https://dealsite.co.kr/articles/93233"
+        }
+      ],
+      "reported_at": "2022-10-19"
+    },
+    {
+      "program_id": "sema-2023-d95e4c0e4238affc",
+      "stage": "최종 선정",
+      "complete": true,
+      "scope_note": "PE 부문",
+      "managers": [
+        "IMM인베스트먼트",
+        "BNW인베스트먼트",
+        "케이스톤파트너스"
+      ],
+      "note": "PE 부문 3곳이 선정돼 통보받았고 각 400억원씩 출자받는다고 보도됐습니다. VC 부문은 이 서비스 범위가 아니어서 표시하지 않습니다.",
+      "sources": [
+        {
+          "publisher": "서울경제",
+          "title": "과기공 1200억 출자 운용사에 IMM·bnw·케이스톤 선정 [시그널]",
+          "date": "2023-10-20",
+          "url": "https://www.sedaily.com/article/13779529"
+        }
+      ],
+      "reported_at": "2023-10-20"
+    },
+    {
+      "program_id": "sema-2024-902aabdcfb59cff3",
+      "stage": "최종 선정",
+      "complete": true,
+      "scope_note": "PE 부문",
+      "managers": [
+        "프랙시스캐피탈파트너스",
+        "프리미어파트너스",
+        "큐리어스파트너스",
+        "LB프라이빗에쿼티"
+      ],
+      "note": "PE 부문 4곳 — 대형(결성 3,000억원 이상) 프랙시스캐피탈파트너스·프리미어파트너스 각 500억원, 중형 이하 큐리어스파트너스·LB프라이빗에쿼티 각 300억원으로 보도됐습니다. VC 부문은 이 서비스 범위가 아니어서 표시하지 않습니다.",
+      "sources": [
+        {
+          "publisher": "뉴스톱",
+          "title": "과기공, 1600억 굴릴 PEF 운용사 4곳 선정",
+          "date": "2024-10-23",
+          "url": "https://www.newstopkorea.com/news/articleView.html?idxno=24559"
+        },
+        {
+          "publisher": "더팩트",
+          "title": "[주간사모펀드] PEF 4곳, 과기공 펀드운용사 선정…MBK·JKL 고배",
+          "date": "2024-10-26",
+          "url": "https://news.tf.co.kr/read/economy/2145149.htm"
+        }
+      ],
+      "reported_at": "2024-10-23"
+    },
+    {
+      "program_id": "sema-2025-635de5edb1e248a6",
+      "stage": "최종 선정",
+      "complete": false,
+      "scope_note": "PE 부문",
+      "managers": [
+        "H&Q코리아",
+        "케이스톤파트너스",
+        "노앤파트너스",
+        "원익투자파트너스"
+      ],
+      "note": "PE 부문 5곳 중 대형 H&Q코리아·케이스톤파트너스(각 500억원), 중형 노앤파트너스·원익투자파트너스(각 300억원)가 보도됐고 루키 리그(100억원) 1곳은 이름이 보도되지 않았습니다. VC 부문 7곳은 이 서비스 범위가 아니어서 표시하지 않습니다.",
+      "sources": [
+        {
+          "publisher": "딜사이트",
+          "title": "과기공 PE출자 GP에 H&Q·케이스톤·노앤·원익",
+          "date": "2025-11-14",
+          "url": "https://dealsite.co.kr/articles/151514"
+        }
+      ],
+      "reported_at": "2025-11-14"
+    },
+    {
       "program_id": "kfinco-2026-547fa724a1485c84",
       "stage": "선정 없음",
       "complete": true,
