@@ -1,9 +1,9 @@
 {
   "kind": "lp_history_import_check_request_v1",
-  "institution_id": "kfcc",
-  "bundle_commit": "4cb3c0ae96857b90720d0d66cd6ff081a719e9ce",
-  "bundle_sha256": "4b666bb3140bb50c6fec40ecd7ff0c197ef66dcf207b9e6689b4310b28784027",
-  "candidate_sha256": "0353cff1b90084fabadad91fb6ab7ae240613d5df9ada59a288fabbe2e52fb32",
-  "candidate_checked_at": "2026-12-03T04:55:00+00:00",
-  "reason": "새마을금고 2020-09-07 위탁펀드형 대체투자 공고(본 공고 HWP)의 국내 경영참여형 PEF 블라인드 모집(A·B타입 3,000억원 이내·6개, 창업·벤처전문 제외)을 PE로 공개하는지, 2024·2025 공개 사업과 기존 사업 주소·별칭·운용사 이력·저장 크기 보존을 읽기 전용으로 검증한다."
+  "institution_id": "sema",
+  "bundle_commit": "75217df98ba87c21f38755a731ba74fb72ba82bd",
+  "bundle_sha256": "2042cda032300b42f9ee678f7775a0e3e379890f7713b367b2849f15797a623e",
+  "candidate_sha256": "b8d982fc4f4c5a9519e5ea0cb865dac896445a73f90c2354d26cd70d3f37eb62",
+  "candidate_checked_at": "2026-12-04T21:00:00+00:00",
+  "reason": "과학기술인공제회 2020-08-26 PE·VC 블라인드펀드 정기출자 공고(nttId=36040) 첨부 공고문의 PE 부문(총 1,000억원 이내·일반 4개사·운용사당 200~300억원·경영참여형 PEF·최소 결성 1,000억원, VC 부문 820억원은 별도 선정)을 독립 PE 리그로 공개하는지, 기존 과기공 7사업과 다른 공개 사업 주소·별칭·운용사 이력·저장 크기 보존을 읽기 전용으로 검증한다(서울 경로 과거 묶음 47424154321)."
 }
