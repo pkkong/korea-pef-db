@@ -116,7 +116,8 @@ def board_table(programs, amount, mark_html):
                 gps = ''
             count = h(planned) + ('<small>예정</small>' if planned else '')
             count_sort = 0
-        scope = '<small class="board-scope">PE·VC 공동</small>' if p.get('mixed_scope') else ''
+        scope = ('<small class="board-scope">PE·VC 공동</small>' if p.get('mixed_scope')
+                 else '<small class="board-scope">크레딧</small>' if p.get('credit_scope') else '')
         title = (f'<div class="board-program">{mark_html(p["institution_id"], p["institution_name"])}'
                  f'<div><a class="board-institution" href="institution-{h(p["institution_id"])}.html">{h(p["institution_name"])}</a>'
                  f'<a class="board-title" href="program-{h(p["id"])}.html">{h(p["list_title"])}</a>{scope}</div></div>')

@@ -199,10 +199,14 @@ def year_funding_totals(programs, own_names):
     not actual commitments.
     """
     totals = {'own': 0, 'joint': 0, 'unsplit': 0}
-    counted, excluded = 0, {'mixed': 0, 'reopen': 0, 'missing': 0}
+    counted, excluded = 0, {'mixed': 0, 'credit': 0, 'reopen': 0, 'missing': 0}
     for p in programs:
         if p.get('mixed_scope'):
             excluded['mixed'] += 1
+            continue
+        if p.get('credit_scope') or str(p.get('asset_scope') or '') == '크레딧':
+            # Credit leagues are public but never added to equity PE totals.
+            excluded['credit'] += 1
             continue
         if re.search(r'재\s*공고|\(재\)\s*공고|재\s*모집', str(p.get('title') or '')):
             excluded['reopen'] += 1
@@ -241,7 +245,7 @@ def _year_funding_html(totals, counted, excluded):
     parts = [(totals['own'], '기관 자체'), (totals['joint'], '공동 출자자'), (totals['unsplit'], '출자자 구분 미표시')]
     split = ' · '.join(f'{name} {eok(v)}' for v, name in parts if v)
     skipped = ' · '.join(f'{name} {excluded[k]}건' for k, name in (
-        ('mixed', 'PE·VC 공동 모집'), ('reopen', '재공고'), ('missing', '금액 미표시')) if excluded[k])
+        ('mixed', 'PE·VC 공동 모집'), ('credit', '크레딧'), ('reopen', '재공고'), ('missing', '금액 미표시')) if excluded[k])
     # A single unsplit bucket repeats the total, so only the count is shown.
     only_unsplit = not totals['own'] and not totals['joint']
     html = (f'<p class="history-total"><strong>공고 기준 PE 출자 예정 {eok(sum(totals.values()))}</strong>'
@@ -523,6 +527,7 @@ def build(data, out, gp_profiles=None):
         if not (p.get('selected_gps') or p.get('preferred_gps')) and p['id'] in reported:
             p['reported_result'] = reported[p['id']]
         p['mixed_scope'] = bool(re.search(r'벤처|신기술|VC', str(p.get('asset_scope') or '')))
+        p['credit_scope'] = str(p.get('asset_scope') or '') == '크레딧'
     # A recruitment notice with no parsed deadline is not shown as current after 30 days.
     as_of_day = date.fromisoformat(str(as_of)[:10])
     stale_before = (as_of_day - timedelta(days=30)).isoformat()
@@ -622,7 +627,7 @@ def build(data, out, gp_profiles=None):
         fresh = (f'<span class="program-new" data-lp-new-until="{h(new_until)}">새 공고</span>'
                  if status not in RESULT_STATUSES and status != '공고' and new_until > str(as_of)[:10] else '')
         amount = list_amount(p)
-        return f'<article class="program" data-phase="{board.phase(status)}" data-status="{h(status)}" data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"] + " " + " ".join(g["name"] for g in p.get("selected_gps") or []))}"><a class="program-link" href="program-{h(p["id"])}.html">{institution_mark_html(p["institution_id"], p["institution_name"])}<div class="program-body"><div class="program-top"><span class="program-institution">{h(p["institution_name"])}{" · PE·VC 공동" if p.get("mixed_scope") else ""}{fresh}</span><span data-phase="{board.phase(status)}" class="program-status{' open' if status == '접수 중' else ''}">{h(status)}</span></div><h2 class="program-title">{h(p["list_title"])}</h2><div class="program-bottom"><span>{h(amount)}</span><span>{h(timing)}{dday}</span></div></div></a></article>'
+        return f'<article class="program" data-phase="{board.phase(status)}" data-status="{h(status)}" data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"] + " " + " ".join(g["name"] for g in p.get("selected_gps") or []))}"><a class="program-link" href="program-{h(p["id"])}.html">{institution_mark_html(p["institution_id"], p["institution_name"])}<div class="program-body"><div class="program-top"><span class="program-institution">{h(p["institution_name"])}{" · PE·VC 공동" if p.get("mixed_scope") else " · 크레딧" if p.get("credit_scope") else ""}{fresh}</span><span data-phase="{board.phase(status)}" class="program-status{' open' if status == '접수 중' else ''}">{h(status)}</span></div><h2 class="program-title">{h(p["list_title"])}</h2><div class="program-bottom"><span>{h(amount)}</span><span>{h(timing)}{dday}</span></div></div></a></article>'
     options = ''.join(f'<option value="{h(k)}">{h(v[0]["institution_name"])}</option>' for k,v in institutions.items())
     shown = {p['display_status'] for p in programs}
     body = f'<header class="list-header"><p class="result-summary"><span id="count">{len(programs)}개 사업</span> · <a class="list-link" href="institution-directory.html">출자기관 {len(institutions)}곳</a></p></header><div class="controls index-controls"><input aria-label="사업 검색" placeholder="기관·사업·운용사 검색"><select aria-label="출자기관"><option value="">모든 기관</option>{options}</select></div>'
@@ -700,7 +705,7 @@ def build(data, out, gp_profiles=None):
                 '<thead><tr><th scope="col">모집 연도</th><th scope="col">출자사업</th><th scope="col">결과 발표</th>'
                 '<th scope="col">PE 출자 예정</th><th scope="col">선정 운용사</th></tr></thead>'
                 f'<tbody>{rows}</tbody></table></nav>'
-                '<p class="history-note">PE 출자 예정: PE 전용 모집 공고에 적힌 예정액 합계 (PE·VC 공동 모집·재공고 제외, 실제 약정액 아님)</p>')
+                '<p class="history-note">PE 출자 예정: PE 전용 모집 공고에 적힌 예정액 합계 (PE·VC 공동 모집·크레딧·재공고 제외, 실제 약정액 아님)</p>')
     def institution_history(group):
         own_names = institution_title_names(group[0]['institution_id'], group[0]['institution_name'])
         years = defaultdict(list)
@@ -746,7 +751,8 @@ def build(data, out, gp_profiles=None):
                 timing = ' · ' + short_date(p['deadline']) + ' 마감' if show_deadline else ''
                 if p.get('reported_result'):
                     timing = ' · ' + short_date(p['reported_result']['reported_at']) + ' 보도'
-                scope = '<span class="history-scope">PE·VC 공동 모집</span>' if p.get('mixed_scope') else ''
+                scope = ('<span class="history-scope">PE·VC 공동 모집</span>' if p.get('mixed_scope')
+                         else '<span class="history-scope">크레딧</span>' if p.get('credit_scope') else '')
                 amount = _history_amount(p)
                 amount_html = f'<span class="history-amount">{h(amount)}</span>' if amount else empty
                 strategies, leagues = [], []

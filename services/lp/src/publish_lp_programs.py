@@ -28,6 +28,7 @@ from collect_lp_institution_boards import update_catalog as update_institution_c
 from lp_history_notices import update_catalog as update_history_catalog
 from lp_program_aliases import update_aliases, alias_pages, load_seeds as load_alias_seeds
 import lp_program_withdrawals as withdrawals
+import lp_credit_programs as credit_programs
 from lp_state_storage import pack_state, unpack_state
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -388,6 +389,8 @@ def prepare(current, report, gp_profiles=None):
     # A reviewed scope error leaves the lists; its old URL explains why.
     institution_names = {p['institution_id']: p.get('institution_name', '') for p in current.get('programs', [])}
     data['programs'], data['program_withdrawals'] = withdrawals.apply(current, data['programs'], withdrawals.load())
+    # Reviewed PE credit leagues stay public but are labelled `크레딧` (user decision 2026-12-04).
+    credit_programs.apply(data['programs'], credit_programs.load())
     # A merged duplicate's published URL stays as an alias of the kept program.
     data['program_aliases'] = update_aliases(current, data['programs'], basic_holds, load_alias_seeds())
     data['as_of'] = str(report['checked_at'])[:10]

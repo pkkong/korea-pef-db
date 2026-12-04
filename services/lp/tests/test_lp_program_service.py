@@ -199,6 +199,17 @@ class ProgramListPresentation(unittest.TestCase):
         self.assertIn('PE·VC 공동 모집</span>', pages['program-v.html'])
         self.assertIn('벤처캐피탈이 포함될 수 있습니다', pages['program-v.html'])
 
+    def test_credit_scope_marked_in_list_institution_and_detail(self):
+        p = self.program('cr', '접수 마감', 'k', 'K', '2026-09-01', label='총 3,500억원 이하')
+        p['asset_scope'] = '크레딧'
+        p['credit_strategy'] = {'text': 'Credit·Distressed 펀드', 'source_url': 'https://example.org/a'}
+        pages = self.render([p])
+        self.assertIn('K · 크레딧', pages['index.html'])
+        self.assertIn('<span class="badge">크레딧</span>', pages['program-cr.html'])
+        self.assertIn('Credit·Distressed 펀드', pages['program-cr.html'])
+        self.assertIn('<span class="history-scope">크레딧</span>', pages['institution-k.html'])
+        self.assertNotIn('공고 기준 PE 출자 예정', pages['institution-k.html'])
+
     def test_final_only_selection_shows_sourced_league_without_a_shortlist(self):
         p = self.selected('joint', 'kdb', '한국산업은행', '공동운용파트너스', 'gp-joint')
         p['asset_scope'] = 'PE·VC 공동 모집'

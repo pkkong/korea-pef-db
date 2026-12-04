@@ -1,0 +1,17 @@
+{
+  "credit_programs": [
+    {
+      "program_id": "nps-2024-ec4858136de0b7e8",
+      "institution_id": "nps",
+      "strategy": "Credit·Distressed 펀드",
+      "commitment_label": "총 3,500억원 이하",
+      "manager_count_label": "3개사 이하",
+      "source_url": "https://fund.nps.or.kr/impa/dlnginstslctnpbancdtl/getOHEF0018M0.do?pstId=KD202400000000146875&hmpgBbsCd=BS20240066",
+      "attachment_url": "https://fund.nps.or.kr/fileDown.do?atchFileId=KD24146875&atchFileSn=146357",
+      "attachment_sha256": "ba67eb227d5706cfc940f13ae25f0456ec153d75fb1dae0339f237cc0bfd6f66",
+      "evidence": "(사모) 2024-2호 1. 선정 개요 Credit·Distressed 펀드 항 목 내 용 위탁운용금액 ․총 3,500억원 이하 선정운용사 수 및 배정금액 ․3개사 이하, 펀드별 1,000~1,500억원 범위 내에서 자율적으로 제안 투자기구 및 선정대상 ․기관전용사모집합투자기구 및 이를 운용할 수 있는 업무집행사원 기타 ․대출채권, 전환사채, 신주인수권부사채, 상환전환우선주, 교환사채 등을 활용한 Credit·Distressed 전략으로 80% 이상 투자",
+      "reviewed_at": "2026-12-04",
+      "reviewed_by": "Claude"
+    }
+  ]
+}
