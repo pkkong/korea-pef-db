@@ -127,8 +127,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Install official PDF reader
-        run: python3 -m pip install 'pypdf==6.10.0'
+      - name: Install official PDF and HWP readers
+        run: python3 -m pip install 'pypdf==6.10.0' 'olefile==0.47'
       - name: Collect official KTCU evidence on the issuer runner path
         run: python3 services/lp/src/collect_ktcu_program.py --output /tmp/ktcu-collection.json
       - name: Pass official evidence to publisher

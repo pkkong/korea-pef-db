@@ -1,0 +1,251 @@
+{
+ "kind": "ktcu_history_reviews_v1",
+ "rule": "2026-12-04 사용자 결정: 투자 지역 조항이 없어도 `국내 사무소 운용사` 자격의 블라인드 경영참여형/기관전용 PEF 모집은 국내 PE 블라인드로 공개한다. 각 사업은 공식 게시글 본문과 공고문 파일 지문이 그대로일 때만 매일 다시 만든다. 결과는 개별 통보라 공식 선정 명단이 없다.",
+ "programs": [
+  {
+   "id": "ktcu-2021-pef-blind",
+   "year": "2021",
+   "reviewed_at": "2026-12-04",
+   "review_note": "과거 수집 47131109702(브랜치 lp-history-bundles-ktcu-2020-2023-c)의 교직원 원문 상세·공고문 HWP 판독으로 검토. 최종 선정은 개별 통보로 공식 게시판에 결과 글 없음.",
+   "sources": [
+    {
+     "source_id": "44569",
+     "event": "모집 공고",
+     "title": "2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고",
+     "date": "2021-04-30",
+     "sha256": "4c18f43c3bb53309570fd13bfe71caa4607fa90e6e2d41da5c7eb3538c76db53",
+     "attachment_hashes": {
+      "2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp": "ff699c3b40eb29d8612f3bdefb0450d7b785df0c7d08a7d58853059ed5997d3c"
+     }
+    }
+   ],
+   "facts": [
+    {
+     "field": "commitment_amount",
+     "source_id": "44569",
+     "location": "2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "최대 4,750억원 이내"
+    },
+    {
+     "field": "manager_count",
+     "source_id": "44569",
+     "location": "2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "총 8개사 이내"
+    },
+    {
+     "field": "blind",
+     "source_id": "44569",
+     "location": "2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "블라인드형"
+    },
+    {
+     "field": "vehicle",
+     "source_id": "44569",
+     "location": "2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "경영참여형 사모집합투자기구(PEF)"
+    },
+    {
+     "field": "venture_excluded",
+     "source_id": "44569",
+     "location": "2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "창업·벤처전문 PEF 운용사 제외"
+    },
+    {
+     "field": "domestic_office",
+     "source_id": "44569",
+     "location": "2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "사무소의 소재지가 국내인 운용사"
+    },
+    {
+     "field": "deadline",
+     "source_id": "44569",
+     "location": "2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "5월 28일(금) 16:00까지"
+    },
+    {
+     "field": "league_mid",
+     "source_id": "44569",
+     "location": "body",
+     "quote": "중형 루키(*) 본회출자규모 4,000억원 750억원 선정 운용사 수 5개사 이내 3개사 이내"
+    },
+    {
+     "field": "per_fund_rookie",
+     "source_id": "44569",
+     "location": "body",
+     "quote": "250억원 이내"
+    }
+   ],
+   "program": {
+    "title": "2021년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정",
+    "display_title": "2021 PEF 블라인드 펀드",
+    "commitment_amount_krw": 475000000000,
+    "commitment_label": "최대 4,750억원 이내",
+    "manager_count_label": "8개사 이내",
+    "deadline": "2021-05-28T16:00:00+09:00",
+    "summary": "중형 4,000억원·5개사 이내, 루키 750억원·3개사 이내 · 결과 개별 통보",
+    "verification_method": "기관 공식 게시글 본문·공고문 HWP 직접 확인",
+    "segments": [
+     {
+      "name": "중형",
+      "amount_krw": 400000000000,
+      "manager_count": "5개사 이내"
+     },
+     {
+      "name": "루키",
+      "amount_krw": 75000000000,
+      "manager_count": "3개사 이내",
+      "per_fund_max_krw": 25000000000
+     }
+    ],
+    "verifiedfacts": [
+     "본회 출자 최대 4,750억원 이내·총 8개사 이내(중형 4,000억원·5개사, 루키 750억원·3개사)",
+     "중형 펀드별 배정은 제안 최소결성 규모의 30% 이내, 결성규모 2,000억원 이상 / 루키 펀드별 250억원 이내, 결성규모 750억~2,000억원 미만",
+     "경영참여형 사모집합투자기구(PEF)·블라인드형·수시납, 창업·벤처전문 및 부동산·SOC PEF 운용사 제외",
+     "신청자격: 사무소의 소재지가 국내인 운용사",
+     "공식 접수마감 2021-05-28 16시"
+    ],
+    "unknowns": [
+     "공고에 투자 지역 조항은 없다 — 2026-12-04 사용자 결정(국내 사무소 운용사 자격의 블라인드 PEF는 국내 PE로 공개)에 따라 공개",
+     "최종 선정은 개별 통보로 공식 게시판에 결과 글이 없다"
+    ],
+    "primary_investment": {
+     "text": "경영참여형 사모집합투자기구(PEF) 블라인드 펀드, 창업·벤처전문·부동산·SOC PEF 운용사 제외, 국내 사무소 운용사 대상",
+     "source_url": "https://www.ktcu.or.kr/PPW-CSB-000101/44569",
+     "source_page": "공고문 HWP 1쪽",
+     "verified": true,
+     "items": [
+      "경영참여형 PEF·블라인드형",
+      "창업·벤처전문·부동산·SOC PEF 운용사 제외",
+      "신청자격: 사무소 소재지가 국내인 운용사"
+     ]
+    }
+   }
+  },
+  {
+   "id": "ktcu-2023-pef-blind",
+   "year": "2023",
+   "reviewed_at": "2026-12-04",
+   "review_note": "과거 수집 47131109702(브랜치 lp-history-bundles-ktcu-2020-2023-c)의 교직원 원문 상세·공고문 HWP 판독으로 검토. 최종 선정은 개별 통보로 공식 게시판에 결과 글 없음.",
+   "sources": [
+    {
+     "source_id": "44724",
+     "event": "모집 공고",
+     "title": "2023년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고",
+     "date": "2023-08-11",
+     "sha256": "9f0de2b35f4bd0e9963ac8a4df0b31b5647c8b3b10ed6aff32de19e485b9266f",
+     "attachment_hashes": {
+      "[붙임 1] 2023년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp": "88acd9979c595ddc6f3d5c485e4a4078ecafa60225ee7d009bfe0251e3e49fdb"
+     }
+    }
+   ],
+   "facts": [
+    {
+     "field": "commitment_amount",
+     "source_id": "44724",
+     "location": "[붙임 1] 2023년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "총 3,000억원 이내"
+    },
+    {
+     "field": "manager_count",
+     "source_id": "44724",
+     "location": "[붙임 1] 2023년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "총 7개사 이내"
+    },
+    {
+     "field": "blind",
+     "source_id": "44724",
+     "location": "[붙임 1] 2023년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "블라인드형"
+    },
+    {
+     "field": "vehicle",
+     "source_id": "44724",
+     "location": "[붙임 1] 2023년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "기관전용 사모집합투자기구(PEF)"
+    },
+    {
+     "field": "venture_excluded",
+     "source_id": "44724",
+     "location": "[붙임 1] 2023년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "창업 · 벤처전문 사모집합투자기구 제외"
+    },
+    {
+     "field": "domestic_office",
+     "source_id": "44724",
+     "location": "[붙임 1] 2023년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정 공고문.hwp",
+     "quote": "사무소의 소재지가 국내인 운용사"
+    },
+    {
+     "field": "deadline",
+     "source_id": "44724",
+     "location": "body",
+     "quote": "2023년 8월 25일(금) 15:00"
+    },
+    {
+     "field": "leagues",
+     "source_id": "44724",
+     "location": "body",
+     "quote": "대형 중형 루키(**) 본회출자규모 1,000억원 1,600억원 400억원 선정 운용사 수 1개사 이내 4개사 이내 2개사 이내"
+    },
+    {
+     "field": "per_fund",
+     "source_id": "44724",
+     "location": "body",
+     "quote": "펀드별 배정금액 1,000억원 이내 400억원 이내 200억원 이내"
+    }
+   ],
+   "program": {
+    "title": "2023년 한국교직원공제회 PEF 블라인드 펀드 위탁운용사 선정",
+    "display_title": "2023 PEF 블라인드 펀드",
+    "commitment_amount_krw": 300000000000,
+    "commitment_label": "총 3,000억원 이내",
+    "manager_count_label": "7개사 이내",
+    "deadline": "2023-08-25T15:00:00+09:00",
+    "summary": "대형 1,000억원·중형 1,600억원·루키 400억원, 총 7개사 이내 · 결과 개별 통보",
+    "verification_method": "기관 공식 게시글 본문·공고문 HWP 직접 확인",
+    "segments": [
+     {
+      "name": "대형",
+      "amount_krw": 100000000000,
+      "manager_count": "1개사 이내",
+      "per_fund_max_krw": 100000000000
+     },
+     {
+      "name": "중형",
+      "amount_krw": 160000000000,
+      "manager_count": "4개사 이내",
+      "per_fund_max_krw": 40000000000
+     },
+     {
+      "name": "루키",
+      "amount_krw": 40000000000,
+      "manager_count": "2개사 이내",
+      "per_fund_max_krw": 20000000000
+     }
+    ],
+    "verifiedfacts": [
+     "본회 출자 총 3,000억원 이내·총 7개사 이내(대형 1,000억원·1개사, 중형 1,600억원·4개사, 루키 400억원·2개사)",
+     "펀드별 배정 대형 1,000억원·중형 400억원·루키 200억원 이내, 결성규모 대형 4,000억원 이상·중형 2,000억~4,000억원 미만·루키 500억~2,000억원 미만",
+     "기관전용 사모집합투자기구(PEF, 경영참여 목적 투자 포함)·블라인드형, 창업·벤처전문 사모집합투자기구 제외",
+     "신청자격: 사무소의 소재지가 국내인 운용사",
+     "공식 접수마감 2023-08-25 15시"
+    ],
+    "unknowns": [
+     "공고에 투자 지역 조항은 없다 — 2026-12-04 사용자 결정(국내 사무소 운용사 자격의 블라인드 PEF는 국내 PE로 공개)에 따라 공개",
+     "최종 선정은 개별 통보로 공식 게시판에 결과 글이 없다"
+    ],
+    "primary_investment": {
+     "text": "기관전용 사모집합투자기구(PEF) 블라인드 펀드(경영참여 목적 투자 포함), 창업·벤처전문 제외, 국내 사무소 운용사 대상",
+     "source_url": "https://www.ktcu.or.kr/PPW-CSB-000101/44724",
+     "source_page": "공고문 HWP 1쪽",
+     "verified": true,
+     "items": [
+      "기관전용 PEF(경영참여 목적 투자 포함)·블라인드형",
+      "창업·벤처전문 사모집합투자기구 제외",
+      "신청자격: 사무소 소재지가 국내인 운용사"
+     ]
+    }
+   }
+  }
+ ]
+}

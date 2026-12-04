@@ -30,7 +30,12 @@ LIST = BASE + "/PPW-CSB-000101?srchKey=sj&srchText=PEF"
 SEARCH_TERMS = ("PEF", "블라인드", "운용사", "펀드")
 MAX_LIST_PAGES = 10
 REVIEW = ROOT / "data/ktcu_program_review.json"
+HISTORY_REGISTRY = ROOT / "data/ktcu_history_reviews.json"
 PROGRAM_ID = "ktcu-2026-blind-pef"
+# 2026-12-04 user decision: a blind 경영참여형/기관전용 PEF call limited to
+# managers with a domestic office is domestic PE even without a region clause.
+HISTORY_REQUIRED_FACTS = {"commitment_amount", "manager_count", "blind", "vehicle",
+                          "venture_excluded", "domestic_office", "deadline"}
 
 
 def _clean(value):
@@ -111,14 +116,93 @@ def _current_program_title(title):
     return "2026" in title and "블라인드" in title and "PEF" in title.upper()
 
 
+def _history_recipes():
+    if not HISTORY_REGISTRY.exists():
+        return []
+    payload = json.loads(HISTORY_REGISTRY.read_text())
+    if payload.get("kind") != "ktcu_history_reviews_v1":
+        raise ValueError("Unexpected KTCU history review registry")
+    return payload["programs"]
+
+
+def _history_sources():
+    return {str(source["source_id"]): source for recipe in _history_recipes() for source in recipe["sources"]}
+
+
+def _squash(text):
+    return re.sub(r"\s+", "", text or "")
+
+
+def _history_project_one(recipe, by_id, checked_at):
+    """Rebuild one reviewed past recruitment from hash-pinned originals only."""
+    if not HISTORY_REQUIRED_FACTS <= {fact["field"] for fact in recipe["facts"]}:
+        raise ValueError("교직원공제회 과거 공고 필수 검토 근거 누락")
+    sources = {}
+    for approved in recipe["sources"]:
+        n = by_id.get(str(approved["source_id"]))
+        if not n:
+            raise ValueError(f"교직원공제회 공식 공고 {approved['source_id']} 수집 실패")
+        actual = hashlib.sha256(json.dumps([n["title"], n["date"], n["body"]], ensure_ascii=False).encode()).hexdigest()
+        if (n["title"] != approved["title"] or n["date"] != approved["date"]
+                or actual != approved["sha256"] or n.get("sha256") != approved["sha256"]):
+            raise ValueError(f"교직원공제회 공식 공고 {approved['source_id']} 원문 변경")
+        if n.get("attachment_hashes", {}) != approved["attachment_hashes"]:
+            raise ValueError(f"교직원공제회 공식 공고 {approved['source_id']} 첨부 변경 또는 누락")
+        if approved["event"] != "모집 공고" or n["date"][:4] != recipe["year"]:
+            raise ValueError("교직원공제회 과거 공고 단계·연도 불일치")
+        sources[str(approved["source_id"])] = (approved, n)
+    for fact in recipe["facts"]:
+        approved, n = sources[str(fact["source_id"])]
+        location = fact["location"]
+        if location != "body" and location not in approved["attachment_hashes"]:
+            raise ValueError(f"{fact['field']} 근거 첨부가 검토 원문에 없음")
+        text = n["body"] if location == "body" else n.get("attachment_texts", {}).get(location, "")
+        if not fact["quote"] or _squash(fact["quote"]) not in _squash(text):
+            raise ValueError(f"교직원공제회 검토 문구 변경: {fact['field']}")
+    approved, n = next(iter(sources.values()))
+    p = copy.deepcopy(recipe["program"])
+    if not str(p.get("deadline", "")).startswith(recipe["year"]):
+        raise ValueError("교직원공제회 접수 마감 연도 불일치")
+    p.update({"id": recipe["id"], "institution_id": "ktcu", "institution_name": "한국교직원공제회",
+              "asset_scope": "PE", "selected_gps": [], "applicants_gps": [], "shortlisted_gps": [],
+              "events": [{"date": n["date"], "type": "모집 공고", "title": n["title"], "url": n["url"]}],
+              "schedule_stages": [
+                  {"stage": "announcement", "label": "모집 공고", "original_label": "모집 공고", "date": n["date"],
+                   "precision": "date", "status": "confirmed", "source_url": n["url"]},
+                  {"stage": "application", "label": "접수 마감", "original_label": "제안서 접수 마감",
+                   "date": p["deadline"], "precision": "datetime", "status": "announced_deadline",
+                   "source_url": n["url"]}],
+              "status": "접수 마감" if datetime.fromisoformat(checked_at) >= datetime.fromisoformat(p["deadline"]) else "모집 공고",
+              "checked_at": checked_at, "collection_checked_at": checked_at,
+              "review_evidence": recipe["facts"]})
+    return p
+
+
+def _history_project(notices, checked_at):
+    by_id = {str(n["source_id"]): n for n in notices}
+    programs, holds = [], []
+    for recipe in _history_recipes():
+        try:
+            programs.append(_history_project_one(recipe, by_id, checked_at))
+        except (ValueError, KeyError, TypeError, IndexError) as error:
+            holds.append({"program_id": recipe["id"], "reason": str(error)})
+    return programs, holds
+
+
 def discovery_candidates(notices):
-    approved = {str(s["source_id"]) for s in json.loads(REVIEW.read_text())["sources"]}
+    approved = {str(s["source_id"]) for s in json.loads(REVIEW.read_text())["sources"]} | set(_history_sources())
     return [{"institution_id": "ktcu", "source_id": n["source_id"], "title": n["title"],
              "date": n["date"], "url": n["url"]}
             for n in notices if n["source_id"] not in approved and not _current_program_title(n["title"])]
 
 
 def project(notices, checked_at, seed_program=None):
+    programs, holds = _project_current(notices, checked_at, seed_program)
+    history_programs, history_holds = _history_project(notices, checked_at)
+    return programs + history_programs, holds + history_holds
+
+
+def _project_current(notices, checked_at, seed_program=None):
     recipe = json.loads(REVIEW.read_text())
     seed = seed_program or next(p for p in json.loads((ROOT / "data/lp_programs_pilot.json").read_text())["programs"]
                                 if p["id"] == PROGRAM_ID)
@@ -208,6 +292,26 @@ def link_suggestions(notices, title):
             for n in notices if n["source_id"] not in approved_ids and _current_program_title(n["title"])]
 
 
+def _history_notice(source_id, approved, fetch):
+    """Re-read one reviewed past notice and its named offering files (HWP/PDF)."""
+    try:
+        from .lp_attachment_text import extract_attachment
+    except ImportError:
+        from lp_attachment_text import extract_attachment
+    notice = parse_notice(source_id, fetch(f"{BASE}/PPW-CSB-000101/{source_id}"))
+    names = set(approved.get("attachment_hashes", {}))
+    notice["attachment_hashes"], notice["attachment_texts"] = {}, {}
+    for attachment in notice["attachments"]:
+        if attachment["name"] not in names:
+            continue
+        raw = fetch(attachment["url"])
+        # Download tokens rotate; the file name and content hash are the identity.
+        notice["attachment_hashes"][attachment["name"]] = hashlib.sha256(raw).hexdigest()
+        notice["attachment_texts"][attachment["name"]] = extract_attachment(raw)["text"]
+    notice["attachments"] = [{"name": a["name"]} for a in notice["attachments"]]
+    return notice
+
+
 def _get(url):
     if urlparse(url).scheme != 'https' or urlparse(url).hostname != 'www.ktcu.or.kr':
         raise ValueError('Unexpected KTCU source')
@@ -259,12 +363,24 @@ def collect(seed_program, checked_at, fetch=None):
             raise ValueError(f"KTCU official {term} listing exceeded {MAX_LIST_PAGES} pages")
     recipe = json.loads(REVIEW.read_text())
     selected = {str(source["source_id"]) for source in recipe["sources"]}
+    history = _history_sources()
+    selected |= set(history)
     for source_id, row in ids.items():
         if _pe_candidate_title(row['title']):
             selected.add(source_id)
     notices = []
     approved_by_id = {s["source_id"]: s for s in recipe["sources"]}
+    history_holds = []
     for source_id in sorted(selected, key=int):
+        if source_id in history and source_id not in ids:
+            # A past reviewed notice must not stop the current program's run;
+            # the publisher keeps the last verified copy when this read fails.
+            try:
+                notices.append(_history_notice(source_id, history[source_id], fetch))
+            except Exception as error:
+                history_holds.append({'source_id': source_id, 'url': f"{BASE}/PPW-CSB-000101/{source_id}",
+                                      'reason': f'교직원공제회 과거 검토 원문 재수집 실패: {type(error).__name__}'})
+            continue
         notice = parse_notice(source_id, fetch(f"{BASE}/PPW-CSB-000101/{source_id}"))
         if source_id in ids and any(notice[k]!=ids[source_id][k] for k in ('title','date')):
             raise ValueError('KTCU listing/detail metadata differs')
@@ -285,9 +401,11 @@ def collect(seed_program, checked_at, fetch=None):
         notice["attachments"] = [{"name": a["name"]} for a in notice["attachments"]]
         notices.append(notice)
     programs, holds = project(notices, checked_at, seed_program)
+    holds.extend(history_holds)
     holds.extend({'source_id': n['source_id'], 'url': n['url'],
                   'reason': '신규 공고 PE 범위·첨부 검토 필요'}
-                 for n in notices if n['source_id'] not in approved_by_id and not _current_program_title(n['title']))
+                 for n in notices if n['source_id'] not in approved_by_id and n['source_id'] not in history
+                 and not _current_program_title(n['title']))
     suggestions = link_suggestions(notices, seed_program["title"])
     return {"notices": notices, "programs": programs, "holds": holds,
             "link_suggestions": suggestions, "discovery_candidates": discovery_candidates(notices)}

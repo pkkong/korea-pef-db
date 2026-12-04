@@ -140,6 +140,9 @@ class KtcuProgramCollectionTest(unittest.TestCase):
         patcher = patch.object(ktcu, "REVIEW", self.path)
         patcher.start()
         self.addCleanup(patcher.stop)
+        history = patch.object(ktcu, "HISTORY_REGISTRY", Path(self.folder.name) / "no-history.json")
+        history.start()
+        self.addCleanup(history.stop)
 
     def test_reviewed_notice_closes_recruitment_without_inventing_gps(self):
         programs, holds = ktcu.project([self.notice], "2026-10-03T00:00:00+00:00", self.seed)
