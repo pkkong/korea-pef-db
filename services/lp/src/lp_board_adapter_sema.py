@@ -118,10 +118,28 @@ def last_page(html, url, config):
     return int(number)
 
 
+ANNOUNCEMENT_FILE = re.compile(r'공고문\)?\s*\.(?:pdf|hwpx?)$', re.I)
+
+
+def _attachment_only_notice(content, metadata, attachments):
+    """2020 notices put the whole call in an attached 공고문; the body cell holds only an
+    image whose alt text says to read that file (observed nttId=36040, 2020-08-26).
+    Accept that one shape: no body text, the alt pointer, and exactly one announcement
+    file. The body is the page's own words (alt + file name); terms come from the file."""
+    alts = [n.attrs.get('alt', '').strip() for n in content.nodes('img')]
+    pointer = [a for a in alts if re.search(r'첨부\s*파일', a)]
+    if re.sub(r'\s+', '', content.clean()) != re.sub(r'\s+', '', ''.join(alts)):
+        raise ValueError('original notice body is empty or too short')
+    files = [a for a in attachments if ANNOUNCEMENT_FILE.search(a['name']) and not re.search(r'양식|서식', a['name'])]
+    if len(pointer) != 1 or len(files) != 1 or not metadata.get('제목') or not _date(metadata.get('작성일', '')):
+        raise ValueError('original notice body is empty or too short')
+    return {'title': metadata['제목'], 'date': _date(metadata['작성일']),
+            'body': f"{pointer[0]}: {files[0]['name']}", 'attachments': [], 'dynamic_attachments': False}
+
+
 def parse_detail(html, url, config):
     root, query = _context(html, url, config, detail=True)
     table = _one((t for t in root.nodes('table', 'writeForm') if list(t.nodes('td', 'td_cont'))), 'SEMA detail table')
-    _one(table.nodes('td', 'td_cont'), 'SEMA detail body')
     metadata = {}
     for tr in table.nodes('tr'):
         cells = [n for n in tr.children if isinstance(n, _Node) and n.tag in {'th', 'td'}]
@@ -130,8 +148,15 @@ def parse_detail(html, url, config):
                 if cell.clean() in metadata:
                     raise ValueError('SEMA duplicate metadata')
                 metadata[cell.clean()] = cells[i + 1].clean()
-    source = parse_original(html, url)
-    if source['title'] != metadata.get('제목') or source['date'] != _date(metadata.get('작성일', '')):
+    content = _one(table.nodes('td', 'td_cont'), 'SEMA detail body')
+    try:
+        source = parse_original(html, url)
+    except ValueError as error:
+        if 'too short' not in str(error):
+            raise
+        source = None
+    if source is not None and (source['title'] != metadata.get('제목')
+                               or source['date'] != _date(metadata.get('작성일', ''))):
         raise ValueError('SEMA detail metadata mismatch')
     attachments = []
     seen = set()
@@ -149,5 +174,7 @@ def parse_detail(html, url, config):
             raise ValueError('SEMA duplicate/unnamed attachment')
         seen.add(ident)
         attachments.append(dict(name=link.clean(), url=target))
+    if source is None:
+        source = _attachment_only_notice(content, metadata, attachments)
     source.update(source_id='sema:' + query['nttId'][0], url=url, attachments=attachments)
     return source

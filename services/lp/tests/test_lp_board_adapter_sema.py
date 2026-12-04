@@ -128,6 +128,24 @@ class SemaBoardTests(unittest.TestCase):
             with self.assertRaises(ValueError):sema.parse_detail(html,url,self.config)
         with self.assertRaises(ValueError):sema.parse_detail(detail(),url.replace('nttId=990001','nttId=no'),self.config)
 
+    def test_2020_attachment_only_call_uses_its_single_announcement_file(self):
+        # nttId=36040 (2020-08-26): the body cell is one image pointing to the attached 공고문.
+        url=sema.parse_listing(listing(self.url),self.url,self.config)[0]['url']
+        files=('<tr><th>첨부파일</th><td><ul>'
+               '<li><a href="/sema/cmmn/file/fileDown.do?menuNo=200017&atchFileId=7332&fileSn=1">2020년 PE VC 블라인드 펀드 정기출자(공고문).pdf</a></li>'
+               '<li><a href="/sema/cmmn/file/fileDown.do?menuNo=200017&atchFileId=7332&fileSn=8">2020년_PE블라인드펀드정기출자_제안요청서(RFP) 양식.hwp</a></li>'
+               '</ul></td></tr>')
+        image='<p><img src="/dext5editordata/2020/08/a.gif" alt="첨부 파일 문서 확인"><br></p>'
+        html=detail(body=image).replace('<tr><td class="td_cont">',files+'<tr><td class="td_cont">')
+        n=sema.parse_detail(html,url,self.config)
+        self.assertEqual(n['title'],TITLE);self.assertEqual(n['date'],'2026-08-14')
+        self.assertEqual(n['body'],'첨부 파일 문서 확인: 2020년 PE VC 블라인드 펀드 정기출자(공고문).pdf')
+        self.assertEqual(len(n['attachments']),2)
+        # Any other short body, a second announcement file, no pointer or no file stays a failure.
+        for bad in [html.replace('첨부 파일 문서 확인','이미지'), html.replace('양식.hwp','공고문.hwp'),
+                    html.replace('(공고문).pdf','.pdf'), html.replace(image,image+'짧은 글')]:
+            with self.assertRaises(ValueError):sema.parse_detail(bad,url,self.config)
+
     def collect(self, *, config=None, source_date='2026-08-14', last=1, wrong_date=False):
         calls=[]
         def fetch(url,referer=None):
