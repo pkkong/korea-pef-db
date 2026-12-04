@@ -1,0 +1,64 @@
+name: Offload LP report archive
+# S-2 (2026-12-04 user decision): move old private LP reports out of Supabase
+# into AES-256-GCM sealed assets on the `lp-report-archive` release. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect, offload (DB reports), offload-storage (Storage archives), verify, restore
+        type: choice
+        options: [inspect, offload, offload-storage, verify, restore]
+        default: inspect
+      limit:
+        description: Maximum reports per batch (1-50)
+        type: string
+        default: '10'
+      run_id:
+        description: Exact run ID for restoration only
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: lp-program-collection
+  cancel-in-progress: false
+jobs:
+  offload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install LP database driver and cipher
+        run: python3 -m pip install 'psycopg[binary]==3.2.10' 'cryptography==44.0.0'
+      - name: Test sealed archive contracts
+        run: python3 -m unittest services.lp.tests.test_lp_report_offload services.lp.tests.test_lp_report_archive scripts.tests.test_archive_lp_collection_reports
+      - name: Offload only LP collection reports
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          LP_OFFLOAD_MODE: ${{ inputs.mode }}
+          LP_OFFLOAD_LIMIT: ${{ inputs.limit }}
+          LP_RESTORE_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          args=(--mode "$LP_OFFLOAD_MODE" --limit "$LP_OFFLOAD_LIMIT" --output /tmp/lp-report-offload/result.json)
+          if [ -n "$LP_RESTORE_RUN_ID" ]; then
+            args+=(--run-id "$LP_RESTORE_RUN_ID")
+          fi
+          python3 scripts/offload_lp_collection_reports.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lp-report-offload
+          path: /tmp/lp-report-offload/
+          retention-days: 7
+          if-no-files-found: warn
