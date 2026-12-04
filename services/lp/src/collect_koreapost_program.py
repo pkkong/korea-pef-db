@@ -723,7 +723,9 @@ def collect(seed_program: dict, checked_at: str, fetch=None) -> dict:
             except ImportError:
                 from capture_koreapost_preferred import detail_proof, attachment_proof
             notice['detail_proof'] = detail_proof(notice,raw_detail)
-        if not _pe_discovery_title(notice["title"]):
+        # Reviewed past notices (e.g. acquisition-finance blind funds, user decision
+        # 2026-12-04) stay readable even though their titles name no PEF.
+        if not _pe_discovery_title(notice["title"]) and notice["source_id"] not in history_ids:
             if number == "400":
                 raise ValueError("Reviewed Korea Post notice no longer matches program")
             continue

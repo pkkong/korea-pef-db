@@ -522,3 +522,58 @@ class KoreaPostCreditStrategyHistoryTests(unittest.TestCase):
             recruitment["attachment_texts"][pdf] = recruitment["attachment_texts"][pdf].replace("PEF(기관전용", "투자신탁(")
             programs, holds = post._history_project(notices, "2026-12-04T21:00:00+09:00")
             self.assertEqual(programs, [])
+
+
+class KoreaPostAcquisitionFinanceHistoryTests(unittest.TestCase):
+    """2022~2024 acquisition-finance blind funds (user decision 2026-12-04, run 47328611810):
+    non-PEF selection field, published as 크레딧; preferred rosters never become final."""
+
+    IDS = ("koreapost-2022-domestic-acquisition-finance",
+           "koreapost-2023-domestic-mezzanine-acquisition-finance",
+           "koreapost-2024-domestic-senior-acquisition-finance")
+
+    def _notices(self, recipe):
+        quotes = {}
+        for fact in recipe["facts"]:
+            quotes.setdefault((fact["source_id"], fact["location"]), []).append(fact["quote"])
+        if recipe.get("preferred"):
+            quotes.setdefault((recipe["preferred"]["source_id"], "body"), []).extend(recipe["preferred"]["quotes"])
+        notices = []
+        for source in recipe["sources"]:
+            number = source["source_id"].split(":")[1]
+            n = {"source_id": source["source_id"], "title": source["title"], "date": source["date"],
+                 "url": f"{post.BASE}/board.es?mid=a10510000000&bid=0041&act=view&list_no={number}",
+                 "body": "\n".join(quotes.get((source["source_id"], "body"), [])),
+                 "attachments": list(source["attachment_hashes"]),
+                 "attachment_hashes": dict(source["attachment_hashes"]),
+                 "attachment_texts": {u: " ".join(quotes.get((source["source_id"], u), []))
+                                      for u in source["attachment_hashes"]}}
+            n["sha256"] = post._fingerprint(n)
+            source["sha256"] = n["sha256"]
+            notices.append(n)
+        return notices
+
+    def test_reviews_rebuild_and_are_credit_labelled(self):
+        from services.lp.src import lp_credit_programs as credit
+        expected = {self.IDS[0]: ("접수 마감", None), self.IDS[1]: ("우선협상대상자", ["흥국자산운용"]),
+                    self.IDS[2]: ("우선협상대상자", ["KB자산운용", "우리자산운용"])}
+        for program_id, (status, preferred) in expected.items():
+            with self.subTest(program_id=program_id):
+                recipe = copy.deepcopy(next(r for r in post._history_recipes() if r["id"] == program_id))
+                notices = self._notices(recipe)
+                with patch.object(post, "_history_recipes", return_value=[recipe]):
+                    programs, holds = post._history_project(notices, "2026-12-04T22:50:00+09:00")
+                    self.assertEqual(holds, [])
+                    p = programs[0]
+                    self.assertEqual(p["status"], status)
+                    self.assertEqual(p.get("preferred_gps"), preferred)
+                    self.assertEqual(p["selected_gps"], [])
+                    self.assertEqual(credit.apply(programs, credit.load()), [program_id])
+                    self.assertEqual(p["asset_scope"], "크레딧")
+                    # A changed acquisition-finance strategy quote holds the program.
+                    strategy = next(f for f in recipe["facts"] if f["field"] == "strategy")
+                    target = next(n for n in notices if n["source_id"] == strategy["source_id"])
+                    target["attachment_texts"][strategy["location"]] = target["attachment_texts"][strategy["location"]].replace("인수금융", "대출")
+                    target["sha256"] = post._fingerprint(target)
+                    programs, holds = post._history_project(notices, "2026-12-04T22:50:00+09:00")
+                    self.assertEqual(programs, [])

@@ -38,6 +38,45 @@
       "evidence": "1. 선정 개요선정분야항목PEF(기관전용사모집합투자기구)운용방식-Blind형선정주체-우체국예금선정방식-공개모집을통한입찰방식으로선정선정운용사수-2~3개운용사투자규모-총1,500억원이내최소결성규모-2천억원이상펀드결성기한-최종선정일로부터6개월이내(부득이한사유가있는경우협의하에6개월이내기간으로1회연장가능)투자기구및선정대상-『자본시장과금융투자업에관한법률』에따른기관전용사모집합투자기구※창업·벤처전문사모집합투자기구제외-『자본시장과금융투자업에관한법률』에따른투자신탁및이를운용할수있는집합투자업자※대체투자분야투자목적에한정투자조건-대출채권(Bond),전환사채(CB),교환사채(EB),신주인수권부사채(BW),상환전환우선주(RCPS)등을활용한크레딧전략에80%이상투자",
       "reviewed_at": "2026-12-04",
       "reviewed_by": "Claude"
+    },
+    {
+      "program_id": "koreapost-2022-domestic-acquisition-finance",
+      "institution_id": "koreapost",
+      "strategy": "(선순위) M&A 거래가 수반되는 선순위 인수금융(리파이낸싱 거래 포함)에 80% 이상 투자 (중순위) M&A 거래가 수반되는 중순위 인수금융(리파이낸싱 거래 포함)에 80% 이상 투자",
+      "commitment_label": "총 4,000억 원 이내",
+      "manager_count_label": "선순위 펀드 (1～2개사 / 3천억원이내)",
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0041&act=view&list_no=149",
+      "attachment_url": "https://www.kpasset.go.kr/download.es?filename=1651131275743.hwp&filenameOrg=2022%EB%85%84%EB%8F%84%20%EA%B5%AD%EB%82%B4%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=149&seq=1",
+      "attachment_sha256": "a82e0f091d5eee30d474874280326b24f23d2c629f22c96a734ef1151cd94355",
+      "evidence": "선정개요선정분야항목국내인수금융블라인드펀드위탁운용사운용방식-Blind형선정주체우체국금융(예금·보험)선정방식-공개모집을통한입찰방식으로선정투자규모-총4,000억원이내(우체국예금·보험각2,000억원)·선순위펀드(1～2개사/3천억원이내)(우체국예금·보험각1,500억원)·중순위펀드(1개사/1천억원이내)(우체국예금·보험각500억원)투자비율선순위:펀드결성액의50%이내,중순위:펀드결성액의70%이내최소결성규모선순위(1개사선정:6,000억원,2개사선정시:2,000억원~4,000억원)중순위(1,500억원)펀드결성기한-최종선정일로부터6개월이내(부득이한사유가있는경우협의하에6개월이내기간으로1회연장가능)투자기구및선정대상-『자본시장과금융투자업에관한법률』에따른기관전용사모집합투자기구-『자본시장과금융투자업에관한법률』에따른투자신탁및이를운용할수있는집합투자업자투자조건(선순위)M&A거래가수반되는선순위인수금융(리파이낸싱거래포함)에80%이상투자(중순위)M&A거래가수반되는중순위인수금융(리파이낸싱거래포함)에80%이상투자※",
+      "reviewed_at": "2026-12-04",
+      "reviewed_by": "Claude"
+    },
+    {
+      "program_id": "koreapost-2023-domestic-mezzanine-acquisition-finance",
+      "institution_id": "koreapost",
+      "strategy": "M&A거래가수반되는중순위인수금융(리파이낸싱거래포함)에80%이상투자",
+      "commitment_label": "총1,000억원이내",
+      "manager_count_label": "1개운용사내외",
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0041&act=view&list_no=233",
+      "attachment_url": "https://www.kpasset.go.kr/download.es?filename=1692576070013.pdf&filenameOrg=%28%EC%9A%B0%EC%A0%95%EC%82%AC%EC%97%85%EB%B3%B8%EB%B6%80%29%202023%EB%85%84%EB%8F%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%A4%91%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=233&seq=2",
+      "attachment_sha256": "7e600936ed6fec3a66d07c191f12a0429b93bbd90f399d3b64ea60207525c7cd",
+      "evidence": "1.선정개요선정분야항목｢국내중순위인수금융블라인드펀드｣위탁운용사운용방식-Blind형선정주체-우체국예금선정방식-공개모집을통한입찰방식으로선정선정운용사수-1개운용사내외투자규모-총1,000억원이내투자비율-펀드결성액의70%이내최소결성규모-1,500억원이상펀드결성기한-최종선정일로부터6개월이내(부득이한사유가있는경우협의하에6개월이내기간으로1회연장가능)투자기구및선정대상-『자본시장과금융투자업에관한법률』에따른기관전용사모집합투자기구-『자본시장과금융투자업에관한법률』에따른투자신탁및이를운용할수있는집합투자업자투자조건-M&A거래가수반되는중순위인수금융(리파이낸싱거래포함)에80%이상투자(단,해외투자의경우투자한도는총약정액의30%이내)",
+      "reviewed_at": "2026-12-04",
+      "reviewed_by": "Claude"
+    },
+    {
+      "program_id": "koreapost-2024-domestic-senior-acquisition-finance",
+      "institution_id": "koreapost",
+      "strategy": "M&A거래가수반되는선순위인수금융(리파이낸싱거래포함)에80%이상투자",
+      "commitment_label": "총3,000억원이내",
+      "manager_count_label": "2개운용사내외",
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0041&act=view&list_no=274",
+      "attachment_url": "https://www.kpasset.go.kr/download.es?filename=1717121457823.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%84%A0%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=274&seq=1",
+      "attachment_sha256": "565f47ef3d543442e36dcb920fe88b1602ae1fb7b7113d2d51809d0af954ba1c",
+      "evidence": "1.선정개요선정분야항목｢국내선순위인수금융블라인드펀드｣위탁운용사운용방식-Blind형선정주체-우체국예금선정방식-공개모집을통한입찰방식으로선정선정운용사수-2개운용사내외투자규모-총3,000억원이내투자비율-펀드결성액의50%이내최소결성규모-3,000억원이상펀드결성기한-최종선정일로부터6개월이내(부득이한사유가있는경우협의하에6개월이내기간으로1회연장가능)투자기구및선정대상-『자본시장과금융투자업에관한법률』에따른기관전용사모집합투자기구※창업·벤처전문사모집합투자기구제외-『자본시장과금융투자업에관한법률』에따른투자신탁및이를운용할수있는집합투자업자※대체투자분야투자목적에한정기타-심사결과에따라우체국예금의출자금액,선정운용사수등변경가능-제안서접수결과에따라유효경쟁성립여부등을반영하여선정운용사수는변경가능-2-2.주요투자조건구분주요내용GP출자비율-펀드규모대비1%(또는10억원)이상※계열사,특수관계인및소속운용인력의출자를포함하여계산함펀드만기-8년이내(LP협의하에연장가능)투자기간-설립일로부터4년이내(LP협의하에연장가능)납입방식-CapitalCall(분할납포함)방식투자조건-M&A거래가수반되는선순위인수금융(리파이낸싱거래포함)에80%이상투자",
+      "reviewed_at": "2026-12-04",
+      "reviewed_by": "Claude"
     }
   ]
 }

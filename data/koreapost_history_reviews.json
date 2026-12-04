@@ -635,6 +635,387 @@
           ]
         }
       }
+    },
+    {
+      "id": "koreapost-2022-domestic-acquisition-finance",
+      "year": "2022",
+      "reviewed_at": "2026-12-04",
+      "review_note": "과거 수집 47328611810(브랜치 lp-history-bundles-koreapost-credit-2022-2025)의 우본 원문과 첨부 지문으로 검토. 선정 분야가 PEF가 아닌 독립 인수금융 블라인드펀드(투자기구 기관전용 사모집합투자기구 또는 투자신탁)이지만 12/4 사용자 지시(`인수금융 3건도 넣어봐`)로 `크레딧`으로 공개하며 `data/lp_credit_programs.json`이 크레딧 표시를 맡는다. 우선협상·결과 글은 공식 목록에 없음(모집 공고만).",
+      "sources": [
+        {
+          "source_id": "0041:149",
+          "event": "모집 공고",
+          "title": "(우정사업본부 공고 제2022-110호) 우체국금융 국내 인수금융 블라인드 펀드 위탁운용사 선정 공고",
+          "date": "2022-04-28",
+          "sha256": "20abd055411987430feb5c10f276a651d0b3e6a07e7e14c8c12d2945b9cbcefc",
+          "attachment_hashes": {
+            "https://www.kpasset.go.kr/download.es?filename=1651131275743.hwp&filenameOrg=2022%EB%85%84%EB%8F%84%20%EA%B5%AD%EB%82%B4%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=149&seq=1": "a82e0f091d5eee30d474874280326b24f23d2c629f22c96a734ef1151cd94355",
+            "https://www.kpasset.go.kr/download.es?filename=1651131275758.xlsx&filenameOrg=%28%EC%97%91%EC%85%80%29%20%EA%B5%AD%EB%82%B4%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%ED%8E%80%EB%93%9C%20%EC%97%91%EC%85%80%EC%96%91%EC%8B%9D.xlsx&f_path=board&bid=0041&type=board&bid=0041&list_no=149&seq=2": "941cbed0cf453f693722564ed325f89e81aafd576d3eaf10828780da1bbe9c6d"
+          }
+        }
+      ],
+      "facts": [
+        {
+          "field": "selection_field",
+          "source_id": "0041:149",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1651131275743.hwp&filenameOrg=2022%EB%85%84%EB%8F%84%20%EA%B5%AD%EB%82%B4%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=149&seq=1",
+          "quote": "선정 분야 항목 국내 인수금융 블라인드 펀드 위탁운용사"
+        },
+        {
+          "field": "blind",
+          "source_id": "0041:149",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1651131275743.hwp&filenameOrg=2022%EB%85%84%EB%8F%84%20%EA%B5%AD%EB%82%B4%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=149&seq=1",
+          "quote": "운용방식 - Blind 형"
+        },
+        {
+          "field": "commitment_amount",
+          "source_id": "0041:149",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1651131275743.hwp&filenameOrg=2022%EB%85%84%EB%8F%84%20%EA%B5%AD%EB%82%B4%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=149&seq=1",
+          "quote": "총 4,000억 원 이내(우체국예금·보험 각 2,000억원)"
+        },
+        {
+          "field": "league_senior",
+          "source_id": "0041:149",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1651131275743.hwp&filenameOrg=2022%EB%85%84%EB%8F%84%20%EA%B5%AD%EB%82%B4%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=149&seq=1",
+          "quote": "선순위 펀드 (1～2개사 / 3천억원이내)(우체국예금·보험 각 1,500억원)"
+        },
+        {
+          "field": "league_mezzanine",
+          "source_id": "0041:149",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1651131275743.hwp&filenameOrg=2022%EB%85%84%EB%8F%84%20%EA%B5%AD%EB%82%B4%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=149&seq=1",
+          "quote": "중순위 펀드 (1개사 / 1천억원이내)(우체국예금·보험 각 500억원)"
+        },
+        {
+          "field": "investment_structure",
+          "source_id": "0041:149",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1651131275743.hwp&filenameOrg=2022%EB%85%84%EB%8F%84%20%EA%B5%AD%EB%82%B4%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=149&seq=1",
+          "quote": "『자본시장과 금융투자업에 관한 법률』에 따른 기관전용 사모집합투자기구"
+        },
+        {
+          "field": "strategy",
+          "source_id": "0041:149",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1651131275743.hwp&filenameOrg=2022%EB%85%84%EB%8F%84%20%EA%B5%AD%EB%82%B4%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EB%B8%94%EB%9D%BC%EC%9D%B8%EB%93%9C%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%EC%95%88%29.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=149&seq=1",
+          "quote": "(선순위) M&A 거래가 수반되는 선순위 인수금융(리파이낸싱 거래 포함)에 80% 이상 투자 (중순위) M&A 거래가 수반되는 중순위 인수금융(리파이낸싱 거래 포함)에 80% 이상 투자"
+        },
+        {
+          "field": "deadline",
+          "source_id": "0041:149",
+          "location": "body",
+          "quote": "제출기한 : 2022. 5. 12.(목) 17:00"
+        }
+      ],
+      "program": {
+        "title": "2022년도 우체국금융 국내 인수금융 블라인드 펀드 위탁운용사 선정",
+        "display_title": "2022 국내 인수금융 블라인드",
+        "commitment_amount_krw": 400000000000,
+        "commitment_label": "총 4,000억원 이내",
+        "manager_count_label": "선순위 1~2개사·중순위 1개사",
+        "deadline": "2022-05-12T17:00:00+09:00",
+        "summary": "우체국예금·보험 총 4,000억원 이내 · 선순위 1~2개사(3천억원)·중순위 1개사(1천억원) · M&A 인수금융 80% 이상",
+        "verification_method": "기관 공식 게시글 본문·공고 HWP 직접 확인",
+        "verifiedfacts": [
+          "우체국예금·보험 총 4,000억원 이내(각 2,000억원)",
+          "선순위 펀드 1~2개사·3천억원 이내, 중순위 펀드 1개사·1천억원 이내",
+          "기관전용 사모집합투자기구 또는 투자신탁, Blind형",
+          "M&A 거래가 수반되는 선순위·중순위 인수금융(리파이낸싱 포함)에 80% 이상 투자",
+          "공식 제출기한 2022-05-12 17시"
+        ],
+        "unknowns": [
+          "심사 결과·우선협상대상자·최종 선정은 공식 게시판에서 확인되지 않음",
+          "선정 분야는 PEF가 아닌 인수금융 블라인드 펀드(투자신탁도 가능)"
+        ],
+        "primary_investment": {
+          "text": "M&A 거래가 수반되는 선순위·중순위 인수금융(리파이낸싱 거래 포함)에 각 80% 이상 투자. 해외 투자는 총 약정액의 30% 이내.",
+          "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0041&act=view&list_no=149",
+          "source_page": "공고 HWP 1페이지",
+          "verified": true,
+          "items": [
+            "선순위 인수금융 80% 이상(펀드 결성액의 50% 이내 출자)",
+            "중순위 인수금융 80% 이상(펀드 결성액의 70% 이내 출자)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "koreapost-2023-domestic-mezzanine-acquisition-finance",
+      "year": "2023",
+      "reviewed_at": "2026-12-04",
+      "review_note": "과거 수집 47328611810(브랜치 lp-history-bundles-koreapost-credit-2022-2025)의 우본 원문과 첨부 지문으로 검토. 선정 분야가 PEF가 아닌 독립 인수금융 블라인드펀드(투자기구 기관전용 사모집합투자기구 또는 투자신탁)이지만 12/4 사용자 지시(`인수금융 3건도 넣어봐`)로 `크레딧`으로 공개하며 `data/lp_credit_programs.json`이 크레딧 표시를 맡는다. 최종 선정 공고는 공식 목록에 없음(우선협상대상자 안내까지).",
+      "sources": [
+        {
+          "source_id": "0041:233",
+          "event": "모집 공고",
+          "title": "[우정사업본부 공고 2023-122호] 2023년도 우체국예금 국내 중순위 인수금융 위탁운용사 모집 공고",
+          "date": "2023-08-21",
+          "sha256": "c5aa6d3364c87677ebcf1b46ad6fc695a131258fdad9b9313cb9a01a568c9244",
+          "attachment_hashes": {
+            "https://www.kpasset.go.kr/download.es?filename=1692576069991.hwp&filenameOrg=%28%EC%9A%B0%EC%A0%95%EC%82%AC%EC%97%85%EB%B3%B8%EB%B6%80%29%202023%EB%85%84%EB%8F%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%A4%91%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%ED%95%9C%EA%B8%80%29.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=233&seq=1": "365da45437ae832189843f5bba0d697e1582c9826aafa33e084a46e5f6440857",
+            "https://www.kpasset.go.kr/download.es?filename=1692576070013.pdf&filenameOrg=%28%EC%9A%B0%EC%A0%95%EC%82%AC%EC%97%85%EB%B3%B8%EB%B6%80%29%202023%EB%85%84%EB%8F%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%A4%91%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=233&seq=2": "7e600936ed6fec3a66d07c191f12a0429b93bbd90f399d3b64ea60207525c7cd",
+            "https://www.kpasset.go.kr/download.es?filename=1692576070020.xlsx&filenameOrg=%28%EC%9A%B0%EC%A0%95%EC%82%AC%EC%97%85%EB%B3%B8%EB%B6%80%29%202023%EB%85%84%EB%8F%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%A4%91%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%A0%9C%EC%95%88%EC%84%9C%20%EB%B6%80%EC%86%8D%20%EC%96%91%EC%8B%9D%28%EC%97%91%EC%85%80%29.xlsx&f_path=board&bid=0041&type=board&bid=0041&list_no=233&seq=3": "8cbb276ce2f8984b6b28bf3b4a77870f7e6afa9dba18340b899c778c8f57a27c"
+          }
+        },
+        {
+          "source_id": "0041:236",
+          "event": "서류심사 결과",
+          "title": "우체국예금 국내 중순위 인수금융 위탁운용사 선정 1차 정량평가 결과",
+          "date": "2023-09-26",
+          "sha256": "3eeaafd57e52e51130e8c191c156d2d08ad75329c6b81799a7b88c3ac8b38a4c",
+          "attachment_hashes": {},
+          "detail": "2차 정성평가 대상 개별 통지(명단 비공개)"
+        },
+        {
+          "source_id": "0041:237",
+          "event": "우선협상대상자",
+          "title": "(우체국예금) 국내 중순위 인수금융 우선협상대상 운용사 선정 결과 알림",
+          "date": "2023-10-16",
+          "sha256": "1e3e75cec8933ffbbdd98e31ceb3043ec14a0a28047a38b7bf353e26e20cfe02",
+          "attachment_hashes": {}
+        }
+      ],
+      "facts": [
+        {
+          "field": "selection_field",
+          "source_id": "0041:233",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1692576070013.pdf&filenameOrg=%28%EC%9A%B0%EC%A0%95%EC%82%AC%EC%97%85%EB%B3%B8%EB%B6%80%29%202023%EB%85%84%EB%8F%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%A4%91%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=233&seq=2",
+          "quote": "｢ 국내중순위인수금융블라인드펀드｣ 위탁운용사"
+        },
+        {
+          "field": "blind",
+          "source_id": "0041:233",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1692576070013.pdf&filenameOrg=%28%EC%9A%B0%EC%A0%95%EC%82%AC%EC%97%85%EB%B3%B8%EB%B6%80%29%202023%EB%85%84%EB%8F%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%A4%91%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=233&seq=2",
+          "quote": "운용방식-Blind형"
+        },
+        {
+          "field": "commitment_amount",
+          "source_id": "0041:233",
+          "location": "body",
+          "quote": "출자규모 : 1천억원 이내(1개 운용사 내외)"
+        },
+        {
+          "field": "manager_count",
+          "source_id": "0041:233",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1692576070013.pdf&filenameOrg=%28%EC%9A%B0%EC%A0%95%EC%82%AC%EC%97%85%EB%B3%B8%EB%B6%80%29%202023%EB%85%84%EB%8F%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%A4%91%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=233&seq=2",
+          "quote": "선정운용사수-1개운용사내외"
+        },
+        {
+          "field": "investment_structure",
+          "source_id": "0041:233",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1692576070013.pdf&filenameOrg=%28%EC%9A%B0%EC%A0%95%EC%82%AC%EC%97%85%EB%B3%B8%EB%B6%80%29%202023%EB%85%84%EB%8F%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%A4%91%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=233&seq=2",
+          "quote": "『자본시장과금융투자업에관한법률』에따른기관전용사모집합투자기구"
+        },
+        {
+          "field": "strategy",
+          "source_id": "0041:233",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1692576070013.pdf&filenameOrg=%28%EC%9A%B0%EC%A0%95%EC%82%AC%EC%97%85%EB%B3%B8%EB%B6%80%29%202023%EB%85%84%EB%8F%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%A4%91%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=233&seq=2",
+          "quote": "M&A거래가수반되는중순위인수금융(리파이낸싱거래포함)에80%이상투자"
+        },
+        {
+          "field": "minimum_fund",
+          "source_id": "0041:233",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1692576070013.pdf&filenameOrg=%28%EC%9A%B0%EC%A0%95%EC%82%AC%EC%97%85%EB%B3%B8%EB%B6%80%29%202023%EB%85%84%EB%8F%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%A4%91%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=233&seq=2",
+          "quote": "최소결성규모-1,500억원이상"
+        },
+        {
+          "field": "deadline",
+          "source_id": "0041:233",
+          "location": "body",
+          "quote": "제안서 접수 마감일 : 2023. 9. 4.(월) 17:00"
+        },
+        {
+          "field": "screening_notice",
+          "source_id": "0041:236",
+          "location": "body",
+          "quote": "2차 정성평가 대상 운용사에 개별 통지하였습니다"
+        }
+      ],
+      "program": {
+        "title": "2023년도 우체국예금 국내 중순위 인수금융 위탁운용사 모집",
+        "display_title": "2023 국내 중순위 인수금융",
+        "commitment_amount_krw": 100000000000,
+        "commitment_label": "1천억원 이내",
+        "manager_count_label": "1개사 내외",
+        "deadline": "2023-09-04T17:00:00+09:00",
+        "summary": "우체국예금 1천억원 이내 · 1개사 내외 · M&A 중순위 인수금융 80% 이상 · 2023년 10월 우선협상대상자 1곳",
+        "verification_method": "기관 공식 게시글 본문·공고 PDF 직접 확인",
+        "verifiedfacts": [
+          "우체국예금 1천억원 이내, 1개사 내외(펀드 결성액의 70% 이내)",
+          "기관전용 사모집합투자기구 또는 투자신탁, Blind형",
+          "M&A 거래가 수반되는 중순위 인수금융(리파이낸싱 포함)에 80% 이상 투자",
+          "최소 결성규모 1,500억원 이상",
+          "공식 접수마감 2023-09-04 17시"
+        ],
+        "unknowns": [
+          "최종 선정 결과와 약정액은 공식 게시판에서 확인되지 않음(우선협상대상자 안내까지 확인)",
+          "2차 정성평가 대상은 개별 통지로 명단 비공개",
+          "선정 분야는 PEF가 아닌 인수금융 블라인드 펀드(투자신탁도 가능)"
+        ],
+        "primary_investment": {
+          "text": "M&A 거래가 수반되는 중순위 인수금융(리파이낸싱 거래 포함)에 80% 이상 투자. 해외 투자는 총 약정액의 30% 이내.",
+          "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0041&act=view&list_no=233",
+          "source_page": "공고 PDF 1페이지",
+          "verified": true,
+          "items": [
+            "중순위 인수금융 80% 이상",
+            "최소 결성규모 1,500억원 이상"
+          ]
+        }
+      },
+      "preferred": {
+        "source_id": "0041:237",
+        "quotes": [
+          "우선협상 대상 운용사 : 흥국자산운용",
+          "현지실사 및 투자심의회를 거쳐 최종 선정 예정"
+        ],
+        "rosters": {
+          "중순위 인수금융": [
+            "흥국자산운용"
+          ]
+        }
+      }
+    },
+    {
+      "id": "koreapost-2024-domestic-senior-acquisition-finance",
+      "year": "2024",
+      "reviewed_at": "2026-12-04",
+      "review_note": "과거 수집 47328611810(브랜치 lp-history-bundles-koreapost-credit-2022-2025)의 우본 원문과 첨부 지문으로 검토. 선정 분야가 PEF가 아닌 독립 인수금융 블라인드펀드(투자기구 기관전용 사모집합투자기구 또는 투자신탁)이지만 12/4 사용자 지시(`인수금융 3건도 넣어봐`)로 `크레딧`으로 공개하며 `data/lp_credit_programs.json`이 크레딧 표시를 맡는다. 최종 선정 공고는 공식 목록에 없음(우선협상대상자 안내까지).",
+      "sources": [
+        {
+          "source_id": "0041:274",
+          "event": "모집 공고",
+          "title": "[우정사업본부 공고 2024-56호] 2024년 우체국예금 국내 선순위 인수금융 위탁운용사 모집 공고",
+          "date": "2024-05-31",
+          "sha256": "1d8c23740787a87bb4b8d2f63972403c312adea78047c67d5c7f75b538997442",
+          "attachment_hashes": {
+            "https://www.kpasset.go.kr/download.es?filename=1717121457823.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%84%A0%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=274&seq=1": "565f47ef3d543442e36dcb920fe88b1602ae1fb7b7113d2d51809d0af954ba1c",
+            "https://www.kpasset.go.kr/download.es?filename=1717121457830.hwp&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%84%A0%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=274&seq=2": "224f6ba673c4ce0b9a95becf4ad9a55a84de35110685b5f9811b6d5e946672e2",
+            "https://www.kpasset.go.kr/download.es?filename=1717121457835.xlsx&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%84%A0%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%A0%9C%EC%95%88%EC%84%9C%20%EB%B6%80%EC%86%8D%20%EC%96%91%EC%8B%9D%28%EC%97%91%EC%85%80%29.xlsx&f_path=board&bid=0041&type=board&bid=0041&list_no=274&seq=3": "edd5403a9ab94e305bdb43ae2aacca3f288f2a11f6a13a33a6df731c4ecf7d2a"
+          }
+        },
+        {
+          "source_id": "0041:282",
+          "event": "서류심사 결과",
+          "title": "우체국예금 국내 선순위 인수금융 위탁운용사 선정 1차 정량평가 결과 안내",
+          "date": "2024-07-01",
+          "sha256": "b8e1b2609726b512d4d0c1eee1dcbb2947a7c3cb6164816498459c3286ec1ddb",
+          "attachment_hashes": {},
+          "detail": "예비실사 대상 개별 통지(명단 비공개)"
+        },
+        {
+          "source_id": "0041:284",
+          "event": "우선협상대상자",
+          "title": "우체국예금 국내 선순위 인수금융 위탁운용사 우선협상대상자 선정 결과 알림",
+          "date": "2024-07-22",
+          "sha256": "29c4c78bde96c1bfe901981d461f9365527a6135e6a7cf7299718c308e6cdc83",
+          "attachment_hashes": {}
+        }
+      ],
+      "facts": [
+        {
+          "field": "selection_field",
+          "source_id": "0041:274",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1717121457823.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%84%A0%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=274&seq=1",
+          "quote": "｢ 국내선순위인수금융블라인드펀드｣ 위탁운용사"
+        },
+        {
+          "field": "blind",
+          "source_id": "0041:274",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1717121457823.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%84%A0%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=274&seq=1",
+          "quote": "운용방식-Blind형"
+        },
+        {
+          "field": "commitment_amount",
+          "source_id": "0041:274",
+          "location": "body",
+          "quote": "출자규모 : 3,000억원 이내(2개 운용사 내외)"
+        },
+        {
+          "field": "manager_count",
+          "source_id": "0041:274",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1717121457823.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%84%A0%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=274&seq=1",
+          "quote": "선정운용사수-2개운용사내외"
+        },
+        {
+          "field": "investment_structure",
+          "source_id": "0041:274",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1717121457823.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%84%A0%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=274&seq=1",
+          "quote": "『자본시장과금융투자업에관한법률』에따른기관전용사모집합투자기구"
+        },
+        {
+          "field": "venture_fund_excluded",
+          "source_id": "0041:274",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1717121457823.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%84%A0%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=274&seq=1",
+          "quote": "창업·벤처전문사모집합투자기구제외"
+        },
+        {
+          "field": "strategy",
+          "source_id": "0041:274",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1717121457823.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%84%A0%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=274&seq=1",
+          "quote": "M&A거래가수반되는선순위인수금융(리파이낸싱거래포함)에80%이상투자"
+        },
+        {
+          "field": "minimum_fund",
+          "source_id": "0041:274",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1717121457823.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20%EC%84%A0%EC%88%9C%EC%9C%84%20%EC%9D%B8%EC%88%98%EA%B8%88%EC%9C%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=274&seq=1",
+          "quote": "최소결성규모-3,000억원이상"
+        },
+        {
+          "field": "deadline",
+          "source_id": "0041:274",
+          "location": "body",
+          "quote": "제안서 접수 마감일 : 2024. 6. 14.(금) 17:00"
+        },
+        {
+          "field": "screening_notice",
+          "source_id": "0041:282",
+          "location": "body",
+          "quote": "예비실사 대상 운용사에게 개별 통지하였습니다"
+        }
+      ],
+      "program": {
+        "title": "2024년 우체국예금 국내 선순위 인수금융 위탁운용사 모집",
+        "display_title": "2024 국내 선순위 인수금융",
+        "commitment_amount_krw": 300000000000,
+        "commitment_label": "3,000억원 이내",
+        "manager_count_label": "2개사 내외",
+        "deadline": "2024-06-14T17:00:00+09:00",
+        "summary": "우체국예금 3,000억원 이내 · 2개사 내외 · M&A 선순위 인수금융 80% 이상 · 2024년 7월 우선협상대상자 2곳",
+        "verification_method": "기관 공식 게시글 본문·공고 PDF 직접 확인",
+        "verifiedfacts": [
+          "우체국예금 3,000억원 이내, 2개사 내외(펀드 결성액의 50% 이내)",
+          "기관전용 사모집합투자기구(창업·벤처전문 제외) 또는 투자신탁, Blind형",
+          "M&A 거래가 수반되는 선순위 인수금융(리파이낸싱 포함)에 80% 이상 투자",
+          "최소 결성규모 3,000억원 이상",
+          "공식 접수마감 2024-06-14 17시"
+        ],
+        "unknowns": [
+          "최종 선정 결과와 운용사별 약정액은 공식 게시판에서 확인되지 않음(우선협상대상자 안내까지 확인)",
+          "예비실사 대상은 개별 통지로 명단 비공개",
+          "선정 분야는 PEF가 아닌 인수금융 블라인드 펀드(투자신탁도 가능)"
+        ],
+        "primary_investment": {
+          "text": "M&A 거래가 수반되는 선순위 인수금융(리파이낸싱 거래 포함)에 80% 이상 투자. 해외 투자는 총 약정액의 30% 이내.",
+          "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0041&act=view&list_no=274",
+          "source_page": "공고 PDF 1~2페이지",
+          "verified": true,
+          "items": [
+            "선순위 인수금융 80% 이상",
+            "최소 결성규모 3,000억원 이상"
+          ]
+        }
+      },
+      "preferred": {
+        "source_id": "0041:284",
+        "quotes": [
+          "우선협상대상자 : KB자산운용, 우리자산운용",
+          "현지실사 및 투자심의회를 거쳐 최종 선정 예정"
+        ],
+        "rosters": {
+          "선순위 인수금융": [
+            "KB자산운용",
+            "우리자산운용"
+          ]
+        }
+      }
     }
   ]
 }
