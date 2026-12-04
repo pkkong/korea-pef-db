@@ -75,7 +75,7 @@ def main():
             if attempt==7:raise RuntimeError('Source worker health verification failed') from None
             time.sleep(3)
     sys.path.insert(0,str(ROOT))
-    from services.lp.src.lp_regional_transport import fetch_kfcc, fetch_kfinco, fetch_cu, fetch_kofia_listing
+    from services.lp.src.lp_regional_transport import fetch_kfcc, fetch_kfinco, fetch_cu, fetch_kofia_listing, fetch_sema
     from services.lp.src.collect_shared_lp_notices import CHANNELS, _complete_html, parse_listing as association_rows
     from services.lp.src.discover_kfinco_originals import LIST_URL, listing
     from services.lp.src.collect_lp_institution_boards import load_configs,listing_urls
@@ -114,7 +114,17 @@ def main():
             raise RuntimeError('KOFIA observed page verification returned no rows')
         kofia_receipts.append({'page':number,'rows':len(kofia_observed),'bytes':len(body),
                                 'sha256':hashlib.sha256(body).hexdigest()})
-    print(json.dumps({'cu_audit_listing_rows':cu_audit_rows,'service':'lp-source-worker','region':health['region'],'release':release,
+    # B-8a: SEMA may also be under maintenance for domestic visitors, so its Seoul read is
+    # reported, not required; the daily collector still fails visibly when it cannot read.
+    from services.lp.src import lp_board_adapter_sema
+    sema_config=load_configs()['sema'];sema_url=next(listing_urls(sema_config))
+    try:
+        sema_raw=fetch_sema(sema_url,sema_config['listing_url'],token)
+        sema_receipt={'rows':len(lp_board_adapter_sema.parse_listing(sema_raw.decode('utf-8'),sema_url,sema_config)),
+                      'bytes':len(sema_raw),'sha256':hashlib.sha256(sema_raw).hexdigest()}
+    except Exception as error:
+        sema_receipt={'error':str(error)[:200]}
+    print(json.dumps({'cu_audit_listing_rows':cu_audit_rows,'sema_listing':sema_receipt,'service':'lp-source-worker','region':health['region'],'release':release,
         'kofia_listing_pages':kofia_receipts,
         'url':BASE,'verified_cu_listing_rows':len(cu_rows),'cu_bytes':len(cu_raw),
         'verified_kfinco_listing_rows':len(kfinco_rows),'kfinco_bytes':len(kfinco_raw),

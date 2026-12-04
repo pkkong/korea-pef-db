@@ -1,6 +1,6 @@
 """Authenticated LP-only byte transport for observed official-source runner blocks.
 
-The service runs in Seoul and allows only fixed official KFCC/KFINCO/CU routes
+The service runs in Seoul and allows only fixed official KFCC/KFINCO/CU/SEMA routes
 and public KOFIA17 listing pages.
 Its response is still reparsed and validated by the ordinary issuer collector.
 """
@@ -192,3 +192,68 @@ def fetch_kofia_listing(url, referer, token):
         raise
     except Exception:
         raise ValueError('regional KOFIA17 transport unavailable') from None
+
+
+SEMA_SEARCHES = {'블라인드', '위탁운용사', '출자', '운용사', '펀드', ''}
+SEMA_BOARD = '/sema/bbs/B0000022/'
+
+
+def sema_url(url, referer=False):
+    """Allow only SEMA notice board B0000022 (menu 200017) listing/detail/file routes.
+
+    12/4 user decision (B-8a): GitHub runners receive the SEMA overseas-access block,
+    so these official routes may be read once through the Seoul transport.
+    """
+    if (not isinstance(url, str) or len(url) > 4096
+            or re.search(r'[\x00-\x20\x7f\\#]', url)):
+        raise ValueError('invalid SEMA regional URL')
+    p = urlsplit(url)
+    if (p.scheme != 'https' or p.hostname != 'www.sema.or.kr' or p.username or p.password
+            or p.port not in {None, 443} or p.fragment):
+        raise ValueError('regional transport accepts only official SEMA HTTPS')
+    if '%' in p.path or any(part in {'.', '..'} for part in p.path.split('/')):
+        raise ValueError('unsafe SEMA regional path')
+    pairs = parse_qsl(p.query, keep_blank_values=True, strict_parsing=bool(p.query))
+    q = dict(pairs)
+    if len(q) != len(pairs) or q.get('menuNo') != '200017':
+        raise ValueError('unsupported SEMA query')
+    search = {'menuNo': '200017', 'optn1': 'S', 'searchCnd': '1'}
+    page_ok = re.fullmatch(r'[1-9][0-9]{0,2}', q.get('pageIndex', '')) is not None
+    if p.path == SEMA_BOARD + 'list.do':
+        if referer and q == search:
+            return url
+        if (set(q) != set(search) | {'searchWrd', 'pageIndex'}
+                or any(q[k] != v for k, v in search.items())
+                or q['searchWrd'] not in SEMA_SEARCHES or not page_ok):
+            raise ValueError('unsupported SEMA listing query')
+    elif p.path == SEMA_BOARD + 'view.do':
+        if not re.fullmatch(r'[0-9]{1,12}', q.get('nttId', '')):
+            raise ValueError('unsupported SEMA detail query')
+        if set(q) == {'nttId', 'menuNo'}:
+            return url
+        if (set(q) != set(search) | {'nttId', 'searchWrd', 'pageIndex'}
+                or any(q[k] != v for k, v in search.items())
+                or q['searchWrd'] not in SEMA_SEARCHES or not page_ok):
+            raise ValueError('unsupported SEMA detail query')
+    elif p.path == '/sema/cmmn/file/fileDown.do' and not referer:
+        if (set(q) != {'menuNo', 'atchFileId', 'fileSn'}
+                or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', q['atchFileId'])
+                or not re.fullmatch(r'[0-9]{1,4}', q['fileSn'])):
+            raise ValueError('unsupported SEMA attachment query')
+    else:
+        raise ValueError('unsupported SEMA regional route')
+    return url
+
+
+def fetch_sema(url, referer, token):
+    sema_url(url)
+    if referer:
+        sema_url(referer, referer=True)
+    if isinstance(token, str) and re.search(r'[\x00-\x20\x7f]', token):
+        raise ValueError('invalid regional token')
+    try:
+        return _fetch(url, referer, token, 'SEMA')
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError('regional SEMA transport unavailable') from None

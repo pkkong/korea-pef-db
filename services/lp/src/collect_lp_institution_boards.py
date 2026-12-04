@@ -34,7 +34,7 @@ try:
     from .lp_ipv4_transport import IPv4HTTPSHandler
     from .lp_kdb_dns import resolve_kdb_ipv4, resolve_geps_ipv4
     from .lp_cu_transport import CuDnsError, fetch_cu_ipv4
-    from .lp_regional_transport import fetch_kfcc, fetch_cu
+    from .lp_regional_transport import fetch_kfcc, fetch_cu, fetch_sema
     from .lp_transport_errors import transient_dns
     from .collect_shared_lp_notices import decode_html, classify_scope
     from .collect_lp_original_notices import OfficialRedirect, original_body_hash, safe_host
@@ -62,7 +62,7 @@ except ImportError:
     from lp_ipv4_transport import IPv4HTTPSHandler
     from lp_kdb_dns import resolve_kdb_ipv4, resolve_geps_ipv4
     from lp_cu_transport import CuDnsError, fetch_cu_ipv4
-    from lp_regional_transport import fetch_kfcc, fetch_cu
+    from lp_regional_transport import fetch_kfcc, fetch_cu, fetch_sema
     from lp_transport_errors import transient_dns
     from collect_shared_lp_notices import decode_html, classify_scope
     from collect_lp_original_notices import OfficialRedirect, original_body_hash, safe_host
@@ -223,6 +223,29 @@ def request_headers(referer=None):
     return headers
 
 
+# 12/4 user decision (B-8a): SEMA blocks overseas (GitHub runner) access. Observed
+# block shapes: a 302 to the KISTI maintenance notice (12/4), HTTP 410 and an HTTP 200
+# "해외 접속 제한" notice page (12/3). Only these select one Seoul-transport request.
+SEMA_BLOCK_REDIRECT = re.compile(r'https://maintenance\.kisti\.re\.kr/sema_[A-Za-z0-9_]{1,64}\.html')
+SEMA_BLOCK_TEXT = '해외 접속 제한'.encode('utf-8')
+
+
+class SemaRunnerBlocked(Exception):
+    pass
+
+
+class SemaRedirect(OfficialRedirect):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if SEMA_BLOCK_REDIRECT.fullmatch(newurl or ''):
+            raise SemaRunnerBlocked(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def sema_block_page(raw):
+    return (isinstance(raw, bytes) and len(raw) < 512 * 1024 and SEMA_BLOCK_TEXT in raw
+            and b'dataTbl' not in raw and b'writeForm' not in raw)
+
+
 class Session:
     def __init__(self, config):
         self.config = config
@@ -231,7 +254,8 @@ class Session:
         self.dns_ipv4_fetches = 0
         self.alternate_dns_lookups = 0
         cookies = CookieJar()
-        self.opener = build_opener(OfficialRedirect({safe_host(config['listing_url'])}),
+        redirect = SemaRedirect if config['institution_id'] == 'sema' else OfficialRedirect
+        self.opener = build_opener(redirect({safe_host(config['listing_url'])}),
                                    HTTPCookieProcessor(cookies))
         fallback = {'kdb': self._resolve_kdb_dns, 'geps': self._resolve_geps_dns}.get(config['institution_id'])
         self.ipv4_opener = build_opener(OfficialRedirect({safe_host(config['listing_url'])}),
@@ -247,6 +271,14 @@ class Session:
         rows = resolve_geps_ipv4(host, port, timeout)
         self.alternate_dns_lookups += 1
         return rows
+
+    def _sema_regional(self, url, referer):
+        token = os.environ.get('LP_SOURCE_WORKER_TOKEN', '')
+        if not token:
+            raise ValueError('SEMA runner access blocked; regional transport unavailable')
+        raw = fetch_sema(url, referer, token)
+        self.regional_fetches += 1
+        return raw
 
     def __call__(self, url, referer=None):
         _same_host(url, self.config)
@@ -304,13 +336,19 @@ class Session:
                     raw = response.read(MAX_BYTES + 1)
                     if len(raw) > MAX_BYTES:
                         raise ValueError('official response exceeds 12 MiB')
+                    if self.config['institution_id'] == 'sema' and sema_block_page(raw):
+                        return self._sema_regional(url, referer)
                     if dns_ipv4:
                         self.dns_ipv4_fetches += 1
                     return raw
+            except SemaRunnerBlocked:
+                return self._sema_regional(url, referer)
             except (TimeoutError, ConnectionError, URLError) as exc:
                 # Certificate/HTTP validation failures are not transient retries.
                 transient = isinstance(exc, (TimeoutError, ConnectionError))
                 if isinstance(exc, HTTPError):
+                    if self.config['institution_id'] == 'sema' and exc.code == 410:
+                        return self._sema_regional(url, referer)
                     token = os.environ.get('LP_SOURCE_WORKER_TOKEN', '')
                     if (self.config['institution_id'] == 'kfcc' and exc.code == 400 and token
                             and b'Request Blocked' in exc.read(4096)):
