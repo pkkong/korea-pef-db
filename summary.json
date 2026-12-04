@@ -1,0 +1,18 @@
+[
+  {
+    "institution_id": "koreapost",
+    "listing_status": "observed_query_boundary",
+    "candidates": 23,
+    "collected": 18,
+    "attachments": 19,
+    "holds": 0,
+    "by_year": {
+      "2022": 2,
+      "2023": 3,
+      "2024": 7,
+      "2025": 6
+    },
+    "listing_rows": 87,
+    "listing_only": false
+  }
+]
