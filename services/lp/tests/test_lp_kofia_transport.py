@@ -62,7 +62,8 @@ class KofiaTransportTests(unittest.TestCase):
         detail=board+'view.do?'+listq+'&seq=95&srchFr=&srchTo=&srchTp=&srchWord='
         valid=[(board+'list.do',None),(ROOT+'?'+urlencode(QUERY).replace('page=2','page=3'),ROOT),
                (board+'view.do?seq=27',None),(detail,board+'list.do'),(detail+'&page=1',None),
-               (board+'down.do?seq=27&file_seq=1',board+'view.do?seq=27'),(board+'down.do?seq=27',detail)]
+               (board+'down.do?seq=27&file_seq=1',board+'view.do?seq=27'),(board+'down.do?seq=27',detail),
+               (board+'down.do?brd_id=www_member_notice&seq=418&data_tp=A&file_seq=1',detail)]
         for url,referer in valid:
             with self.subTest(url=url),patch.object(relay,'build_opener') as opener:
                 opener.return_value.open.return_value=self.response()
@@ -70,7 +71,8 @@ class KofiaTransportTests(unittest.TestCase):
                 self.assertEqual(json.loads(opener.return_value.open.call_args.args[0].data)['url'],url)
         bad=[(board+'view.do',None),(board+'view.do?seq=1&seq=2',None),(board+'view.do?seq=1&srchWord=PE',None),
              (detail+'&page=4',None),(detail.replace('multi_itm_seq=0','multi_itm_seq=1'),None),
-             (board+'down.do?seq=1&file_seq=x',None),(board+'down.do?file_seq=1',None),(board+'write.do?seq=1',None),
+             (board+'down.do?seq=1&file_seq=x',None),(board+'down.do?brd_id=a/b&seq=1&data_tp=A&file_seq=1',None),
+             (board+'down.do?brd_id=a&seq=1&data_tp=AB&file_seq=1',None),(board+'down.do?brd_id=a&seq=1&file_seq=1',None),(board+'down.do?file_seq=1',None),(board+'write.do?seq=1',None),
              ('https://www.kofia.or.kr/brd/m_95/view.do?seq=1',None),(board+'view.do?seq=1#x',None),
              (board.replace('/brd/','/brd/%2e%2e/brd/')+'view.do?seq=1',None),(board+'../m_212/view.do?seq=1',None),
              (board+'view.do?seq=1',board+'down.do?seq=1'),(board+'view.do?seq=1','https://evil.example/')]

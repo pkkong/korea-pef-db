@@ -30,7 +30,10 @@ function officialUrl(value, referer = false) {
     if (!seq || !(sameKeys(q, ['seq']) || (sameKeys(q, keys) && listingFixed(q)) ||
         (sameKeys(q, keys.concat('page')) && listingFixed(q) && page))) throw fail('invalid_source_query');
   } else if (referer || !seq || !(sameKeys(q, ['seq']) ||
-      (sameKeys(q, ['seq', 'file_seq']) && /^[0-9]{1,4}$/.test(q.file_seq)))) throw fail('invalid_source_query');
+      (sameKeys(q, ['seq', 'file_seq']) && /^[0-9]{1,4}$/.test(q.file_seq)) ||
+      // Observed in Seoul on 12/5: down.do?brd_id=www_member_notice&seq=418&data_tp=A&file_seq=1
+      (sameKeys(q, ['brd_id', 'seq', 'data_tp', 'file_seq']) && /^[0-9]{1,4}$/.test(q.file_seq) &&
+       /^[A-Za-z0-9_]{1,40}$/.test(q.brd_id) && /^[A-Z]$/.test(q.data_tp)))) throw fail('invalid_source_query');
   return url.href;
 }
 module.exports = {officialUrl};

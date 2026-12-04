@@ -228,8 +228,11 @@ def kofia_url(url, referer=False):
         base = set(KOFIA_LISTING) | {'seq'}
         if not seq or not (keys == {'seq'} or keys == base and fixed or keys == base | {'page'} and fixed and page):
             raise ValueError('unsupported KOFIA detail query')
-    elif (referer or not seq or not (keys == {'seq'} or keys == {'seq', 'file_seq'}
-                                     and re.fullmatch(r'[0-9]{1,4}', q['file_seq']))):
+    elif (referer or not seq or not (
+            keys == {'seq'} or keys == {'seq', 'file_seq'} and re.fullmatch(r'[0-9]{1,4}', q['file_seq'])
+            # Observed in Seoul on 12/5: down.do?brd_id=www_member_notice&seq=418&data_tp=A&file_seq=1
+            or keys == {'brd_id', 'seq', 'data_tp', 'file_seq'} and re.fullmatch(r'[0-9]{1,4}', q['file_seq'])
+            and re.fullmatch(r'[A-Za-z0-9_]{1,40}', q['brd_id']) and re.fullmatch(r'[A-Z]', q['data_tp']))):
         raise ValueError('unsupported KOFIA attachment query')
     return url
 
