@@ -159,15 +159,31 @@ def reported_block(result, p=None):
     return out
 
 
-def standardized_schedule(stages, as_of=None, *, selection_recorded=False):
+def reported_flow_step(result, as_of):
+    """Flow step a press-reported outcome reaches, or None when it is not yet reported."""
+    if not result or str(result.get('reported_at') or '')[:10] > as_of:
+        return None
+    stage = str(result.get('stage') or '')
+    step = _flow_step({'label': stage})
+    return 3 if step is None or stage == '선정 없음' else step
+
+
+def standardized_schedule(stages, as_of=None, *, selection_recorded=False, reported_result=None):
     as_of = as_of or _today()
     reached = [_flow_step(e) for e in stages
                if e.get('status') != 'planned' and str(e.get('date') or '')[:10] <= as_of]
     current = max((step for step in reached if step is not None), default=None)
+    reported = None if selection_recorded else reported_flow_step(reported_result, as_of)
+    if reported is not None and (current is None or reported > current):
+        # The outcome is only press-reported: show the step it reached, labelled as such.
+        current = reported
+    else:
+        reported = None
     flow = ''
     for index, name in enumerate(('공고', '접수', '심사', '선정')):
         state = ' class="current" aria-current="step"' if index == current else (' class="done"' if current is not None and index < current else '')
-        flow += f'<li{state}>{name}</li>'
+        label = f'{name} <small>(보도 기준)</small>' if index == reported else name
+        flow += f'<li{state}>{label}</li>'
     body = f'<section id="schedule"><h2>진행 일정</h2><ol class="stage-flow" aria-label="출자사업 단계">{flow}</ol><ol class="event-list">'
     for e in stages:
         stamp = e.get('date_label') or str(e.get('date') or '').replace('T', ' ').replace('+09:00', '')
@@ -189,7 +205,8 @@ def render_detail_body(p, as_of=None):
     original_title = f'<p class="source-title">공고명 {h(p["title"])}</p>' if clean_title(p['title']) != str(p['title']).strip() else ''
     body = f'<a class="back" href="index.html">← 출자사업</a><header class="detail-header"><a class="institution" href="institution-{h(p["institution_id"])}.html">{h(p["institution_name"])}</a><h1>{h(p.get("public_title") or clean_title(p["title"]))}</h1>{original_title}<div class="detail-meta"><span data-phase="{status_phase(p.get("display_status") or display_status(p["status"]))}" class="badge">{h(p.get("display_status") or display_status(p["status"]))}</span>{"<span class=\"badge\">PE·VC 공동 모집</span>" if p.get("mixed_scope") else "<span class=\"badge\">크레딧</span>" if p.get("credit_scope") else ""}{link(original,"출자 공고 원문")}</div>{deadline_calendar_block(p, as_of)}</header>'
     if p.get('schedule_stages'):
-        body += standardized_schedule(p['schedule_stages'], as_of, selection_recorded=selection_recorded)
+        body += standardized_schedule(p['schedule_stages'], as_of, selection_recorded=selection_recorded,
+                                      reported_result=p.get('reported_result'))
     else:
         body += '<section id="schedule"><h2>진행 일정</h2><ol class="event-list">'
         events = [(e,False) for e in sorted(p['events'],key=lambda e:e['date'])]
