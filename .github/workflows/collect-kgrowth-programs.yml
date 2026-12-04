@@ -156,8 +156,11 @@ jobs:
           path: /tmp/koreapost-collection.json
           if-no-files-found: error
   collect-kexim:
+    # 2020~2025 history reviews made the official KEXIM read take ~6-8 minutes
+    # (12/4 runs 47319588893, 47391959150 hit the old 8-minute limit after the
+    # evidence upload), so keep headroom without changing what is read.
     runs-on: macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
