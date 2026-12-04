@@ -353,6 +353,151 @@
           "평가·최종 선정 결과는 공식 게시판에 게시되지 않음(2022~2023 목록 확인)"
         ]
       }
+    },
+    {
+      "id": "koreapost-2024-domestic-pef-mezzanine",
+      "year": "2024",
+      "reviewed_at": "2026-12-04",
+      "review_note": "과거 수집 46978485630(브랜치 lp-history-bundles-koreapost-kgrowth-2024-2025)의 우본 원문과 첨부 지문으로 검토. 12/4 사용자 결정(PE 사업 안 크레딧·메자닌 공개, `크레딧` 구분)으로 공개하며 `data/lp_credit_programs.json`이 크레딧 표시를 맡는다. 3/5 추가 안내(244)는 참여 제한 해석 안내라 단계로 넣지 않음. 최종 선정 공고는 2024-01-01~2025-12-31 공식 목록에 없음.",
+      "sources": [
+        {
+          "source_id": "0041:242",
+          "event": "모집 공고",
+          "title": "[우정사업본부 공고 2024-11호] 2024년 우체국예금 국내 PEF 메자닌전략 위탁운용사 모집 공고",
+          "date": "2024-02-13",
+          "sha256": "026b4e4a91f6976d2d745610d84d5830c7df52d369cece3ce68625f10f97c3a8",
+          "attachment_hashes": {
+            "https://www.kpasset.go.kr/download.es?filename=1707799482824.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%EB%A9%94%EC%9E%90%EB%8B%8C%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=242&seq=1": "15906e728a965313bc1688cfd7a556df5f06c3ddf24b8bfe9edf03a5f3de6a2e",
+            "https://www.kpasset.go.kr/download.es?filename=1707799482832.hwp&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%EB%A9%94%EC%9E%90%EB%8B%8C%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28%ED%95%9C%EA%B8%80%29.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=242&seq=2": "368cff3d7ab2ffcf3055b67677b6d7c899089eea55f2b501f0e8a9a874a321c7",
+            "https://www.kpasset.go.kr/download.es?filename=1707799482834.xlsx&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%EB%A9%94%EC%9E%90%EB%8B%8C%EC%A0%84%EB%9E%B5%20%EC%A0%9C%EC%95%88%EC%84%9C%20%EB%B6%80%EC%86%8D%20%EC%96%91%EC%8B%9D%28%EC%97%91%EC%85%80%29.xlsx&f_path=board&bid=0041&type=board&bid=0041&list_no=242&seq=3": "3681a110f4ecbfa79aaacd5ce6a67eb4a526422c43dc74ff2282a5824214db59"
+          }
+        },
+        {
+          "source_id": "0041:245",
+          "event": "서류심사 결과",
+          "title": "우체국예금 국내 PEF 메자닌전략 위탁운용사 선정 1차 정량평가 결과 안내",
+          "date": "2024-03-18",
+          "sha256": "2f79ec82a3c5cab7fa000a15601f6c3352ade461eeedf80b3fef94615a63af57",
+          "attachment_hashes": {},
+          "detail": "예비실사 대상 개별 통지(명단 비공개)"
+        },
+        {
+          "source_id": "0041:269",
+          "event": "우선협상대상자",
+          "title": "우체국예금 국내 PEF 메자닌전략 위탁운용사 우선협상대상자 선정 결과 알림",
+          "date": "2024-04-09",
+          "sha256": "e286492587a7eebf358f9dc06c45d6803261dad5ba5ae0ca06380bf9ce58deaa",
+          "attachment_hashes": {}
+        }
+      ],
+      "facts": [
+        {
+          "field": "investment_structure",
+          "source_id": "0041:242",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1707799482824.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%EB%A9%94%EC%9E%90%EB%8B%8C%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=242&seq=1",
+          "quote": "PEF(기관전용사모집합투자기구)"
+        },
+        {
+          "field": "venture_fund_excluded",
+          "source_id": "0041:242",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1707799482824.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%EB%A9%94%EC%9E%90%EB%8B%8C%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=242&seq=1",
+          "quote": "창업·벤처전문사모집합투자기구제외"
+        },
+        {
+          "field": "blind",
+          "source_id": "0041:242",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1707799482824.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%EB%A9%94%EC%9E%90%EB%8B%8C%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=242&seq=1",
+          "quote": "운용방식-Blind형"
+        },
+        {
+          "field": "commitment_amount",
+          "source_id": "0041:242",
+          "location": "body",
+          "quote": "출자규모 : 1,500억원 이내(3개 운용사 내외)"
+        },
+        {
+          "field": "manager_count",
+          "source_id": "0041:242",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1707799482824.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%EB%A9%94%EC%9E%90%EB%8B%8C%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=242&seq=1",
+          "quote": "선정운용사수-3개운용사내외"
+        },
+        {
+          "field": "strategy",
+          "source_id": "0041:242",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1707799482824.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%EB%A9%94%EC%9E%90%EB%8B%8C%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=242&seq=1",
+          "quote": "전환사채(CB),교환사채(EB),신주인수권부사채(BW),상환전환우선주(RCPS)등을활용한메자닌전략에50%이상투자"
+        },
+        {
+          "field": "loan_restriction",
+          "source_id": "0041:242",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1707799482824.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%EB%A9%94%EC%9E%90%EB%8B%8C%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=242&seq=1",
+          "quote": "중·후순위대출채권등대출형상품투자제한"
+        },
+        {
+          "field": "minimum_fund",
+          "source_id": "0041:242",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1707799482824.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%EB%A9%94%EC%9E%90%EB%8B%8C%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=242&seq=1",
+          "quote": "최소결성규모-2천억원이상"
+        },
+        {
+          "field": "deadline",
+          "source_id": "0041:242",
+          "location": "body",
+          "quote": "제안서 접수 마감일 : 2024. 2. 27.(화) 17:00"
+        },
+        {
+          "field": "screening_notice",
+          "source_id": "0041:245",
+          "location": "body",
+          "quote": "예비실사 대상 운용사에게 개별 통지하였습니다"
+        }
+      ],
+      "program": {
+        "title": "2024년 우체국예금 국내 PEF 메자닌전략 위탁운용사 모집",
+        "display_title": "2024 국내 PEF 메자닌전략",
+        "commitment_amount_krw": 150000000000,
+        "commitment_label": "총 1,500억원 이내",
+        "manager_count_label": "3개사 내외",
+        "deadline": "2024-02-27T17:00:00+09:00",
+        "summary": "우체국예금 총 1,500억원 이내 · 3개사 내외 · 메자닌전략 50% 이상 · 2024년 4월 우선협상대상자 3곳",
+        "verification_method": "기관 공식 게시글 본문·공고 PDF 직접 확인",
+        "verifiedfacts": [
+          "우체국예금 총 1,500억원 이내, 3개사 내외",
+          "기관전용 사모집합투자기구·Blind형, 창업·벤처전문 사모집합투자기구 제외",
+          "CB·EB·BW·RCPS 등 메자닌전략에 50% 이상 투자, 중·후순위 대출채권 등 대출형 상품 투자 제한",
+          "최소 결성규모 2천억원 이상",
+          "공식 접수마감 2024-02-27 17시"
+        ],
+        "unknowns": [
+          "최종 선정 결과와 운용사별 약정액은 공식 게시판에서 확인되지 않음(우선협상대상자 안내까지 확인)",
+          "예비실사 대상 운용사는 개별 통지로 명단 비공개"
+        ],
+        "primary_investment": {
+          "text": "전환사채(CB)·교환사채(EB)·신주인수권부사채(BW)·상환전환우선주(RCPS) 등을 활용한 메자닌전략에 50% 이상 투자. 중·후순위 대출채권 등 대출형 상품 투자 제한.",
+          "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0041&act=view&list_no=242",
+          "source_page": "공고 PDF 1~2페이지",
+          "verified": true,
+          "items": [
+            "CB·EB·BW·RCPS 등 메자닌전략 50% 이상",
+            "중·후순위 대출채권 등 대출형 상품 투자 제한",
+            "최소 결성규모 2천억원 이상"
+          ]
+        }
+      },
+      "preferred": {
+        "source_id": "0041:269",
+        "quotes": [
+          "우선협상대상자 : 도미누스인베스트먼트-도미누스에쿼티파트너스, 에스지프라이빗에쿼티, 제이앤프라이빗에쿼티(가나다순)",
+          "현지실사 및 투자심의회를 거쳐 최종 선정 예정"
+        ],
+        "rosters": {
+          "메자닌전략": [
+            "도미누스인베스트먼트-도미누스에쿼티파트너스",
+            "에스지프라이빗에쿼티",
+            "제이앤프라이빗에쿼티"
+          ]
+        }
+      }
     }
   ]
 }

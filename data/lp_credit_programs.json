@@ -12,6 +12,19 @@
       "evidence": "(사모) 2024-2호 1. 선정 개요 Credit·Distressed 펀드 항 목 내 용 위탁운용금액 ․총 3,500억원 이하 선정운용사 수 및 배정금액 ․3개사 이하, 펀드별 1,000~1,500억원 범위 내에서 자율적으로 제안 투자기구 및 선정대상 ․기관전용사모집합투자기구 및 이를 운용할 수 있는 업무집행사원 기타 ․대출채권, 전환사채, 신주인수권부사채, 상환전환우선주, 교환사채 등을 활용한 Credit·Distressed 전략으로 80% 이상 투자",
       "reviewed_at": "2026-12-04",
       "reviewed_by": "Claude"
+    },
+    {
+      "program_id": "koreapost-2024-domestic-pef-mezzanine",
+      "institution_id": "koreapost",
+      "strategy": "메자닌전략에 50% 이상 투자",
+      "commitment_label": "총 1,500억원 이내",
+      "manager_count_label": "3개 운용사 내외",
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0041&act=view&list_no=242",
+      "attachment_url": "https://www.kpasset.go.kr/download.es?filename=1707799482824.pdf&filenameOrg=2024%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%EB%A9%94%EC%9E%90%EB%8B%8C%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8%28PDF%29.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=242&seq=1",
+      "attachment_sha256": "15906e728a965313bc1688cfd7a556df5f06c3ddf24b8bfe9edf03a5f3de6a2e",
+      "evidence": "1. 선정 개요선정분야항목PEF(기관전용사모집합투자기구)운용방식-Blind형선정주체-우체국예금선정방식-공개모집을통한입찰방식으로선정선정운용사수-3개운용사내외투자규모-총1,500억원이내최소결성규모-2천억원이상펀드결성기한-최종선정일로부터6개월이내(부득이한사유가있는경우협의하에6개월이내기간으로1회연장가능)투자기구및선정대상-『자본시장과금융투자업에관한법률』에따른기관전용사모집합투자기구※창업·벤처전문사모집합투자기구제외-『자본시장과금융투자업에관한법률』에따른투자신탁및이를운용할수있는집합투자업자※대체투자분야투자목적에한정투자조건-전환사채(CB),교환사채(EB),신주인수권부사채(BW),상환전환우선주(RCPS)등을활용한메자닌전략에50%이상투자-중·후순위대출채권등대출형상품투자제한",
+      "reviewed_at": "2026-12-04",
+      "reviewed_by": "Claude"
     }
   ]
 }
