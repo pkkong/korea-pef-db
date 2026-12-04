@@ -498,6 +498,143 @@
           ]
         }
       }
+    },
+    {
+      "id": "koreapost-2025-domestic-pef-credit",
+      "year": "2025",
+      "reviewed_at": "2026-12-04",
+      "review_note": "과거 수집 47328611810(브랜치 lp-history-bundles-koreapost-credit-2022-2025)의 우본 원문과 첨부 지문으로 검토. 선정 분야가 PEF(기관전용사모집합투자기구)·Blind형인 크레딧전략 모집이라 12/4 사용자 결정(PE 사업 안 크레딧 공개, `크레딧` 구분)으로 공개하며 `data/lp_credit_programs.json`이 크레딧 표시를 맡는다. 최종 선정 공고는 2025-12-31까지 공식 목록에 없음.",
+      "sources": [
+        {
+          "source_id": "0041:290",
+          "event": "모집 공고",
+          "title": "[우정사업본부 공고 2025-20호] 2025년 우체국예금 국내 PEF 크레딧전략 위탁운용사 모집 공고",
+          "date": "2025-02-26",
+          "sha256": "2ff10332399a9e7f0fd4506c18562c1b28400ee32a8fad9893935a51308372fc",
+          "attachment_hashes": {
+            "https://www.kpasset.go.kr/download.es?filename=1740533915244.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%ED%81%AC%EB%A0%88%EB%94%A7%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=290&seq=1": "7628762cc31ab8bfef8e92193b46e32e7034990b85366e20426031d7f367f93d",
+            "https://www.kpasset.go.kr/download.es?filename=1740533915250.hwp&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%ED%81%AC%EB%A0%88%EB%94%A7%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.hwp&f_path=board&bid=0041&type=board&bid=0041&list_no=290&seq=2": "872ea0b407824acd775460d976c08975922686d03b180d3c8457dd5dabff5d14",
+            "https://www.kpasset.go.kr/download.es?filename=1740533915253.xlsx&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%ED%81%AC%EB%A0%88%EB%94%A7%EC%A0%84%EB%9E%B5%20%EC%A0%9C%EC%95%88%EC%84%9C%20%EB%B6%80%EC%86%8D%20%EC%96%91%EC%8B%9D%28%EC%97%91%EC%85%80%29.xlsx&f_path=board&bid=0041&type=board&bid=0041&list_no=290&seq=3": "a70b11272187308c8e55501eec79a313886a7d6947cdcd9d3f17a55170bc68a2"
+          }
+        },
+        {
+          "source_id": "0041:293",
+          "event": "서류심사 결과",
+          "title": "우체국예금 국내 PEF 크레딧전략 위탁운용사 선정 1차 정량평가 결과 안내",
+          "date": "2025-04-04",
+          "sha256": "5a117ba8f02191fdb1cd9bf50b473684e968e2a4b35dd4c31cbf56457ffff740",
+          "attachment_hashes": {},
+          "detail": "2차평가 대상 개별 통지(명단 비공개)"
+        },
+        {
+          "source_id": "0041:294",
+          "event": "우선협상대상자",
+          "title": "우체국예금 국내 PEF 크레딧전략 위탁운용사 우선협상대상자 선정 결과 알림",
+          "date": "2025-04-11",
+          "sha256": "7613905018d2c39d9915246a50d8d2975c7e097984628d17fdc931cdee256de0",
+          "attachment_hashes": {}
+        }
+      ],
+      "facts": [
+        {
+          "field": "investment_structure",
+          "source_id": "0041:290",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1740533915244.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%ED%81%AC%EB%A0%88%EB%94%A7%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=290&seq=1",
+          "quote": "PEF(기관전용사모집합투자기구)"
+        },
+        {
+          "field": "venture_fund_excluded",
+          "source_id": "0041:290",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1740533915244.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%ED%81%AC%EB%A0%88%EB%94%A7%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=290&seq=1",
+          "quote": "창업·벤처전문사모집합투자기구제외"
+        },
+        {
+          "field": "blind",
+          "source_id": "0041:290",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1740533915244.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%ED%81%AC%EB%A0%88%EB%94%A7%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=290&seq=1",
+          "quote": "운용방식-Blind형"
+        },
+        {
+          "field": "commitment_amount",
+          "source_id": "0041:290",
+          "location": "body",
+          "quote": "출자규모 : 총 1,500억원 이내(2~3개 운용사)"
+        },
+        {
+          "field": "manager_count",
+          "source_id": "0041:290",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1740533915244.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%ED%81%AC%EB%A0%88%EB%94%A7%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=290&seq=1",
+          "quote": "선정운용사수-2~3개운용사"
+        },
+        {
+          "field": "strategy",
+          "source_id": "0041:290",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1740533915244.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%ED%81%AC%EB%A0%88%EB%94%A7%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=290&seq=1",
+          "quote": "대출채권(Bond),전환사채(CB),교환사채(EB),신주인수권부사채(BW),상환전환우선주(RCPS)등을활용한크레딧전략에80%이상투자"
+        },
+        {
+          "field": "minimum_fund",
+          "source_id": "0041:290",
+          "location": "https://www.kpasset.go.kr/download.es?filename=1740533915244.pdf&filenameOrg=2025%EB%85%84%20%EC%9A%B0%EC%B2%B4%EA%B5%AD%EC%98%88%EA%B8%88%20%EA%B5%AD%EB%82%B4%20PEF%20%ED%81%AC%EB%A0%88%EB%94%A7%EC%A0%84%EB%9E%B5%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EB%AA%A8%EC%A7%91%20%EA%B3%B5%EA%B3%A0%EB%AC%B8.pdf&f_path=board&bid=0041&type=board&bid=0041&list_no=290&seq=1",
+          "quote": "최소결성규모-2천억원이상"
+        },
+        {
+          "field": "deadline",
+          "source_id": "0041:290",
+          "location": "body",
+          "quote": "제안서 접수 마감일 : 2025. 3. 12.(수) 17:00"
+        },
+        {
+          "field": "screening_notice",
+          "source_id": "0041:293",
+          "location": "body",
+          "quote": "2차평가 대상 운용사에게 개별 통지하였습니다"
+        }
+      ],
+      "program": {
+        "title": "2025년 우체국예금 국내 PEF 크레딧전략 위탁운용사 모집",
+        "display_title": "2025 국내 PEF 크레딧전략",
+        "commitment_amount_krw": 150000000000,
+        "commitment_label": "총 1,500억원 이내",
+        "manager_count_label": "2~3개사",
+        "deadline": "2025-03-12T17:00:00+09:00",
+        "summary": "우체국예금 총 1,500억원 이내 · 2~3개사 · 크레딧전략 80% 이상 · 2025년 4월 우선협상대상자 2곳",
+        "verification_method": "기관 공식 게시글 본문·공고 PDF 직접 확인",
+        "verifiedfacts": [
+          "우체국예금 총 1,500억원 이내, 2~3개사",
+          "기관전용 사모집합투자기구·Blind형, 창업·벤처전문 사모집합투자기구 제외",
+          "대출채권·CB·EB·BW·RCPS 등을 활용한 크레딧전략에 80% 이상 투자",
+          "최소 결성규모 2천억원 이상",
+          "공식 접수마감 2025-03-12 17시"
+        ],
+        "unknowns": [
+          "최종 선정 결과와 운용사별 약정액은 공식 게시판에서 확인되지 않음(우선협상대상자 안내까지 확인)",
+          "2차평가 대상 운용사는 개별 통지로 명단 비공개"
+        ],
+        "primary_investment": {
+          "text": "대출채권(Bond)·전환사채(CB)·교환사채(EB)·신주인수권부사채(BW)·상환전환우선주(RCPS) 등을 활용한 크레딧전략에 80% 이상 투자.",
+          "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0041&act=view&list_no=290",
+          "source_page": "공고 PDF 1~2페이지",
+          "verified": true,
+          "items": [
+            "대출채권·CB·EB·BW·RCPS 등 크레딧전략 80% 이상",
+            "최소 결성규모 2천억원 이상"
+          ]
+        }
+      },
+      "preferred": {
+        "source_id": "0041:294",
+        "quotes": [
+          "우선협상대상자: 스틱인베스트먼트, 아이엠엠크레딧앤솔루션(가나다순)",
+          "현지실사 및 투자심의회를 거쳐 최종 선정 예정"
+        ],
+        "rosters": {
+          "크레딧전략": [
+            "스틱인베스트먼트",
+            "아이엠엠크레딧앤솔루션"
+          ]
+        }
+      }
     }
   ]
 }
