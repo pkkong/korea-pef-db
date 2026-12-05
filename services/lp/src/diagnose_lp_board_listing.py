@@ -19,6 +19,10 @@ is read and kept the same way; its rows are parsed with the channel's own
 listing adapter, and when that fails the view controls and a tag-free text of
 the page are logged instead, so a result announcement can be located by date
 and title before any collection path is added.
+For the KDB press-release board (channel kdb_press), the extra listings are
+the board's own JSON title-search requests (/BOUBUF01R01.jct, press board
+SMR024 only, checked by the bank adapter), so a pre-2024 joint fund result that
+the notice board no longer keeps can be located by date and title.
 For the K-FINCO JSON notice API (channel kfinco), the board's retained span is
 also read: the oldest page of the bare listing and up to three pages of a few
 PE-related keyword searches, each row logged with its date, title and closed
@@ -43,10 +47,12 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 try:
     from .collect_lp_institution_boards import _html, adapter, load_configs, request_headers
     from . import collect_shared_lp_notices as shared
+    from . import lp_board_adapters_banks as banks
     from .lp_regional_transport import fetch_kofia_listing
 except ImportError:
     from collect_lp_institution_boards import _html, adapter, load_configs, request_headers
     import collect_shared_lp_notices as shared
+    import lp_board_adapters_banks as banks
     from lp_regional_transport import fetch_kofia_listing
 
 
@@ -191,9 +197,12 @@ def extra_listing(out, index, url, config, acquire=fetch):
     """Read one more listing page on the channel host (no redirects followed) and log its rows."""
     host = urlsplit(config['listing_url']).hostname
     start = urlsplit(url)
+    kdb_press = config.get('listing_url') == banks.KDB_PRESS_BOARD
     if (start.scheme != 'https' or start.hostname != host or start.username or start.password
-            or 'list' not in start.path):
+            or ('list' not in start.path and not (kdb_press and start.path == '/BOUBUF01R01.jct'))):
         raise ValueError('listing URL must be an https listing page on the channel host')
+    if kdb_press:
+        banks._context(url, config)  # the bank adapter rejects any other board, menu or payload
     entry = {'url': url}
     try:
         status, final_url, headers, raw = acquire(url, config['listing_url'])
@@ -210,7 +219,8 @@ def extra_listing(out, index, url, config, acquire=fetch):
     if status != 200 or entry['truncated']:
         return entry
     try:
-        rows = adapter(config).parse_listing(_html(body), url, config)
+        page = body.decode('utf-8') if kdb_press else _html(body)  # the KDB search answers JSON
+        rows = adapter(config).parse_listing(page, url, config)
         entry['rows'] = [{'date': r.get('date'), 'source_id': r.get('source_id'), 'title': r.get('title')}
                          for r in rows][:50]
     except (ValueError, UnicodeError) as error:
@@ -309,6 +319,8 @@ def check(out, channel, acquire=fetch, pause=1.0, max_redirects=3, token=None, f
     configs = load_configs(include_pending=True)
     if channel in shared.CHANNELS:
         config = {'listing_url': shared.CHANNELS[channel]}
+    elif channel == 'kdb_press':
+        config = {**configs['kdb'], 'listing_url': banks.KDB_PRESS_BOARD}
     elif channel in configs:
         config = configs[channel]
     else:

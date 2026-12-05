@@ -226,6 +226,32 @@ class ExtraListingTest(unittest.TestCase):
 
 
 class DecodeTest(unittest.TestCase):
+    def test_kdb_press_channel_reads_only_the_press_board_json_search(self):
+        from services.lp.src import lp_board_adapters_banks as banks
+        config = {'institution_id': 'kdb', 'listing_url': banks.KDB_PRESS_BOARD, 'search_terms': ['성장지원펀드'], 'pages': 1}
+        url = banks.listing_requests(config)[0]['url']
+        page = json.dumps({'ITR_BLB_ID': 'SMR024', 'COMMON_HEAD': {'ERROR': False},
+                           'HEADER_STD_WEB': {'TOT_PAG_ROW_CNT': '1'},
+                           'STDLIST_REC': [{'ITR_NAC_ID_MNG_SNO': '170001', 'FST_ENR_DTM': '20200429090000',
+                                            'NAC_CONE_TTL': '2020년 성장지원펀드 위탁운용사 선정'}]}, ensure_ascii=False)
+
+        def acquire(target, referer):
+            return 200, target, {}, page.encode('utf-8')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report = probe.check(Path(tmp) / 'diag', 'kdb_press', acquire=acquire, pause=0, listing_urls=(url,))
+            entry = report['extra_listings'][0]
+            self.assertEqual(entry['rows'], [{'date': '2020-04-29', 'source_id': 'kdb:170001',
+                                              'title': '2020년 성장지원펀드 위탁운용사 선정'}])
+            self.assertFalse(report['published'])
+            notice_board = url.replace('SMR024', 'STD119')
+            for bad in (notice_board, 'https://www.kdb.co.kr/BOUBUF02N00.act?x=1', 'https://example.com/BOUBUF01R01.jct'):
+                with self.assertRaises(ValueError):
+                    probe.check(Path(tmp) / str(abs(hash(bad))), 'kdb_press', acquire=acquire, pause=0,
+                                listing_urls=(bad,))
+            with self.assertRaises(ValueError):  # the notice-board channel keeps the listing-path rule
+                probe.check(Path(tmp) / 'kdb', 'kdb', acquire=acquire, pause=0, listing_urls=(url,))
+
     def test_euc_kr_page_with_one_stray_byte_stays_readable(self):
         raw = '고용보험기금 제안서 접수 안내'.encode('cp949') + b'\xa0'
         self.assertIn('고용보험기금 제안서 접수 안내', probe._decode(raw))
