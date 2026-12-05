@@ -393,8 +393,14 @@ class InstitutionYearComparison(unittest.TestCase):
         other = self.row(page, 'unconfirmed')
         for value in ('우선협상운용사', '보도운용사', '출처 없는 전략'):
             self.assertNotIn(value, other)
-            self.assertNotIn(value, self.row(page, 'press'))
-        self.assertIn('결과 보도', self.row(page, 'press'))
+        press_row = self.row(page, 'press')
+        for value in ('우선협상운용사', '출처 없는 전략', 'selected-gp-'):
+            self.assertNotIn(value, press_row)
+        # Press names only with the label and the article link (2026-11-12 decision).
+        self.assertIn('1곳<span class="history-reported">보도 기준</span>', press_row)
+        self.assertIn('<li>보도운용사</li>', press_row)
+        self.assertIn('href="https://news.example/result"', press_row)
+        self.assertIn('결과 보도', press_row)
         self.assertIn('<summary><h2>선정 운용사 <span>', page)
         self.assertLess(page.index('연도별'), page.index('class="institution-gps"'))
 
@@ -432,6 +438,30 @@ class InstitutionYearComparison(unittest.TestCase):
         ranking = page.split('class="gp-rank"', 1)[1]
         self.assertLess(ranking.index('반복운용사'), ranking.index('운용사0'))
         self.assertIn('2회', ranking)
+
+    def test_reported_roster_labelled_in_year_table_but_not_in_official_counts(self):
+        official = self.selected('off', 'test', '테스트기관', '공식운용사', 'gp-off', event='2024-02-01')
+        press = self.program('press', '접수 마감', 'test', '테스트기관', event='2024-03-01')
+        partial = self.program('part', '접수 마감', 'test', '테스트기관', event='2023-03-01')
+        none = self.program('none', '접수 마감', 'test', '테스트기관', event='2022-03-01')
+        reported = {'press': ProgramListPresentation.reported(None, 'press', managers=[f'보도PE{i}' for i in range(5)]),
+                    'part': ProgramListPresentation.reported(None, 'part', managers=['일부PE'], complete=False),
+                    'none': ProgramListPresentation.reported(None, 'none', managers=[], stage='선정 없음'),
+                    'off': ProgramListPresentation.reported(None, 'off', managers=['숨김PE'])}
+        page = self.render([official, press, partial, none], reported)
+        row = self.row(page, 'press')
+        self.assertIn('5곳<span class="history-reported">보도 기준</span>', row)
+        self.assertIn('<li>보도PE0</li>', row); self.assertIn('<summary>외 1곳</summary>', row)
+        self.assertIn('href="https://news.example/1"', row); self.assertIn('딜사이트 보도', row)
+        self.assertNotIn('selected-gp-', row)
+        self.assertIn('확인 1곳<span class="history-reported">보도 기준</span>', self.row(page, 'part'))
+        self.assertIn('선정 없음<span class="history-reported">보도 기준</span>', self.row(page, 'none'))
+        self.assertNotIn('숨김PE', page)
+        nav = page.split('aria-label="모집 공고 연도"', 1)[1].split('</nav>', 1)[0]
+        self.assertIn('<td>1곳 · 보도 기준 5곳</td>', nav)
+        self.assertIn('<td>보도 기준 1곳</td>', nav)
+        ranking = page.split('class="gp-rank"', 1)[1]
+        self.assertNotIn('보도PE0', ranking)
 
 
 class GpIdentityAndProfileLinks(unittest.TestCase):

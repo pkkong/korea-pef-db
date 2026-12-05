@@ -305,6 +305,7 @@ CSS += """
 .lp-sample .history-strategy ul{margin-top:4px!important;padding-left:10px!important;border-left:2px solid var(--separator)}.lp-sample .history-strategy li{color:var(--secondary);line-height:1.55}.lp-sample .history-strategy li+li{margin-top:4px}
 .lp-sample .history-count{display:block;font-weight:650;margin-bottom:2px}
 .lp-sample .history-gps li{line-height:1.7}.lp-sample .history-gps a{color:var(--text)}
+.lp-sample .history-reported{font-size:11px;color:var(--secondary);background:var(--surface-muted);border-radius:4px;padding:1px 6px;margin-left:6px;font-weight:500}
 .lp-sample .history-source{font-size:11.5px;margin-top:6px}.lp-sample .history-source a{color:var(--secondary)}
 .lp-sample .history-empty{color:var(--tertiary)}
 .lp-sample .history-caption{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -707,10 +708,14 @@ def build(data, out, gp_profiles=None):
             planned = sum(totals.values()) if counted else 0
             done = sum(board.phase(p['display_status']) == 'done' for p in programs_y)
             gps = len({gp_name_key(g['name']) for p in programs_y for g in p['selected_gps']})
+            # Press-reported names count separately and stay labelled; never added to official.
+            reported_gps = len({gp_name_key(name) for p in programs_y if not p['selected_gps']
+                                for name in (p.get('reported_result') or {}).get('managers') or []})
+            cells = ([f'{gps}곳'] if gps else []) + ([f'보도 기준 {reported_gps}곳'] if reported_gps else [])
             rows += (f'<tr><th scope="row"><a href="#{anchor(year)}">{year_label(year)}</a></th>'
                      f'<td>{len(programs_y)}건</td><td>{done}건</td>'
                      f'<td>{eok(planned) if planned else empty}</td>'
-                     f'<td>{f"{gps}곳" if gps else empty}</td></tr>')
+                     f'<td>{h(" · ".join(cells)) if cells else empty}</td></tr>')
         return ('<nav class="history-years" aria-label="모집 공고 연도"><table class="year-overview">'
                 '<thead><tr><th scope="col">모집 연도</th><th scope="col">출자사업</th><th scope="col">결과 발표</th>'
                 '<th scope="col">PE 출자 예정</th><th scope="col">선정 운용사</th></tr></thead>'
@@ -798,6 +803,21 @@ def build(data, out, gp_profiles=None):
                     origins = dict.fromkeys(g['source_url'] for g in p['selected_gps'])
                     selected_html += '<div class="history-source">' + ' · '.join(
                         source(origin, '선정 원문') for origin in origins) + '</div>'
+                elif (p.get('reported_result') or {}).get('managers'):
+                    # Press-reported roster: plain names (no GP history link), labelled and sourced.
+                    reported = p['reported_result']
+                    plain = [h(name) for name in dict.fromkeys(reported['managers'])]
+                    shown, rest = plain[:4], plain[4:]
+                    count = f'{len(plain)}곳' if reported.get('complete') else f'확인 {len(plain)}곳'
+                    selected_html = (f'<span class="history-count">{count}<span class="history-reported">보도 기준</span></span>'
+                                     '<ul class="history-gps">' + ''.join(f'<li>{x}</li>' for x in shown) + '</ul>')
+                    if rest:
+                        selected_html += (f'<details class="history-more"><summary>외 {len(rest)}곳</summary>'
+                                          '<ul class="history-gps">' + ''.join(f'<li>{x}</li>' for x in rest) + '</ul></details>')
+                    selected_html += '<div class="history-source">' + ' · '.join(
+                        source(str(s.get('url') or ''), f"{s['publisher']} 보도") for s in reported.get('sources') or []) + '</div>'
+                elif (p.get('reported_result') or {}).get('stage') == '선정 없음':
+                    selected_html = '<span class="history-count">선정 없음<span class="history-reported">보도 기준</span></span>'
                 else:
                     selected_html = empty
                 body += (f'<tr data-program-id="{h(p["id"])}"><td><a class="history-program" href="{url}">{h(p["list_title"])}</a>'
