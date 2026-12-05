@@ -1,0 +1,15 @@
+[
+  {
+    "institution_id": "kdb",
+    "listing_status": "observed_query_boundary",
+    "candidates": 4,
+    "collected": 4,
+    "attachments": 4,
+    "holds": 0,
+    "by_year": {
+      "2020": 4
+    },
+    "listing_rows": 15,
+    "listing_only": false
+  }
+]
