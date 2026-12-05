@@ -1,0 +1,15 @@
+[
+  {
+    "institution_id": "kgrowth",
+    "listing_status": "observed_query_boundary",
+    "candidates": 39,
+    "collected": 39,
+    "attachments": 19,
+    "holds": 2,
+    "by_year": {
+      "2023": 39
+    },
+    "listing_rows": 52,
+    "listing_only": false
+  }
+]
