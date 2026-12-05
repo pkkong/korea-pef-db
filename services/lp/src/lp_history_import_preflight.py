@@ -29,6 +29,7 @@ try:
     from . import lp_kdb_growth_support_2023_first as growth_first_2023
     from . import lp_kdb_growth_support_2023_second as growth_second_2023
     from . import lp_kdb_growth_support_2020 as growth_2020
+    from . import lp_kdb_newdeal_rolling_2021 as newdeal_rolling_2021
     from . import lp_newdeal_history_import as newdeal
 except ImportError:
     from lp_history_notices import validate_history_notice
@@ -44,6 +45,7 @@ except ImportError:
     import lp_kdb_growth_support_2023_first as growth_first_2023
     import lp_kdb_growth_support_2023_second as growth_second_2023
     import lp_kdb_growth_support_2020 as growth_2020
+    import lp_kdb_newdeal_rolling_2021 as newdeal_rolling_2021
     import lp_newdeal_history_import as newdeal
 
 MAX_IMPORT_BYTES = 40 * 1024 * 1024
@@ -58,7 +60,8 @@ _JOINT_BUNDLES = {newdeal.BUNDLE_KIND: newdeal.IMPORT_KIND, newdeal.FOLLOWUP_BUN
                   innovation_first_2023.BUNDLE_KIND: innovation_first_2023.IMPORT_KIND,
                   growth_first_2023.BUNDLE_KIND: growth_first_2023.IMPORT_KIND,
                   growth_second_2023.BUNDLE_KIND: growth_second_2023.IMPORT_KIND,
-                  growth_2020.BUNDLE_KIND: growth_2020.IMPORT_KIND}
+                  growth_2020.BUNDLE_KIND: growth_2020.IMPORT_KIND,
+                  newdeal_rolling_2021.BUNDLE_KIND: newdeal_rolling_2021.IMPORT_KIND}
 _JOINT_IMPORTS = set(_JOINT_BUNDLES.values())
 
 
@@ -179,6 +182,7 @@ def proposal(current, payload, checked_at):
     growth_first = payload['kind'] == growth_first_2023.IMPORT_KIND
     growth_second = payload['kind'] == growth_second_2023.IMPORT_KIND
     growth_2020_press = payload['kind'] == growth_2020.IMPORT_KIND
+    newdeal_rolling = payload['kind'] == newdeal_rolling_2021.IMPORT_KIND
     followup = payload['kind'] in _JOINT_FOLLOWUPS
     if followup:
         if payload['kind'] == newdeal.FOLLOWUP_IMPORT_KIND:
@@ -208,6 +212,9 @@ def proposal(current, payload, checked_at):
     elif growth_2020_press:
         program, incoming = growth_2020.project(payload['source'], current['programs'], checked_at)
         programs, holds = [program], []
+    elif newdeal_rolling:
+        program, incoming = newdeal_rolling_2021.project(payload['source'], current['programs'], checked_at)
+        programs, holds = [program], []
     elif joint:
         program, incoming = newdeal.project(payload['source'], checked_at)
         newdeal.assert_no_overlap(current['programs'], program, incoming)
@@ -236,6 +243,8 @@ def proposal(current, payload, checked_at):
         source_key = growth_second_2023.source_key
     if growth_2020_press:
         source_key = growth_2020.source_key
+    if newdeal_rolling:
+        source_key = newdeal_rolling_2021.source_key
     joint_by_key = {source_key(url): n for url, n in incoming_by_url.items()} if joint else {}
     for old in _catalog_versions(current):
         n = incoming_by_url.get(old.get('url'))
