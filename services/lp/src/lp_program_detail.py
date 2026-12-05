@@ -99,7 +99,8 @@ def clean_title(title, institution_names=()):
 
     def without_names(value):
         for name in names:
-            value = re.sub(rf'(?<![가-힣]){re.escape(name)}\s*', '', value, count=1)
+            # "산업은행 주관 …" names which leagues the institution runs; keep it.
+            value = re.sub(rf'(?<![가-힣]){re.escape(name)}(?!\s*주관)\s*', '', value, count=1)
         return re.sub(r'\s+', ' ', value).strip(' ·-')
 
     trimmed = without_names(trimmed)

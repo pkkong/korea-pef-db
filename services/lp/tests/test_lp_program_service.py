@@ -246,6 +246,10 @@ class ProgramListPresentation(unittest.TestCase):
                          '2025년 국내 기업형 블라인드펀드 (중형PE)')
         self.assertEqual(clean_title('’26년 군인공제회 국내 PE·VC 블라인드 펀드 선정계획 공고', ['군인공제회']),
                          '2026년 국내 PE·VC 블라인드 펀드')
+        # "산업은행 주관" says which leagues the institution runs, so the name stays there.
+        self.assertEqual(clean_title('성장지원펀드 2020년 · 산업은행 주관 중견·스케일업 성장·루키',
+                                     ['한국산업은행', '산업은행']),
+                         '성장지원펀드 2020년 · 산업은행 주관 중견·스케일업 성장·루키')
         # Too little left: the notice wording is kept.
         self.assertEqual(clean_title('[위탁운용사 공고] 경찰공제회 국내 PE·VC 위탁 운용사 선정 공고', ['경찰공제회']),
                          '국내 PE·VC 위탁 운용사 선정 공고')
