@@ -36,6 +36,7 @@ GROWTH_2020_KIND = 'lp_kdb_growth_support_2020_press_notice_v1'
 GROWTH_2020_IMPORT_KIND = 'lp_kdb_growth_support_2020_import_v1'
 NEWDEAL_ROLLING_2021_KIND = 'lp_kdb_newdeal_rolling_2021_press_notice_v1'
 NEWDEAL_ROLLING_2021_IMPORT_KIND = 'lp_kdb_newdeal_rolling_2021_import_v1'
+JOINT_PROPOSAL_IMPORT_KIND = 'lp_newdeal_joint_proposal_history_import_v1'
 PROJECTED_KINDS = {JOINT_KIND, KDB_PRESS_KIND, ENTERPRISE_2022_KIND, POLICY_FIRST_2022_KIND,
                    INNOVATION_FIRST_2023_KIND, GROWTH_FIRST_2023_KIND, GROWTH_SECOND_2023_KIND, GROWTH_2020_KIND,
                    NEWDEAL_ROLLING_2021_KIND}

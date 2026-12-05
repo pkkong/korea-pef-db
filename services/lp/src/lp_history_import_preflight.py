@@ -52,7 +52,8 @@ MAX_IMPORT_BYTES = 40 * 1024 * 1024
 MAX_NOTICES = 6
 _ALLOWED_CHANGED_KEYS = {'programs', 'history_notices'}
 _JOINT_FOLLOWUPS = {newdeal.FOLLOWUP_IMPORT_KIND, newdeal.STAGES_IMPORT_KIND}
-_JOINT_BUNDLES = {newdeal.BUNDLE_KIND: newdeal.IMPORT_KIND, newdeal.FOLLOWUP_BUNDLE_KIND: newdeal.FOLLOWUP_IMPORT_KIND,
+_JOINT_BUNDLES = {newdeal.BUNDLE_KIND: newdeal.IMPORT_KIND, newdeal.PROPOSAL_BUNDLE_KIND: newdeal.PROPOSAL_IMPORT_KIND,
+                  newdeal.FOLLOWUP_BUNDLE_KIND: newdeal.FOLLOWUP_IMPORT_KIND,
                   newdeal.STAGES_BUNDLE_KIND: newdeal.STAGES_IMPORT_KIND,
                   materials.BUNDLE_KIND: materials.IMPORT_KIND, materials.BUNDLE_2020_KIND: materials.IMPORT_KIND,
                   enterprise_2022.BUNDLE_KIND: enterprise_2022.IMPORT_KIND,
@@ -216,6 +217,9 @@ def proposal(current, payload, checked_at):
         program, incoming = newdeal_rolling_2021.project(payload['source'], current['programs'], checked_at)
         programs, holds = [program], []
     elif joint:
+        proposal_source = isinstance(payload['source'], dict) and payload['source'].get('kind') == newdeal.PROPOSAL_BUNDLE_KIND
+        if proposal_source != (payload['kind'] == newdeal.PROPOSAL_IMPORT_KIND):
+            raise ValueError('뉴딜 공동 가져오기 종류와 원본 묶음 종류 불일치')
         program, incoming = newdeal.project(payload['source'], checked_at)
         newdeal.assert_no_overlap(current['programs'], program, incoming)
         programs, holds = [program], []
@@ -285,6 +289,8 @@ def proposal(current, payload, checked_at):
             if shared_url and old['institution_id'] != p['institution_id']:
                 raise ValueError('공개 모집 원문의 기관 귀속 충돌')
             if shared_url and kdb_semiconductor_2025.distinct_offerings(p, old):
+                continue
+            if shared_url and newdeal.distinct_tracks(p, old):
                 continue
             if shared_url and p.get('source_program_key') in kdb_semiconductor_2025.KEYS.values() and not same_key:
                 raise ValueError('반도체 2025년 공동 모집과 단일 기존 공개 사업의 관계 미확인')

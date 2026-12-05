@@ -13,7 +13,8 @@ try:
     from . import lp_kgrowth_history_replay as replay
     from .lp_history_notices import JOINT_KIND as NOTICE_KIND, JOINT_IMPORT_KIND as IMPORT_KIND
     from .lp_history_notices import (JOINT_FOLLOWUP_IMPORT_KIND as FOLLOWUP_IMPORT_KIND,
-                                    JOINT_STAGES_IMPORT_KIND as STAGES_IMPORT_KIND)
+                                    JOINT_STAGES_IMPORT_KIND as STAGES_IMPORT_KIND,
+                                    JOINT_PROPOSAL_IMPORT_KIND as PROPOSAL_IMPORT_KIND)
     from .lp_kgrowth_history_attachment_queue import file_labels
     from .lp_joint_history_projection import review_newdeal_growth_selection
     from .lp_kgrowth_press_probe import (_followup_url, _page_contract, _press_detail_dom, _press_detail_url,
@@ -24,7 +25,8 @@ except ImportError:
     import lp_kgrowth_history_replay as replay
     from lp_history_notices import JOINT_KIND as NOTICE_KIND, JOINT_IMPORT_KIND as IMPORT_KIND
     from lp_history_notices import (JOINT_FOLLOWUP_IMPORT_KIND as FOLLOWUP_IMPORT_KIND,
-                                   JOINT_STAGES_IMPORT_KIND as STAGES_IMPORT_KIND)
+                                   JOINT_STAGES_IMPORT_KIND as STAGES_IMPORT_KIND,
+                                   JOINT_PROPOSAL_IMPORT_KIND as PROPOSAL_IMPORT_KIND)
     from lp_kgrowth_history_attachment_queue import file_labels
     from lp_joint_history_projection import review_newdeal_growth_selection
     from lp_kgrowth_press_probe import (_followup_url, _page_contract, _press_detail_dom, _press_detail_url,
@@ -36,6 +38,9 @@ except ImportError:
 BUNDLE_KIND = 'lp_newdeal_joint_history_source_v1'
 FOLLOWUP_BUNDLE_KIND = 'lp_newdeal_joint_followup_source_v1'
 STAGES_BUNDLE_KIND = 'lp_newdeal_lifecycle_evidence_v1'
+# Same retained originals, KDB-led 투자제안형(1,200억원 초과) league (PE·VC 공동 모집).
+PROPOSAL_BUNDLE_KIND = 'lp_newdeal_joint_proposal_source_v1'
+_TRACK_BY_BUNDLE = {BUNDLE_KIND: 'blind_newdeal_growth', PROPOSAL_BUNDLE_KIND: 'blind_proposal_above_boundary'}
 _ROLES = ('search', 'followup', 'detail', 'failed_pdf', 'pdf')
 _FUND = '정책형 뉴딜펀드'
 _SOURCE_KEYS = {'kind', 'institution_id', 'bundle', 'recruitment', 'press', 'attachments'}
@@ -139,7 +144,7 @@ def _source_notice(fields, detail_receipt):
 def project(source, checked_at):
     """Read facts from bound originals. Neither prepared facts nor network access are inputs."""
     if (not isinstance(source, dict) or set(source) != _SOURCE_KEYS
-            or source.get('kind') != BUNDLE_KIND or source.get('institution_id') != 'kdb'
+            or source.get('kind') not in _TRACK_BY_BUNDLE or source.get('institution_id') != 'kdb'
             or not isinstance(source['press'], dict) or set(source['press']) != set(_ROLES)
             or not isinstance(source['attachments'], dict) or not 1 <= len(source['attachments']) <= 8):
         raise ValueError('뉴딜 공동 과거 원본 묶음 형식 불일치')
@@ -151,7 +156,8 @@ def project(source, checked_at):
     def attachment(sha):
         return _decode(source['attachments'][sha], replay.MAX_FILE_BYTES)
 
-    reviewed = review_newdeal_growth_selection(bundle, capture, attachment, press, checked_at=checked_at)
+    reviewed = review_newdeal_growth_selection(bundle, capture, attachment, press, checked_at=checked_at,
+                                               track_key=_TRACK_BY_BUNDLE[source['kind']])
     program = reviewed['program']
     program.pop('publication_ready')
     program['joint_history_bundle_sha256'] = hashlib.sha256(bundle).hexdigest()
@@ -180,6 +186,17 @@ def project(source, checked_at):
     return program, [validate_retained_notice(n, checked_at) for n in (recruitment, result)]
 
 
+def distinct_tracks(left, right):
+    """Two KDB-led leagues of the same joint recruitment (they share its originals)."""
+    keys = [p.get('joint_history_track_keys') for p in (left, right)]
+    return (left['institution_id'] == right['institution_id'] == 'kdb'
+            and left.get('joint_history_identity') == right.get('joint_history_identity') is not None
+            and all(isinstance(k, list) and len(k) == 1 and k[0] in _TRACK_BY_BUNDLE.values() for k in keys)
+            and keys[0] != keys[1] and left['id'] != right['id']
+            and all(str(p.get('source_program_key', '')).startswith('joint-track:') for p in (left, right))
+            and left['source_program_key'] != right['source_program_key'])
+
+
 def assert_no_overlap(current_programs, program, sources):
     keys = {source_key(n['url']) for n in sources}
     first_posted = next(e['date'] for e in program['events'] if e['type'] == '모집 공고')
@@ -190,6 +207,8 @@ def assert_no_overlap(current_programs, program, sources):
                          or (compact(_FUND) in title and '수시' not in title
                              and ('2021' in title or same_recruitment_day)))
         shares_source = any(source_key(event['url']) in keys for event in old['events'])
+        if distinct_tracks(old, program):
+            continue
         if same_business or shares_source:
             if (old['id'] != program['id'] or old['institution_id'] != program['institution_id']
                     or old.get('source_program_key') != program['source_program_key']):

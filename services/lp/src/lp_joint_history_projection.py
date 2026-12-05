@@ -348,9 +348,20 @@ def review_joint_candidates(bundle, capture, load_attachment, *, checked_at, exi
     return result
 
 
+NEWDEAL_KDB_TRACKS = ('blind_newdeal_growth', 'blind_proposal_above_boundary')
+
+
 def review_newdeal_growth_selection(bundle_bytes, recruitment_capture, load_attachment, press_captures, *,
-                                    checked_at, existing_programs=None):
-    """Bind the KDB PE track to the official result, using only saved originals."""
+                                    checked_at, existing_programs=None, track_key='blind_newdeal_growth'):
+    """Bind one KDB-led track to the official result, using only saved originals.
+
+    ``blind_newdeal_growth`` is the PEF-only league. ``blind_proposal_above_boundary``
+    (투자제안형 1,200억원 초과) allows PEFs and VC partnerships together, so it is
+    published as a large-LP `PE·VC 공동 모집` (2026-11-12 decision) with the
+    combined plan amount and no per-manager PE/VC inference.
+    """
+    if track_key not in NEWDEAL_KDB_TRACKS:
+        raise ValueError('산업은행 주관 뉴딜 리그 키 미확인')
     try:
         from .lp_kgrowth_newdeal_joint_history import read_newdeal_growth_result_pdf
         from .lp_kgrowth_press_probe import replay_press_result_pdf
@@ -382,7 +393,10 @@ def review_newdeal_growth_selection(bundle_bytes, recruitment_capture, load_atta
     if len(matches) != 1 or matches[0]['reuse_proposal'] is not None:
         raise ValueError('뉴딜성장형 모집 원문 미확인 또는 기존 사업 재사용 검토 필요')
     candidate = matches[0]
-    track = next(t for t in candidate['tracks'] if t['key'] == 'blind_newdeal_growth')
+    tracks = [t for t in candidate['tracks'] if t['key'] == track_key]
+    if len(tracks) != 1 or tracks[0].get('program_lead_institution_id') != _TARGET:
+        raise ValueError('산업은행 주관 뉴딜 리그 모집 원문 미확인')
+    track, = tracks
     raw, proof = replay_press_result_pdf(captures['search'], captures['followup'], captures['detail'], captures['pdf'],
                                          replay.press_search_terms(bundle), prior_failure=captures['failed_pdf'],
                                          checked_at=checked_at)
@@ -391,17 +405,24 @@ def review_newdeal_growth_selection(bundle_bytes, recruitment_capture, load_atta
     if (detail['stated_business_year'] != identity['year'] or detail['stated_round'] != identity['round']
             or not track['deadline'][:10] <= detail['date'] <= checked_at[:10]):
         raise ValueError('뉴딜 공식 결과의 사업연도·회차 또는 접수 마감 이후 게시일 불일치')
-    selection = read_newdeal_growth_result_pdf(raw, candidate)
+    selection = read_newdeal_growth_result_pdf(raw, candidate, track_key)
     source = candidate['source_document']
     result_url = proof['source_detail']['url']
     track_identity = {**identity, 'track': track['key']}
     digest = hashlib.sha256(json.dumps(track_identity, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     names = selection['selected_managers']
     strategy = track['strategy']
+    mixed = track_key == 'blind_proposal_above_boundary'
+    if mixed and (track.get('pe_only_current_legal_form_observed') is not False
+                  or track.get('legal_scope') != '현재 PE/VC 혼합 허용'):
+        raise ValueError('투자제안형 초과 리그의 PEF·VC 혼합 법형태 미확인')
+    scope = 'PE·VC 공동 모집' if mixed else 'PE'
+    label = (f"산업은행 주관 투자제안형({track['proposal_size_min_krw'] / 10**8:,.0f}억원 초과)"
+             if mixed else track['label'])
     program = {'id': f"{_TARGET}-{identity['year']}-{digest[:16]}",
                'institution_id': _TARGET, 'institution_name': _TARGET_NAME,
-               'title': f"정책형 뉴딜펀드 {identity['year']}년 {identity['round']} · {track['label']}",
-               'asset_scope': 'PE', 'status': '선정 완료', 'basic_publication': True,
+               'title': f"정책형 뉴딜펀드 {identity['year']}년 {identity['round']} · {label}",
+               'asset_scope': scope, 'status': '선정 완료', 'basic_publication': True,
                'source_program_key': 'joint-track:' + digest, 'joint_history_identity': copy.deepcopy(identity),
                'joint_history_track_keys': [track['key']], 'business_year': identity['year'],
                'business_round': identity['round'], 'checked_at': proof['source_pdf']['checked_at'],
@@ -415,9 +436,18 @@ def review_newdeal_growth_selection(bundle_bytes, recruitment_capture, load_atta
                'events': [copy.deepcopy(candidate['program']['events'][0]),
                           {'date': detail['date'], 'type': '선정 결과', 'title': detail['title'], 'url': result_url}],
                'selected_gps': [{'name': name, 'id': _TARGET + '-' + hashlib.sha256(name.encode()).hexdigest()[:16],
-                                 'asset_scope': 'PE', 'source_url': result_url} for name in names],
-               'gp_tracks': {name: track['label'] for name in names},
+                                 'asset_scope': scope, 'source_url': result_url} for name in names],
+               'gp_tracks': {name: label for name in names},
                'manager_list_sources': {'selected_gps': result_url}, 'publication_ready': False}
+    if mixed:
+        program['manager_count_label'] = f'{len(names)}개 팀'
+        program['commitment_detail'] = (
+            f"펀드당 정책출자 최대 {track['planned_per_fund_commitment_max_krw'] / 10**8:,.0f}억원 · "
+            f"정책출자 비율 {track['policy_capital_ratio_pct']:g}% · "
+            f"제안 펀드 규모 {track['proposal_size_min_krw'] / 10**8:,.0f}억원 초과")
+        program['contribution_note'] = ('투자제안형 1,200억원 이하 리그는 한국성장금융이 주관합니다. '
+                                        '출자대상은 경영참여형 사모집합투자기구·신기술사업투자조합·벤처투자조합이며, '
+                                        '공고에 산업은행 자체 출자액과 운용사별 PE/VC 구분은 없습니다.')
     _refresh(program, [], program['checked_at'])
     validate({'as_of': checked_at[:10], 'programs': [program]})
     return {'identity': copy.deepcopy(identity), 'track': copy.deepcopy(track), 'selection': selection, 'program': program,

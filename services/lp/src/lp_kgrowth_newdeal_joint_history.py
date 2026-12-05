@@ -322,14 +322,56 @@ def _read(n, url, raw, year) -> NewdealJointReview:
 
 
 def _result_growth_roster(summary, appendix, recruitment):
-    identity = recruitment['identity']
     tracks = [t for t in recruitment['tracks'] if t.get('key') == 'blind_newdeal_growth']
-    year = identity.get('year', '')
-    if (identity.get('fund') != _FUND or identity.get('round') != '정시' or not re.fullmatch(r'20\d{2}', year)
-            or len(tracks) != 1
+    if (len(tracks) != 1
             or tracks[0].get('program_lead_institution_id') != 'kdb' or tracks[0].get('fund_kind') != 'blind'
             or tracks[0].get('pe_only_current_legal_form_observed') is not True):
         raise ValueError('뉴딜성장형 모집의 산은 주관·독립 PE 범위 미확인')
+    rows, labels, counts = _result_table(summary, appendix, recruitment)
+    proposal_count, growth_count, _, _, total_count = counts
+    names = rows[proposal_count:proposal_count + growth_count]
+    if (len(set(names)) != growth_count
+            or any(not re.fullmatch(r'[가-힣A-Za-z0-9]+(?:[ \t][가-힣A-Za-z0-9]+)*', n) for n in names)):
+        raise ValueError('뉴딜성장형 운용사 이름·중복·선정 수 불일치')
+    return names, total_count
+
+
+def _result_proposal_above_roster(summary, appendix, recruitment):
+    """Split the 투자제안형 block at its boundary sub-block (KDB-led 초과 part).
+
+    The appendix lists the 투자제안형 managers in two alphabetical (가나다순)
+    sub-blocks labelled `1200억원 이하` and `1200억원 초과`. The split must agree
+    three ways: the one alphabetical restart, the 이하/초과 label rows, and the
+    recruitment boundary (proposal_size_min_krw of the KDB-led 초과 track).
+    """
+    tracks = [t for t in recruitment['tracks'] if t.get('key') == 'blind_proposal_above_boundary']
+    if (len(tracks) != 1 or tracks[0].get('program_lead_institution_id') != 'kdb'
+            or tracks[0].get('fund_kind') != 'blind' or tracks[0].get('proposal_size_min_inclusive') is not False
+            or tracks[0].get('proposal_size_min_krw') != 1200 * 100_000_000):
+        raise ValueError('투자제안형 초과 모집의 산은 주관·1,200억원 경계 미확인')
+    rows, labels, counts = _result_table(summary, appendix, recruitment)
+    proposal_count, total_count = counts[0], counts[4]
+    block = rows[:proposal_count]
+    restarts = [i for i in range(1, proposal_count) if block[i] < block[i - 1]]
+    if len(restarts) != 1:
+        raise ValueError('투자제안형 명단의 가나다순 하위 구획 수 불일치')
+    split = restarts[0]
+    amount, below, above = (labels.get(k, []) for k in ('1200억원', '이하', '초과'))
+    if (len(amount) != 2 or len(below) != 1 or len(above) != 1
+            or not 0 <= amount[0] <= below[0] < split or not split <= amount[1] <= above[0] <= proposal_count):
+        raise ValueError('투자제안형 이하/초과 구획 표시와 가나다순 경계 불일치')
+    names = block[split:]
+    if (not names or len(set(names)) != len(names)
+            or any(not re.fullmatch(r'[가-힣A-Za-z0-9]+(?:[ \t][가-힣A-Za-z0-9]+)*', n) for n in names)):
+        raise ValueError('투자제안형 초과 운용사 이름·중복 불일치')
+    return names, total_count
+
+
+def _result_table(summary, appendix, recruitment):
+    identity = recruitment['identity']
+    year = identity.get('year', '')
+    if identity.get('fund') != _FUND or identity.get('round') != '정시' or not re.fullmatch(r'20\d{2}', year):
+        raise ValueError('뉴딜 공동 결과의 모집 사업·회차 미확인')
     heading = _FUND + year + '년정시위탁운용사선정'
     compact_summary = compact(summary)
     if (heading + '결과' not in compact_summary or heading + '명단' not in compact(appendix)
@@ -365,15 +407,17 @@ def _result_growth_roster(summary, appendix, recruitment):
         positions = labels.get(label, [])
         if len(positions) != 1 or not low <= positions[0] < high:
             raise ValueError('뉴딜 공동 결과 별첨 구획과 리그별 선정 수 불일치')
-    names = rows[proposal_count:growth_end]
-    if (len(rows) != total_count or len(set(names)) != growth_count
-            or any(not re.fullmatch(r'[가-힣A-Za-z0-9]+(?:[ \t][가-힣A-Za-z0-9]+)*', n) for n in names)):
-        raise ValueError('뉴딜성장형 운용사 이름·중복·선정 수 불일치')
-    return names, total_count
+    if len(rows) != total_count:
+        raise ValueError('뉴딜 공동 결과 별첨 명단 수와 전체 선정 수 불일치')
+    return rows, labels, (proposal_count, growth_count, citizen_count, infra_count, total_count)
 
 
-def read_newdeal_growth_result_pdf(raw, recruitment):
-    """Read the separate PE league of the retained official selection PDF."""
+_ROSTERS = {'blind_newdeal_growth': _result_growth_roster,
+            'blind_proposal_above_boundary': _result_proposal_above_roster}
+
+
+def read_newdeal_growth_result_pdf(raw, recruitment, track_key='blind_newdeal_growth'):
+    """Read one KDB-led league of the retained official selection PDF."""
     from pypdf import PdfReader
 
     if not isinstance(raw, bytes) or not 0 < len(raw) <= 12 * 1024 * 1024 or not raw.startswith(b'%PDF-'):
@@ -382,9 +426,9 @@ def read_newdeal_growth_result_pdf(raw, recruitment):
     if pdf.is_encrypted or len(pdf.pages) != 3:
         raise ValueError('뉴딜 선정 결과 PDF의 관측 양식·페이지 구성 불일치')
     summary, appendix = (pdf.pages[i].extract_text(extraction_mode='layout') for i in (0, 2))
-    names, total_count = _result_growth_roster(summary, appendix, recruitment)
+    names, total_count = _ROSTERS[track_key](summary, appendix, recruitment)
     return {'kind': 'lp_kgrowth_newdeal_growth_result_review_v1', 'identity': recruitment['identity'],
-            'source_sha256': hashlib.sha256(raw).hexdigest(), 'track_key': 'blind_newdeal_growth',
+            'source_sha256': hashlib.sha256(raw).hexdigest(), 'track_key': track_key,
             'program_lead_institution_id': 'kdb', 'selected_managers': names,
             'joint_total_selected_count': total_count, 'publication_ready': False}
 

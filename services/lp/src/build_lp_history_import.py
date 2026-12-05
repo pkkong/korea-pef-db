@@ -84,7 +84,8 @@ def merge(collection_path, import_path, expected_sha256):
                                history.ENTERPRISE_2022_IMPORT_KIND, history.POLICY_FIRST_2022_IMPORT_KIND,
                                history.INNOVATION_FIRST_2023_IMPORT_KIND, history.GROWTH_FIRST_2023_IMPORT_KIND,
                                history.GROWTH_SECOND_2023_IMPORT_KIND, history.GROWTH_2020_IMPORT_KIND,
-                               history.NEWDEAL_ROLLING_2021_IMPORT_KIND}:
+                               history.NEWDEAL_ROLLING_2021_IMPORT_KIND,
+                               history.JOINT_PROPOSAL_IMPORT_KIND}:
         # This import requires a separately verified operating snapshot.
         return 0
     if payload.get('kind') != 'lp_history_import_v1':

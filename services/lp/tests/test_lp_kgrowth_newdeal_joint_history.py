@@ -278,5 +278,63 @@ class NewdealGrowthResultTests(unittest.TestCase):
             _result_growth_roster(self.summary, self.appendix, offer)
 
 
+class NewdealProposalAboveResultTests(unittest.TestCase):
+    """Real 2021 layout: 이하 then 초과 sub-blocks, each alphabetical, labels centred."""
+    summary = ('한국산업은행 및 한국성장금융 정책형뉴딜펀드 2021년 정시 위탁운용사 선정 결과\n'
+               '지원분야별로는 투자제안형 6개사, 뉴딜성장형 1개사, 국민참여형 1개사, 인프라 1개사 등 총 9개사')
+    appendix = '''별첨 정책형 뉴딜펀드 2021년 정시 위탁운용사 선정 명단
+ 지원분야       운용사(가나다순)
+           가나벤처스,공동운용사
+   1200억원   다라인베스트먼트
+   이하       마바파트너스
+투자
+제안형     나다인베스트먼트
+   1200억원    자차인베스트먼트
+   초과
+            카타파트너스
+ 뉴딜성장형       하파프라이빗에쿼티
+ 국민참여형       예시자산운용
+ 인프라          인프라운용사
+          - 3 -
+'''
+
+    def test_kdb_above_boundary_names_follow_the_alphabetical_restart_and_labels(self):
+        from services.lp.src.lp_kgrowth_newdeal_joint_history import _result_proposal_above_roster
+        names, total = _result_proposal_above_roster(self.summary, self.appendix, parse(OFFER))
+        self.assertEqual(names, ['나다인베스트먼트', '자차인베스트먼트', '카타파트너스'])
+        self.assertEqual(total, 9)
+
+    def test_missing_restart_misplaced_labels_or_wrong_boundary_are_rejected(self):
+        from services.lp.src.lp_kgrowth_newdeal_joint_history import _result_proposal_above_roster
+        offer = parse(OFFER)
+        for appendix in (
+                self.appendix.replace('나다인베스트먼트', '사사인베스트먼트'),   # no restart → 1 block
+                self.appendix.replace('   초과\n', ''),
+                self.appendix.replace('이하       마바', '         마바'),
+                self.appendix.replace('카타파트너스', '가타파트너스')):        # two restarts
+            with self.assertRaises(ValueError):
+                _result_proposal_above_roster(self.summary, appendix, offer)
+        track = next(t for t in offer['tracks'] if t['key'] == 'blind_proposal_above_boundary')
+        track['proposal_size_min_krw'] = 1500 * 10**8
+        with self.assertRaises(ValueError):
+            _result_proposal_above_roster(self.summary, self.appendix, offer)
+
+
+class NewdealDistinctKdbTracksTests(unittest.TestCase):
+    def test_only_two_different_kdb_leagues_of_one_recruitment_may_share_originals(self):
+        from services.lp.src.lp_newdeal_history_import import distinct_tracks
+        ident = {'target_institution_id': 'kdb', 'fund': '정책형뉴딜펀드', 'year': '2021', 'round': '정시'}
+        growth = {'id': 'kdb-2021-a', 'institution_id': 'kdb', 'joint_history_identity': dict(ident),
+                  'joint_history_track_keys': ['blind_newdeal_growth'], 'source_program_key': 'joint-track:a'}
+        above = {'id': 'kdb-2021-b', 'institution_id': 'kdb', 'joint_history_identity': dict(ident),
+                 'joint_history_track_keys': ['blind_proposal_above_boundary'], 'source_program_key': 'joint-track:b'}
+        self.assertTrue(distinct_tracks(growth, above))
+        self.assertFalse(distinct_tracks(growth, dict(growth, id='kdb-2021-c', source_program_key='joint-track:c')))
+        self.assertFalse(distinct_tracks(growth, dict(above, joint_history_identity=dict(ident, year='2022'))))
+        self.assertFalse(distinct_tracks(growth, dict(above, joint_history_track_keys=['blind_proposal_at_most_boundary'])))
+        self.assertFalse(distinct_tracks(growth, dict(above, institution_id='kgrowth')))
+        self.assertFalse(distinct_tracks(growth, dict(above, source_program_key='joint:b')))
+
+
 if __name__ == '__main__':
     unittest.main()
