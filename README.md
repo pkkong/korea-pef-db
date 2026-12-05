@@ -1,0 +1,21 @@
+# 기관 게시판 과거 공고 수집 (2021-04-20 ~ 2021-06-30)
+
+공식 게시판 원문(본문·첨부 텍스트)을 받아 검증만 했습니다. DB 저장·사업 연결·공개는 하지 않았습니다.
+
+| 기관 | 목록 상태 | 후보 | 수집 | 첨부 | 보류 | 연도별 |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| kdb | observed_query_boundary | 5 | 4 | 4 | 1 | 2021:4 |
+
+기간 안 공식 목록 행 전체입니다. `후보`가 아닌 행은 제목 범위 판단(VC·범위 외 등)으로 원문을 받지 않았습니다. 목록만 읽은 기관은 상세·첨부를 받지 않았습니다.
+
+## kdb 목록 (8행)
+
+- 2021-06-29 · 후보 · [産銀·성장금융「정책형 뉴딜펀드」수시 12개 운용사 최종 선정](https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22168078%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D)
+- 2021-06-11 · 후보 · [産銀·성장금융 정책형 뉴딜펀드 수시 서류심사에 20개사 통과](https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22167915%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D)
+- 2021-05-21 · 후보 · [산은,「소재·부품·장비 블라인드 펀드(2차)」운용사 최종 선정](https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22167724%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D)
+- 2021-05-20 · 후보 · [産銀·성장금융 정책형 뉴딜펀드 수시 접수에 28개 운용사 지원](https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22167708%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D)
+- 2021-05-10 · 후보 · [산은,「소재·부품·장비 블라인드 펀드(2차)」서류심사 결과 발표](https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22167617%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D)
+- 2021-04-26 · 후보 · [「정책형 뉴딜펀드」결성 및 투자 순항](https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22167471%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D)
+- 2021-04-23 · 후보 · [産銀·성장금융, 1조원 규모 정책형 뉴딜펀드 수시출자 추진](https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22167460%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D)
+- 2021-04-23 · 후보 · [산업은행·성장금융, 소재·부품·장비 블라인드 펀드(2차) 위탁운용사 선정에 16개사 지원, 5.3대1의 경쟁률을 보임](https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22167456%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D)
+
