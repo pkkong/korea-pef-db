@@ -44,6 +44,11 @@ def _kgrowth_tools():
     return control, read_attachment, read_body, LIST_URL, canonical_url
 
 KIND = 'lp_institution_history_v1'
+KDB_PRESS = 'kdb_press'
+
+
+def _compact(text):
+    return re.sub(r'\s+', '', text)
 # Titles kept for PE history: the same predicate the daily board collector uses,
 # minus titles the inventory marks explicitly VC-only or outside policy.
 _RELEVANT = re.compile(r'위탁|운용사|블라인드|PEF?|사모|선정', re.I)
@@ -361,7 +366,19 @@ def collect_kgrowth(start, end, *, max_pages=150, page_budget=1500, max_notices=
 
 
 def collect(institution, start, end, *, max_pages=150, page_budget=1500, max_notices=400,
-            fetch_factory=None, checked_at=None, skip_urls=()):
+            fetch_factory=None, checked_at=None, skip_urls=(), title_contains=None):
+    if institution == KDB_PRESS:
+        # The KDB press-release board (SMR024) keeps the pre-2024 joint fund lifecycle
+        # (recruitment, application, screening, final selection) that the notice board
+        # no longer keeps. Same bank adapter and checks; only titles naming the program.
+        if not title_contains or len(title_contains) > 40:
+            raise ValueError('the KDB press board history needs a program title fragment')
+        configs = boards.load_configs(include_pending=True)
+        config = {**configs['kdb'], 'listing_url': boards.banks.KDB_PRESS_BOARD}
+        bundle = _collect_board('kdb', config, start, end, max_pages=max_pages, page_budget=page_budget,
+                                max_notices=max_notices, fetch_factory=fetch_factory, checked_at=checked_at,
+                                skip_urls=skip_urls, title_contains=title_contains)
+        return {**bundle, 'channel': KDB_PRESS, 'title_contains': title_contains}
     if institution == 'kgrowth' and fetch_factory is None:
         return collect_kgrowth(start, end, max_pages=max_pages, page_budget=page_budget,
                                max_notices=max_notices, checked_at=checked_at)
@@ -371,7 +388,13 @@ def collect(institution, start, end, *, max_pages=150, page_budget=1500, max_not
                                     checked_at=checked_at, max_notices=max_notices)
     if institution not in configs:
         raise ValueError(f'{institution}: no daily board adapter; use its dedicated history path')
-    config = configs[institution]
+    return _collect_board(institution, configs[institution], start, end, max_pages=max_pages,
+                          page_budget=page_budget, max_notices=max_notices, fetch_factory=fetch_factory,
+                          checked_at=checked_at, skip_urls=skip_urls, title_contains=title_contains)
+
+
+def _collect_board(institution, config, start, end, *, max_pages, page_budget, max_notices, fetch_factory,
+                   checked_at, skip_urls, title_contains=None):
     checked_at = checked_at or datetime.now(timezone.utc).isoformat()
     session = (fetch_factory or boards.Session)(config)
     seen_pages = {}
@@ -393,7 +416,8 @@ def collect(institution, start, end, *, max_pages=150, page_budget=1500, max_not
               'listing_receipts': {}, 'notices': [], 'holds': [], 'skipped': []}
     coverage = {'detail_count': 0, 'attachment_count': 0}
     resolver_cache = {}
-    candidates = [r for r in entry['rows'] if history_candidate(r, institution) and r['url'] not in set(skip_urls)]
+    candidates = [r for r in entry['rows'] if history_candidate(r, institution) and r['url'] not in set(skip_urls)
+                  and (not title_contains or _compact(title_contains) in _compact(r['title']))]
     bundle['candidate_count'] = len(candidates)
     if len(candidates) > max_notices:
         bundle['holds'].append({'stage': 'history_budget', 'error': f'{len(candidates)} candidates > {max_notices}; oldest left'})
@@ -467,12 +491,14 @@ def main():
     parser.add_argument('--max-pages', type=int, default=150)
     parser.add_argument('--page-budget', type=int, default=1500)
     parser.add_argument('--max-notices', type=int, default=400)
+    parser.add_argument('--title-contains', help='kdb_press only: keep titles naming this program')
     args = parser.parse_args()
     rows = []
     for institution in [i.strip() for i in args.institutions.split(',') if i.strip()]:
         try:
             bundle = collect(institution, args.start, args.end, max_pages=args.max_pages,
-                             page_budget=args.page_budget, max_notices=args.max_notices)
+                             page_budget=args.page_budget, max_notices=args.max_notices,
+                             title_contains=args.title_contains or None)
             write_bundle(bundle, args.out)
             rows.append(summary(bundle))
         except Exception as exc:  # one institution never stops the others

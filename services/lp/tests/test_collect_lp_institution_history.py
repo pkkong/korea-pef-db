@@ -200,6 +200,43 @@ class InstitutionHistoryTests(unittest.TestCase):
                 with self.subTest(title=title, institution=institution):
                     self.assertEqual(history.history_candidate(row, institution), expected)
 
+    def test_kdb_press_history_reads_the_press_board_and_keeps_only_the_named_program(self):
+        from services.lp.tests.test_lp_board_adapters_banks import KDB_HTML
+        rows = [{'ITR_NAC_ID_MNG_SNO': '163998', 'FST_ENR_DTM': '20200429090000',
+                 'NAC_CONE_TTL': '산은·성장금융 2020년 성장지원펀드 18개 위탁운용사 최종 선정'},
+                {'ITR_NAC_ID_MNG_SNO': '163444', 'FST_ENR_DTM': '20200302090000',
+                 'NAC_CONE_TTL': '産銀 국내 최대 규모 소부장 전용펀드 운용사 선정'},
+                {'ITR_NAC_ID_MNG_SNO': '141492', 'FST_ENR_DTM': '20190118090000',
+                 'NAC_CONE_TTL': '산업은행·한국성장금융 2019년 성장지원펀드 출자사업 공고'}]
+        page = json.dumps({'ITR_BLB_ID': 'SMR024', 'COMMON_HEAD': {'ERROR': False},
+                           'HEADER_STD_WEB': {'TOT_PAG_ROW_CNT': '3'}, 'STDLIST_REC': rows}, ensure_ascii=False)
+        detail = '<html><body>' + KDB_HTML.replace('900001', '163998').replace('STD119', 'SMR024').replace(
+            '2026 남부권 지역성장지원펀드 위탁운용사 선정계획 공고', rows[0]['NAC_CONE_TTL']).replace(
+            '2026-05-07', '2020-04-29') + '</body></html>'
+        calls = []
+
+        def fetch(url, referer=None):
+            calls.append(url)
+            if 'BOUBUF01R01' in url:
+                return page.encode()
+            if 'BOUBUF02N00' in url:
+                return detail.encode()
+            return b'not a real hwp'
+        bundle = history.collect('kdb_press', '2020-01-01', '2020-12-31', max_pages=2, page_budget=10,
+                                 max_notices=5, fetch_factory=lambda c: fetch, checked_at=STAMP,
+                                 title_contains='성장지원펀드')
+        self.assertEqual((bundle['institution_id'], bundle['channel'], bundle['candidate_count']), ('kdb', 'kdb_press', 1))
+        notice, = bundle['notices']
+        self.assertEqual((notice['source_id'], notice['date']), ('kdb:163998', '2020-04-29'))
+        self.assertIn('SMR024', notice['url'])
+        listings = [u for u in calls if 'BOUBUF01R01' in u]
+        self.assertTrue(listings and all('SMR024' in u for u in listings))
+        self.assertEqual([r['date'][:4] for r in bundle['listing']['row_index']], ['2020', '2020'])
+        for fragment in (None, '', 'x' * 41):
+            with self.assertRaises(ValueError):
+                history.collect('kdb_press', '2020-01-01', '2020-12-31', fetch_factory=lambda c: fetch,
+                                checked_at=STAMP, title_contains=fragment)
+
     def test_institution_without_board_adapter_is_refused(self):
         with self.assertRaises(ValueError):
             history.collect('kgrowth', '2020-01-01', '2026-11-14', fetch_factory=lambda c: None)

@@ -98,7 +98,11 @@ def notice_key(institution, url):
         if p.path!='/BOUBUF02N00.act' or len(q.get('_PARM_DATA',[]))!=1:
             raise ValueError('invalid KDB notice identity')
         payload=json.loads(q['_PARM_DATA'][0])
-        if payload.get('ITR_BLB_ID')!='STD119' or payload.get('FIRST_MENU_ID','CHBIPR23N00')!='CHBIPR23N00':raise ValueError('KDB board mismatch')
+        # The press-release board (SMR024) is read only by the 2020+ history walk; its
+        # keys stay apart from the notice board so they never match a public notice.
+        if payload.get('ITR_BLB_ID')=='SMR024' and payload.get('FIRST_MENU_ID')=='CHBIPR25N00':
+            institution='kdb_press'
+        elif payload.get('ITR_BLB_ID')!='STD119' or payload.get('FIRST_MENU_ID','CHBIPR23N00')!='CHBIPR23N00':raise ValueError('KDB board mismatch')
         ident=payload.get('ITR_NAC_ID_MNG_SNO','')
     else:
         route,field=query_routes.get(institution,('',''))
