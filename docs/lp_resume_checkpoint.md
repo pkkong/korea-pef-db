@@ -1,10 +1,12 @@
 # LP·프로젝트 재개 체크포인트
 
-갱신: 2026-12-06 17:50 KST (작성: Claude)
+갱신: 2026-12-07 09:50 KST (작성: Claude)
 
 Codex와 Claude가 번갈아 작업을 이어받는 기록이다. 맨 위 `현재 재개 지점`이 다음에 할 일이고, 그 아래는 최신순 작업 기록이다. 각 항목에는 `작성: Claude` 또는 `작성: Codex`, 로컬 완료와 운영 반영의 구분, 검증 결과, 다음 작은 단위를 남긴다. 이 문서가 40KB에 가까워지면 오래된 항목을 `docs/history/lp_resume_checkpoint/YYYY-MM.md`로 옮긴다. 문서 분리 전 기록은 [이전 기록](history/lp_resume_checkpoint/until-2026-11-13.md)에, 그 뒤 옮긴 경과는 [11월 history](history/lp_resume_checkpoint/2026-11.md)와 [12월 history](history/lp_resume_checkpoint/2026-12.md)에 있다.
 
-## 현재 재개 지점 — 2026-12-06 (작성: Claude)
+## 현재 재개 지점 — 2026-12-07 (작성: Claude)
+
+- **진행 중(작성: Claude, 12/7 09:50 KST 시간별 예약):** 12/7 정기 `Collect LP programs` 발행 확인 → 2021 수시(`a7fd5e0`) → 2021 정시 투자제안형(초과, `33109af`) 재검증·발행. 다른 세션은 이 두 묶음과 이력 요청 파일을 건드리지 않는다.
 
 - **운영 확인 — 주간 감사 실패(기존 원인), 데이터 변경 없음(작성: Claude, 12/6 17:46~17:55 KST 시간별 예약):** 진행 중 실행 없음, 직전 Claude 커밋 15시간 전·진행 중 단위 없음이라 시작. **운영:** 17:47 KST health `ok`·run `5e50077c…`·`stale: false`(Vercel 연결). 일요일 정기 `Audit LP official yearly inventory` [47629095489](https://github.com/pkkong/korea-pef-db/actions/runs/47629095489)가 실패 — 전문건설공제조합(`kfinco`) 독립 접속 불가 원천 오류 1건(11/8부터 매주 같은 단계, B-8b와 같은 원인), 쓰기 없음·공개 영향 없음. 마지막 `Collect LP programs`는 12/5 07:48 KST 실패(DB 장애, 기록됨), 다음 정기 12/7 09:20. 발행 대기 묶음·요청 파일 그대로. **로컬 검사:** 문서만 바꿈. **다음:** 아래 03:00 항목 (1)~(3) 그대로 — 12/7 09:20 정기 발행 성공 뒤 2021 수시 → 2021 정시 투자제안형(초과) 재검증·발행, 그다음 미션 완료 판정 검토.
 
