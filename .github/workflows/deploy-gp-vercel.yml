@@ -54,7 +54,7 @@ jobs:
             [[ "$RECOVERY_RUN_ID" =~ ^[0-9]+$ ]]
             gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RECOVERY_RUN_ID}" \
               --jq 'select(.head_branch == "main" and .event == "workflow_dispatch" and .conclusion == "success" and .path == ".github/workflows/prepare-public-recovery.yml") | .id' \
-              | rg -Fx "$RECOVERY_RUN_ID"
+              | grep -Fx "$RECOVERY_RUN_ID"
             gh run download "$RECOVERY_RUN_ID" --repo "$GITHUB_REPOSITORY" \
               --name gp-public-last-good --dir "$(dirname "$copy")"
           else
