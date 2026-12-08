@@ -137,25 +137,108 @@ jobs:
             exit 1
           fi
 
+      - name: Install private state cipher
+        if: steps.freshness.outputs.should_run == 'true'
+        run: python3 -m pip install --quiet 'cryptography==44.0.0'
+
+      # Sealed (AES-256-GCM) private collection state kept outside Supabase so a
+      # Supabase restriction (HTTP 402) does not stop the daily brief. Only the
+      # newest entry is restored; the key lives only in NEWSLETTER_STATE_SEAL_KEY.
+      - name: Restore sealed private state
+        id: state_cache
+        if: steps.freshness.outputs.should_run == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.newsletter-private-state
+          key: newsletter-private-state-v1-${{ steps.date.outputs.report_date }}-${{ github.run_id }}
+          restore-keys: |
+            newsletter-private-state-v1-
+
       - name: Restore canonical newsletter collection
+        id: canonical
         if: steps.freshness.outputs.should_run == 'true'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEWSLETTER_STATE_SEAL_KEY: ${{ secrets.NEWSLETTER_STATE_SEAL_KEY }}
+          REPORT_DATE: ${{ steps.date.outputs.report_date }}
         shell: bash
         run: |
           runtime_dir="$(mktemp -d)"
+          state_dir="${HOME}/.newsletter-private-state"
           echo "NEWSLETTER_RUNTIME_DIR=${runtime_dir}" >> "$GITHUB_ENV"
-          python3 services/newsletter/src/sync_newsletter_canonical_supabase.py \
-            --sync-source-registry \
-            --apply
-          python3 services/newsletter/src/sync_newsletter_canonical_supabase.py \
-            --restore \
-            --db "${runtime_dir}/daily_news.sqlite"
+          mkdir -p "${state_dir}"
+          python3 services/newsletter/src/newsletter_private_state.py key-status
+
+          sealed_state=""
+          if [ -n "${NEWSLETTER_STATE_SEAL_KEY:-}" ]; then
+            set +e
+            sealed_state="$(python3 services/newsletter/src/newsletter_private_state.py choose \
+              --descriptor-dir "${state_dir}" --report-date "${REPORT_DATE}")"
+            set -e
+          fi
+
+          open_sealed() {
+            python3 services/newsletter/src/newsletter_private_state.py open \
+              --blob "${state_dir}/${sealed_state}" \
+              --descriptor "${state_dir}/${sealed_state%.bin}.json" \
+              --db "$1"
+          }
+
+          set +e
+          if [ -n "${sealed_state}" ] && grep -q '"canonical_status": "pending"' "${state_dir}/${sealed_state%.bin}.json"; then
+            # A previous run published while Supabase was unavailable: push its
+            # queued delta first, only if Supabase still holds the sealed baseline.
+            open_sealed "${runtime_dir}/pending.sqlite"
+            python3 services/newsletter/src/newsletter_private_state.py reconcile \
+              --db "${runtime_dir}/pending.sqlite" --apply
+            status=$?
+            rm -f "${runtime_dir}/pending.sqlite"
+            if [ "${status}" -eq 4 ]; then
+              set -e
+              echo "::error::Pending newsletter state conflicts with Supabase; nothing was written. Reconcile manually before publishing."
+              exit 1
+            fi
+          else
+            status=0
+          fi
+          if [ "${status}" -eq 0 ]; then
+            python3 services/newsletter/src/sync_newsletter_canonical_supabase.py \
+              --sync-source-registry \
+              --apply
+            status=$?
+          fi
+          if [ "${status}" -eq 0 ]; then
+            python3 services/newsletter/src/sync_newsletter_canonical_supabase.py \
+              --restore \
+              --db "${runtime_dir}/daily_news.sqlite"
+            status=$?
+          fi
+          set -e
+
+          if [ "${status}" -eq 0 ]; then
+            echo "mode=supabase" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${status}" -ne 3 ]; then
+            exit "${status}"
+          fi
+          # HTTP 402: Supabase is restricted. Continue only from a verified sealed
+          # state; otherwise stop without publishing an old issue as today's.
+          rm -f "${runtime_dir}/daily_news.sqlite"
+          if [ -z "${sealed_state}" ]; then
+            echo "::error::Supabase is restricted and no verified sealed private state is available; today's issue cannot be collected safely."
+            exit 1
+          fi
+          open_sealed "${runtime_dir}/daily_news.sqlite"
+          echo "mode=sealed_fallback" >> "$GITHUB_OUTPUT"
+          echo "::warning::Supabase is restricted; collecting from sealed private state ${sealed_state}. Canonical storage stays pending until reconciled."
 
       - name: Build daily newsletter data
         if: steps.freshness.outputs.should_run == 'true'
         env:
+          CANONICAL_MODE: ${{ steps.canonical.outputs.mode }}
+          NEWSLETTER_STATE_SEAL_KEY: ${{ secrets.NEWSLETTER_STATE_SEAL_KEY }}
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
           NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -178,12 +261,35 @@ jobs:
             --google-date-window \
             --require-previous-archive
           pipeline_status=$?
+          if [ "${CANONICAL_MODE}" = "sealed_fallback" ]; then
+            # Started from a sealed state: write only if Supabase still holds the
+            # sealed baseline (or already holds this state); never overwrite.
+            python3 services/newsletter/src/newsletter_private_state.py reconcile \
+              --db "${NEWSLETTER_RUNTIME_DIR}/daily_news.sqlite" \
+              --apply
+            sync_status=$?
+          else
+            python3 services/newsletter/src/sync_newsletter_canonical_supabase.py \
+              --sync \
+              --db "${NEWSLETTER_RUNTIME_DIR}/daily_news.sqlite" \
+              --payload-out "${NEWSLETTER_RUNTIME_DIR}/canonical-newsletter-payload.json" \
+              --apply
+            sync_status=$?
+          fi
           set -e
-          python3 services/newsletter/src/sync_newsletter_canonical_supabase.py \
-            --sync \
-            --db "${NEWSLETTER_RUNTIME_DIR}/daily_news.sqlite" \
-            --payload-out "${NEWSLETTER_RUNTIME_DIR}/canonical-newsletter-payload.json" \
-            --apply
+          if [ "${sync_status}" -eq 0 ]; then
+            echo "NEWSLETTER_CANONICAL_STATUS=synced" >> "$GITHUB_ENV"
+          elif [ "${sync_status}" -eq 4 ]; then
+            # Keep the collected rows sealed; the next run stops at reconcile until resolved.
+            echo "NEWSLETTER_CANONICAL_STATUS=pending" >> "$GITHUB_ENV"
+            echo "::error::Collected newsletter rows conflict with changes made in Supabase meanwhile; kept pending for manual reconcile."
+          elif [ "${sync_status}" -eq 3 ]; then
+            # Publication may continue only once the pending state is sealed below.
+            echo "NEWSLETTER_CANONICAL_STATUS=pending" >> "$GITHUB_ENV"
+            echo "::warning::Supabase is restricted; canonical newsletter rows are pending and must be sealed before publishing."
+          else
+            exit "${sync_status}"
+          fi
           exit "${pipeline_status}"
 
       - name: Build newsletter quality files
@@ -228,6 +334,58 @@ jobs:
             --site-dir services/newsletter/deploy/site \
             --report-date "${{ steps.date.outputs.report_date }}"
           echo "::endgroup::"
+
+      - name: Seal verified private state
+        if: steps.freshness.outputs.should_run == 'true'
+        env:
+          NEWSLETTER_STATE_SEAL_KEY: ${{ secrets.NEWSLETTER_STATE_SEAL_KEY }}
+          REPORT_DATE: ${{ steps.date.outputs.report_date }}
+        shell: bash
+        run: |
+          state_dir="${HOME}/.newsletter-private-state"
+          status="${NEWSLETTER_CANONICAL_STATUS:-}"
+          if [ "${status}" != "synced" ] && [ "${status}" != "pending" ]; then
+            echo "::error::Canonical sync status is unknown; refusing to publish."
+            exit 1
+          fi
+          if [ -z "${NEWSLETTER_STATE_SEAL_KEY:-}" ]; then
+            if [ "${status}" = "pending" ]; then
+              echo "::error::Canonical rows are pending and NEWSLETTER_STATE_SEAL_KEY is not configured; refusing to publish without a durable private copy."
+              exit 1
+            fi
+            echo "::warning::NEWSLETTER_STATE_SEAL_KEY is not configured; no sealed private state kept for Supabase outages."
+            exit 0
+          fi
+          # Keep only the newest state in the cache entry.
+          rm -rf "${state_dir}"
+          mkdir -p "${state_dir}"
+          # Reached only after the pipeline, site build and validation steps passed.
+          python3 services/newsletter/src/newsletter_private_state.py seal \
+            --db "${NEWSLETTER_RUNTIME_DIR}/daily_news.sqlite" \
+            --out-dir "${state_dir}" \
+            --report-date "${REPORT_DATE}" \
+            --canonical-status "${status}" \
+            --source-run "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --quality-verified
+          echo "NEWSLETTER_STATE_SEALED=1" >> "$GITHUB_ENV"
+
+      - name: Save sealed private state
+        if: steps.freshness.outputs.should_run == 'true' && env.NEWSLETTER_STATE_SEALED == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.newsletter-private-state
+          key: newsletter-private-state-v1-${{ steps.date.outputs.report_date }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Cache saves only warn on failure. When canonical rows are pending, the
+      # sealed copy is the only durable record, so prove it exists before publishing.
+      - name: Verify pending private state is stored
+        if: steps.freshness.outputs.should_run == 'true' && env.NEWSLETTER_CANONICAL_STATUS == 'pending'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.newsletter-private-state
+          key: newsletter-private-state-v1-${{ steps.date.outputs.report_date }}-${{ github.run_id }}-${{ github.run_attempt }}
+          lookup-only: true
+          fail-on-cache-miss: true
 
       - name: Publish public newsletter mirror
         id: publish_public

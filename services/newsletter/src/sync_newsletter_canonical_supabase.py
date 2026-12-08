@@ -9,6 +9,7 @@ classification, review, and raw-html records.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -44,11 +45,43 @@ MAX_REST_BATCH_BYTES = 750_000
 RAW_BUCKET = "newsletter-raw"
 RAW_HTML_CACHE_DAYS = 30
 BASELINE_TABLE = "newsletter_sync_baseline"
+# Version 2: digests compare normalized instants/numbers (see _normalize_value).
+BASELINE_VERSION = "2"
 RETRIABLE_HTTP_STATUS_CODES = {408, 425, 429, 500, 502, 503, 504}
 
 
 class CanonicalNewsletterError(RuntimeError):
     pass
+
+
+class SupabaseRestrictedError(CanonicalNewsletterError):
+    """Supabase refused service for the whole project (HTTP 402, e.g. egress quota).
+
+    Retrying cannot help until the restriction is lifted, so callers stop at once
+    and may fall back to a verified, Supabase-independent private state.
+    """
+
+
+EXIT_SUPABASE_RESTRICTED = 3
+
+# Counters only: service stage, call counts, rows and bytes. Never row content or keys.
+IO_STATS: dict[str, int] = {
+    "calls": 0,
+    "errors": 0,
+    "restricted": 0,
+    "response_wire_bytes": 0,
+    "response_bytes": 0,
+    "request_bytes": 0,
+    "rows_read": 0,
+}
+
+
+def _count(name: str, amount: int = 1) -> None:
+    IO_STATS[name] = IO_STATS.get(name, 0) + amount
+
+
+def io_stats_line() -> str:
+    return "canonical_newsletter_io=" + json.dumps(IO_STATS, sort_keys=True)
 
 
 @dataclass(frozen=True)
@@ -125,25 +158,46 @@ def _supabase_key() -> str:
     return value
 
 
+def _is_restricted(status: int, detail: str) -> bool:
+    return status == 402 or "exceed_egress_quota" in detail or "Service for this project is restricted" in detail
+
+
 def _request(url: str, *, method: str, body: bytes | None = None, headers: dict[str, str] | None = None) -> Any:
     request_headers = {
         "apikey": _supabase_key(),
         "Authorization": f"Bearer {_supabase_key()}",
+        # Supabase egress is billed on bytes sent; JSON compresses roughly 4-6x.
+        "Accept-Encoding": "gzip",
         **(headers or {}),
     }
     last_error: BaseException | None = None
     for attempt in range(4):
         request = Request(url, data=body, method=method, headers=request_headers)
+        _count("calls")
+        _count("request_bytes", len(body or b""))
         try:
             with urlopen(request, timeout=60) as response:
-                raw = response.read().decode("utf-8")
+                wire = response.read()
+                encoding = (response.headers.get("Content-Encoding") or "").lower()
+                payload = gzip.decompress(wire) if encoding == "gzip" else wire
+                _count("response_wire_bytes", len(wire))
+                _count("response_bytes", len(payload))
+                raw = payload.decode("utf-8")
                 return json.loads(raw) if raw else None
         except HTTPError as exc:
+            _count("errors")
             detail = exc.read().decode("utf-8", errors="replace")
+            if _is_restricted(exc.code, detail):
+                _count("restricted")
+                raise SupabaseRestrictedError(
+                    f"Supabase {method} request failed: HTTP {exc.code} project restricted "
+                    "(supabase_restricted=exceed_egress_quota); not retried"
+                ) from exc
             if exc.code not in RETRIABLE_HTTP_STATUS_CODES or attempt == 3:
                 raise CanonicalNewsletterError(f"Supabase {method} request failed: HTTP {exc.code} {detail}") from exc
             last_error = exc
         except (URLError, TimeoutError, ConnectionResetError) as exc:
+            _count("errors")
             if attempt == 3:
                 raise CanonicalNewsletterError(f"Supabase {method} request failed: {exc}") from exc
             last_error = exc
@@ -168,18 +222,32 @@ def _rest_request(
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8") if payload is not None else None
     try:
         return _request(url, method=method, body=body, headers=headers)
+    except SupabaseRestrictedError as exc:
+        raise SupabaseRestrictedError(f"{resource}: {exc}") from exc
     except CanonicalNewsletterError as exc:
         raise CanonicalNewsletterError(f"{resource}: {exc}") from exc
 
 
-def _read_all(resource: str) -> list[dict[str, object]]:
+def _read_all(
+    resource: str,
+    *,
+    select: str | None = None,
+    filters: dict[str, str] | None = None,
+    order: str | None = None,
+) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     offset = 0
     while True:
-        page = _rest_request(resource, query={"limit": str(REST_PAGE_SIZE), "offset": str(offset)})
+        query = {**(filters or {}), "limit": str(REST_PAGE_SIZE), "offset": str(offset)}
+        if select:
+            query["select"] = select
+        if order:
+            query["order"] = order
+        page = _rest_request(resource, query=query)
         if not isinstance(page, list):
             raise CanonicalNewsletterError(f"Supabase {resource} returned a non-list payload")
         typed_page = [row for row in page if isinstance(row, dict)]
+        _count("rows_read", len(typed_page))
         rows.extend(typed_page)
         if len(typed_page) < REST_PAGE_SIZE:
             return rows
@@ -237,8 +305,29 @@ def _sqlite_rows(conn: sqlite3.Connection, spec: TableSpec) -> list[dict[str, ob
     return result
 
 
+def _normalize_value(value: object) -> object:
+    """Make local SQLite values and PostgreSQL round-trips compare equal.
+
+    TIMESTAMPTZ comes back with a different offset/fraction spelling and
+    NUMERIC as a JSON number, so digests compare instants and numeric values.
+    """
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, (int, float)):
+        return repr(float(value))
+    if isinstance(value, str) and len(value) >= 16 and value[4:5] == "-" and value[10:11] in ("T", " "):
+        parsed = _parse_utc_timestamp(value)
+        if parsed is not None:
+            return parsed.isoformat(timespec="microseconds")
+    if isinstance(value, dict):
+        return {key: _normalize_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_normalize_value(item) for item in value]
+    return value
+
+
 def _row_digest(row: dict[str, object]) -> str:
-    encoded = json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    encoded = json.dumps(_normalize_value(row), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
@@ -262,13 +351,14 @@ def _baseline_entries(payload: dict[str, list[dict[str, object]]]) -> dict[tuple
 
 def _save_baseline(conn: sqlite3.Connection) -> None:
     payload = {spec.supabase_table: _sqlite_rows(conn, spec) for spec in TABLES}
+    conn.execute(f"DROP TABLE IF EXISTS {BASELINE_TABLE}")
     conn.execute(f"CREATE TABLE {BASELINE_TABLE} (table_name TEXT, row_key TEXT, digest TEXT NOT NULL, PRIMARY KEY (table_name, row_key))")
     conn.executemany(
         f"INSERT INTO {BASELINE_TABLE} VALUES (?, ?, ?)",
         [(table, key, digest) for (table, key), digest in _baseline_entries(payload).items()],
     )
     # A marker distinguishes an empty restored collection from no baseline.
-    conn.execute(f"INSERT INTO {BASELINE_TABLE} VALUES ('version', '1', '1')")
+    conn.execute(f"INSERT INTO {BASELINE_TABLE} VALUES ('version', '1', '{BASELINE_VERSION}')")
 
 
 def prepare_payload(db_path: Path) -> dict[str, list[dict[str, object]]]:
@@ -282,7 +372,7 @@ def prepare_payload(db_path: Path) -> dict[str, list[dict[str, object]]]:
             return payload
         baseline = {(row["table_name"], row["row_key"]): row["digest"]
                     for row in conn.execute(f"SELECT * FROM {BASELINE_TABLE}")}
-        if baseline.pop(("version", "1"), None) != "1":
+        if baseline.pop(("version", "1"), None) != BASELINE_VERSION:
             raise CanonicalNewsletterError("Unrecognized newsletter sync baseline")
 
     current = _baseline_entries(payload)
@@ -308,6 +398,30 @@ def prepare_payload(db_path: Path) -> dict[str, list[dict[str, object]]]:
             delta[spec.supabase_table] = [row for row in rows if baseline.get(
                 (spec.supabase_table, str(row[key_column]))) != _row_digest(row)]
     return delta
+
+
+def read_baseline(db_path: Path) -> dict[tuple[str, str], str] | None:
+    with sqlite3.connect(db_path) as conn:
+        if not _table_exists(conn, BASELINE_TABLE):
+            return None
+        baseline = {(row[0], row[1]): row[2] for row in conn.execute(f"SELECT * FROM {BASELINE_TABLE}")}
+    if baseline.pop(("version", "1"), None) != BASELINE_VERSION:
+        raise CanonicalNewsletterError("Unrecognized newsletter sync baseline")
+    return baseline
+
+
+def mark_synced(db_path: Path, raw_html_paths: dict[int, str] | None = None) -> None:
+    """Record that Supabase now holds this SQLite state.
+
+    Uploaded raw HTML locations are written back first so the new baseline equals
+    what a fresh restore would produce; the next delta then contains only new work.
+    """
+    with sqlite3.connect(db_path) as conn:
+        conn.row_factory = sqlite3.Row
+        for news_id, path in (raw_html_paths or {}).items():
+            conn.execute("UPDATE news_document SET raw_html_path = ? WHERE news_id = ?", (path, news_id))
+        _save_baseline(conn)
+        conn.commit()
 
 
 def prepare_source_registry_payload(sources_path: Path) -> list[dict[str, object]]:
@@ -398,7 +512,17 @@ def purge_raw_html_cache(
     cutoff = current_time - timedelta(days=retention_days)
     result = {"raw_html_purged": 0, "raw_html_purge_failures": 0}
     try:
-        rows = _read_all(DOCUMENT_SPEC.supabase_table)
+        # Only expired Storage references are needed; reading whole documents here
+        # used to re-download every article body and raw payload after each sync.
+        rows = _read_all(
+            DOCUMENT_SPEC.supabase_table,
+            select="news_id,raw_html_path,fetched_at",
+            filters={
+                "raw_html_path": f"like.supabase://{RAW_BUCKET}/*",
+                "fetched_at": f"lt.{cutoff.isoformat()}",
+            },
+            order="news_id.asc",
+        )
     except (CanonicalNewsletterError, OSError, ValueError) as exc:
         result["raw_html_purge_failures"] = 1
         print(f"WARN raw HTML cache listing failed: {exc}", file=sys.stderr)
@@ -457,6 +581,7 @@ def apply_payload(
 
     documents = [dict(row) for row in payload[DOCUMENT_SPEC.supabase_table]]
     raw_upload_count = 0
+    uploaded_paths: dict[int, str] = {}
     if upload_raw_html:
         for document in documents:
             before = str(document.get("raw_html_path") or "")
@@ -464,6 +589,8 @@ def apply_payload(
             if after and after != before:
                 document["raw_html_path"] = after
                 raw_upload_count += 1
+                if isinstance(document.get("news_id"), int):
+                    uploaded_paths[int(document["news_id"])] = after
     payload = {**payload, DOCUMENT_SPEC.supabase_table: documents}
 
     print("canonical_newsletter_sync_start=" + json.dumps(
@@ -479,9 +606,15 @@ def apply_payload(
         "entity_links": len(payload[ENTITY_SPEC.supabase_table]),
         "raw_html_uploaded": raw_upload_count,
     }
+    LAST_UPLOADED_RAW_HTML_PATHS.clear()
+    LAST_UPLOADED_RAW_HTML_PATHS.update(uploaded_paths)
     if purge_raw_html_cache_after_sync:
         result.update(purge_raw_html_cache())
     return result
+
+
+# news_id -> supabase:// raw HTML location from the most recent apply_payload call.
+LAST_UPLOADED_RAW_HTML_PATHS: dict[int, str] = {}
 
 
 def _sqlite_value(spec: TableSpec, column: str, value: object) -> object:
@@ -510,7 +643,11 @@ def _restore_rows(conn: sqlite3.Connection, spec: TableSpec, rows: list[dict[str
 def restore_canonical_db(db_path: Path) -> dict[str, int]:
     if db_path.exists():
         raise CanonicalNewsletterError(f"Refusing to overwrite existing SQLite database: {db_path}")
-    rows_by_table = {spec.supabase_table: _read_all(spec.supabase_table) for spec in TABLES}
+    # A stable primary-key order keeps offset pages from skipping or repeating rows.
+    rows_by_table = {
+        spec.supabase_table: _read_all(spec.supabase_table, order=f"{spec.conflict_columns[0]}.asc")
+        for spec in TABLES
+    }
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
         conn.row_factory = sqlite3.Row
@@ -718,6 +855,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise CanonicalNewsletterError("--db is required with --restore")
             result = restore_canonical_db(args.db)
             print("canonical_newsletter_restore=" + json.dumps(result, ensure_ascii=False, sort_keys=True))
+            print(io_stats_line())
             return 0
 
         if args.bootstrap_archive:
@@ -756,12 +894,20 @@ def main(argv: list[str] | None = None) -> int:
         print(f"payload_out={args.payload_out}")
         if args.apply:
             result = apply_payload(payload, upload_raw_html=not args.skip_raw_html_upload)
+            mark_synced(args.db, dict(LAST_UPLOADED_RAW_HTML_PATHS))
             print("canonical_newsletter_sync=" + json.dumps(result, ensure_ascii=False, sort_keys=True))
         else:
             print("canonical_newsletter_sync=skipped --apply not set")
+    except SupabaseRestrictedError as exc:
+        print(f"FAIL canonical newsletter sync: {exc}", file=sys.stderr)
+        print("canonical_newsletter_status=supabase_restricted")
+        print(io_stats_line())
+        return EXIT_SUPABASE_RESTRICTED
     except (OSError, ValueError, sqlite3.Error, CanonicalNewsletterError) as exc:
         print(f"FAIL canonical newsletter sync: {exc}", file=sys.stderr)
+        print(io_stats_line())
         return 1
+    print(io_stats_line())
     return 0
 
 

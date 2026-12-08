@@ -417,6 +417,73 @@ def test_archive_fallback_fetches_share_a_bounded_timeout_budget() -> None:
     assert 0 < sum(timeouts) <= newsletter_data.DEFAULT_FALLBACK_BUDGET_SECONDS
 
 
+def _fake_supabase(issue_rows: list[dict], calls: list[str]):
+    article_rows = [{
+        "issue_date": "2026-12-07", "rank": 0, "section_order": 0, "article_id": "a",
+        "title": "기사", "publisher": "테스트신문", "source_url": "https://example.com/a",
+    }]
+
+    def request(url: str, headers=None, timeout: int = 20):  # noqa: ANN001
+        calls.append("issues" if "/newsletter_issues?" in url else "articles")
+        return [dict(row) for row in (issue_rows if calls[-1] == "issues" else article_rows)]
+    return request
+
+
+def test_unchanged_published_issues_reuse_the_article_list() -> None:
+    from unittest.mock import patch
+    issues = [{"issue_date": "2026-12-07", "article_count": 1, "published_at": "2026-12-07T00:10:00+00:00"}]
+    calls: list[str] = []
+    env = {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "public"}
+    with patch.dict("os.environ", env), patch.dict(newsletter_data._SUPABASE_ARCHIVE, {"signature": None, "archive": []}), \
+            patch.object(newsletter_data, "_request_json", _fake_supabase(issues, calls)):
+        first = newsletter_data.fetch_supabase_archive()
+        second = newsletter_data.fetch_supabase_archive()
+        assert second == first and first[0]["articles"][0]["title"] == "기사"
+        assert calls == ["issues", "articles", "issues"]
+        # A same-date correction is re-stamped by the public sync and re-read.
+        issues[0]["published_at"] = "2026-12-07T05:00:00+00:00"
+        newsletter_data.fetch_supabase_archive()
+        assert calls[-2:] == ["issues", "articles"]
+
+
+def test_issue_rows_without_publication_stamp_are_never_reused() -> None:
+    from unittest.mock import patch
+    issues = [{"issue_date": "2026-12-07", "article_count": 1}]
+    calls: list[str] = []
+    env = {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "public"}
+    with patch.dict("os.environ", env), patch.dict(newsletter_data._SUPABASE_ARCHIVE, {"signature": None, "archive": []}), \
+            patch.object(newsletter_data, "_request_json", _fake_supabase(issues, calls)):
+        newsletter_data.fetch_supabase_archive()
+        newsletter_data.fetch_supabase_archive()
+    assert calls == ["issues", "articles", "issues", "articles"]
+
+
+def test_supabase_reads_ask_for_gzip_and_decode_it() -> None:
+    import gzip
+    from unittest.mock import patch
+    seen: list[dict] = []
+
+    class Response:
+        headers = {"Content-Encoding": "gzip"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            return gzip.compress(json.dumps([{"issue_date": "2026-12-07"}]).encode())
+
+    def fake_urlopen(request, timeout=20):  # noqa: ANN001
+        seen.append(dict(request.header_items()))
+        return Response()
+
+    with patch.object(newsletter_data, "urlopen", fake_urlopen):
+        assert newsletter_data._request_json("https://example.supabase.co/rest/v1/x") == [{"issue_date": "2026-12-07"}]
+    assert seen[0]["Accept-encoding"] == "gzip"
+
+
 def main() -> int:
     from scripts.run_regression_tests import run_module_tests
     return run_module_tests(sys.modules[__name__])

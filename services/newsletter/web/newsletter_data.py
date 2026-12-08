@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import time
@@ -27,6 +28,12 @@ _CACHE: dict[str, Any] = {
     "source": "empty",
     "last_success_at": None,
 }
+
+
+# Last Supabase article read, reused while the published issue list is unchanged.
+_SUPABASE_ARCHIVE: dict[str, Any] = {"signature": None, "archive": []}
+# Counters only (no content): how often the full article list was read or reused.
+SUPABASE_READ_STATS: dict[str, int] = {"issue_reads": 0, "article_reads": 0, "article_reuses": 0, "wire_bytes": 0}
 
 
 class NewsletterDataError(RuntimeError):
@@ -73,9 +80,23 @@ def _clean_int(value: object, default: int = 0) -> int:
 
 
 def _request_json(url: str, headers: dict[str, str] | None = None, timeout: int = 20) -> Any:
-    request = Request(url, headers=headers or {})
+    request = Request(url, headers={"Accept-Encoding": "gzip", **(headers or {})})
     with urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+        raw = response.read()
+        encoding = ""
+        response_headers = getattr(response, "headers", None)
+        if response_headers is not None:
+            encoding = str(response_headers.get("Content-Encoding") or "").lower()
+        if base_url_is_supabase(url):
+            SUPABASE_READ_STATS["wire_bytes"] += len(raw)
+        if encoding == "gzip":
+            raw = gzip.decompress(raw)
+        return json.loads(raw.decode("utf-8"))
+
+
+def base_url_is_supabase(url: str) -> bool:
+    base_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    return bool(base_url) and url.startswith(base_url + "/")
 
 
 def _supabase_config() -> tuple[str, str]:
@@ -167,13 +188,14 @@ def fetch_supabase_issues(limit: int | None = None) -> list[dict[str, Any]]:
     )
     query = urlencode(
         {
-            "select": "issue_date,visible_date,basis,article_count",
+            "select": "issue_date,visible_date,basis,article_count,published_at",
             "status": "eq.published",
             "order": "issue_date.desc",
             "limit": str(issue_limit),
         }
     )
     url = f"{base_url}/rest/v1/newsletter_issues?{query}"
+    SUPABASE_READ_STATS["issue_reads"] += 1
     rows = _request_json(url, headers=_supabase_headers(public_key))
     if not isinstance(rows, list):
         return []
@@ -195,6 +217,12 @@ def fetch_supabase_archive(limit: int | None = None) -> list[dict[str, Any]]:
     if not base_url or not public_key:
         return []
     issue_rows = fetch_supabase_issues()
+    # Every public sync stamps published_at on the issues it (re)publishes, so an
+    # unchanged issue list means the ~4 MB article list is unchanged as well.
+    signature = _issue_signature(issue_rows)
+    if limit is None and signature is not None and signature == _SUPABASE_ARCHIVE["signature"]:
+        SUPABASE_READ_STATS["article_reuses"] += 1
+        return list(_SUPABASE_ARCHIVE["archive"])
     row_limit = limit or int(os.environ.get("NEWSLETTER_SUPABASE_ROW_LIMIT", str(DEFAULT_SUPABASE_ROW_LIMIT)))
     query = urlencode(
         {
@@ -210,9 +238,26 @@ def fetch_supabase_archive(limit: int | None = None) -> list[dict[str, Any]]:
     )
     if not isinstance(rows, list):
         return []
+    SUPABASE_READ_STATS["article_reads"] += 1
     article_rows = [row for row in rows if isinstance(row, dict)]
     article_rows = _filter_article_rows_to_issues(article_rows, issue_rows)
-    return archive_from_supabase_rows(article_rows, issue_rows)
+    archive = archive_from_supabase_rows(article_rows, issue_rows)
+    if limit is None and archive:
+        _SUPABASE_ARCHIVE["signature"] = signature
+        _SUPABASE_ARCHIVE["archive"] = list(archive)
+    return archive
+
+
+def _issue_signature(issue_rows: list[dict[str, Any]]) -> tuple[tuple[str, str, int], ...] | None:
+    if not issue_rows:
+        return None
+    signature = []
+    for row in issue_rows:
+        published_at = _clean_text(row.get("published_at"))
+        if not published_at:
+            return None
+        signature.append((_clean_text(row.get("issue_date")), published_at, _clean_int(row.get("article_count"), -1)))
+    return tuple(signature)
 
 
 def fetch_archive_url() -> list[dict[str, Any]]:

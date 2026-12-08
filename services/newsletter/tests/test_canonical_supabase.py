@@ -204,8 +204,14 @@ def test_raw_html_cache_purges_expired_files_without_touching_article_records() 
         storage_calls.append((method, url))
         return None
 
-    def fake_read_all(resource: str) -> list[dict[str, object]]:
+    def fake_read_all(resource: str, **kwargs: object) -> list[dict[str, object]]:
         assert resource == canonical.DOCUMENT_SPEC.supabase_table
+        # Only the columns needed to expire Storage objects; never bodies or payloads.
+        assert kwargs["select"] == "news_id,raw_html_path,fetched_at"
+        assert kwargs["filters"] == {
+            "raw_html_path": "like.supabase://newsletter-raw/*",
+            "fetched_at": "lt.2026-07-02T00:00:00+00:00",
+        }
         return documents
 
     def fake_rest(
@@ -333,7 +339,7 @@ def test_restored_history_without_changes_does_not_get_uploaded() -> None:
         seed_database(original)
         rows = canonical.prepare_payload(original)
         restored = Path(directory) / "restored.sqlite"
-        with patch.object(canonical, "_read_all", side_effect=lambda table: rows[table]):
+        with patch.object(canonical, "_read_all", side_effect=lambda table, **_: rows[table]):
             canonical.restore_canonical_db(restored)
         assert all(not value for value in canonical.prepare_payload(restored).values())
 
