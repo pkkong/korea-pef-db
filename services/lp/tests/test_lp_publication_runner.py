@@ -128,6 +128,14 @@ class PublicationRunnerTests(unittest.TestCase):
         self.assertIsNone(a._phase(b'{"lp_phase":"publication_lock","seconds":NaN}'))
         self.assertIsNone(a._phase(b'{"lp_phase":"evidence_storage","seconds":1,"documents":"SECRET"}'))
 
+    def test_baseline_phase_only_retains_known_sources(self):
+        baseline = {'lp_phase': 'publication_baseline', 'seconds': 1}
+        for source in ('runner_export', 'database'):
+            body = {**baseline, 'source': source, 'path': '/private/baseline.json'}
+            self.assertEqual(a._phase(json.dumps(body).encode()), {**baseline, 'source': source})
+        body = {**baseline, 'source': '/private/baseline.json'}
+        self.assertEqual(a._phase(json.dumps(body).encode()), baseline)
+
     def test_empty_program_or_notice_receipts_are_rejected_other_zero_counts_remain_valid(self):
         for field in ('programs', 'notices'):
             value = receipt(); value[field] = 0

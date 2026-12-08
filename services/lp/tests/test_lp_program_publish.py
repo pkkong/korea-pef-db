@@ -91,14 +91,82 @@ class PublishContracts(unittest.TestCase):
         def offline(current, report, gp_profiles=None):
             self.assertFalse(active, 'Source replay must not hold a pooled connection')
             return {'programs': []}, {'index.html': 'valid'}
-        with patch('publish_lp_programs.connect', return_value=conn), patch('publish_lp_programs.baseline', return_value={}), \
+        with patch('publish_lp_programs.connect', return_value=conn), patch('publish_lp_programs.baseline', return_value={}) as baseline, \
              patch('publish_lp_programs.publication_revision', return_value=(('old', 'stamp'), [])), \
              patch('publish_lp_programs.prepare', side_effect=offline), patch('publish_lp_programs.publication_phase'):
             self.assertEqual(prepare_publication({})[2], (('old', 'stamp'), []))
             with patch.dict('os.environ', {'LP_EXPECTED_PUBLICATION_BASELINE': 'different'}):
                 with self.assertRaisesRegex(ValueError, 'changed since history-import preflight'):
                     prepare_publication({})
+            baseline.assert_called_once_with(conn, review_decisions=[])
         self.assertIn('REPEATABLE READ READ ONLY', conn.execute.call_args_list[0].args[0])
+
+    def test_regular_publication_reuses_only_a_verified_current_baseline(self):
+        import tempfile
+        from unittest.mock import MagicMock, Mock
+        from lp_state_storage import pack_state
+        from publish_lp_programs import main, prepare_publication
+
+        previous = {'programs': [{'id': 'previous'}], 'history_notices': [{'proof': '원문'}]}
+        latest = {'programs': [{'id': 'latest'}], 'supporting_notices': [{'proof': '보존'}]}
+        state = ('previous-run', 'previous-time')
+        reviews = [{'id': 1, 'action': 'hold'}]
+
+        def database(current_state, current_reviews, data):
+            conn = MagicMock()
+            conn.__enter__.return_value = conn
+
+            def execute(sql):
+                if sql.startswith('SELECT run_id, updated_at'):
+                    return Mock(**{'fetchone.return_value': current_state})
+                if 'review_decisions' in sql:
+                    return Mock(**{'fetchall.return_value': [(row,) for row in current_reviews]})
+                if sql.startswith('SELECT data FROM'):
+                    return Mock(**{'fetchone.return_value': (pack_state(data),)})
+                self.assertTrue(sql.startswith('SET '))
+
+            conn.execute.side_effect = execute
+            return conn
+
+        def state_reads(conn):
+            return sum(call.args[0].startswith('SELECT data FROM') for call in conn.execute.call_args_list)
+
+        with tempfile.TemporaryDirectory() as directory:
+            baseline_path = Path(directory) / 'baseline.json'
+            revision_path = Path(directory) / 'revision.json'
+            paths = baseline_path, revision_path
+            export_conn = database(state, reviews, previous)
+            with patch('publish_lp_programs.connect', return_value=export_conn), \
+                 patch.object(sys, 'argv', ['publish', '--export-baseline', str(baseline_path),
+                                           '--export-baseline-revision', str(revision_path)]):
+                main()
+            self.assertEqual(state_reads(export_conn), 1)
+            self.assertIn('REPEATABLE READ READ ONLY', export_conn.execute.call_args_list[0].args[0])
+            self.assertEqual(json.loads(baseline_path.read_bytes()), {**previous, 'review_decisions': reviews})
+
+            def assert_prepare(current_state, current_reviews, data, expected_reads, exported=paths):
+                conn = database(current_state, current_reviews, latest)
+                with patch('publish_lp_programs.connect', return_value=conn), \
+                     patch('publish_lp_programs.load_gp_profiles', return_value={}), \
+                     patch('publish_lp_programs.prepare', side_effect=lambda model, report, gp_profiles: (model, {})), \
+                     patch('publish_lp_programs.publication_phase') as phase, \
+                     patch.dict('os.environ', {'LP_EXPECTED_PUBLICATION_BASELINE': ''}):
+                    prepared, _, revision = prepare_publication({}, exported_baseline=exported)
+                self.assertEqual(prepared, {**data, 'review_decisions': current_reviews})
+                self.assertEqual(revision, (current_state, current_reviews))
+                self.assertEqual(state_reads(conn), expected_reads)
+                self.assertEqual(phase.call_args_list[0].kwargs['source'],
+                                 'database' if expected_reads else 'runner_export')
+
+            assert_prepare(state, reviews, previous, 0)
+            assert_prepare(('new-run', state[1]), reviews, latest, 1)
+            assert_prepare((state[0], 'new-time'), reviews, latest, 1)
+            assert_prepare(state, [{'id': 1, 'action': 'approve'}], latest, 1)
+            assert_prepare(state, reviews, latest, 1, exported=None)
+            baseline_path.write_bytes(b'changed')
+            assert_prepare(state, reviews, latest, 1)
+            revision_path.unlink()
+            assert_prepare(state, reviews, latest, 1)
 
     def test_history_addition_preserves_existing_details_and_adds_official_gp_context(self):
         import tempfile

@@ -134,6 +134,8 @@ def _phase(line):
             if type(count) is not int or not 0 <= count <= 2**53:
                 return None
             result[key] = count
+        if name == 'publication_baseline' and value.get('source') in ('runner_export', 'database'):
+            result['source'] = value['source']
         return result
     except (ValueError, TypeError, UnicodeError):
         return None

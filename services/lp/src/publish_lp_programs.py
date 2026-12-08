@@ -287,10 +287,15 @@ def connect():
     return psycopg.connect(os.environ['SUPABASE_DB_URL'], connect_timeout=20, prepare_threshold=None, application_name='lp-program-publisher')
 
 
-def baseline(conn):
+def read_review_decisions(conn):
+    return [row[0] for row in conn.execute(
+        'SELECT to_jsonb(d) FROM lp_program_private.review_decisions d ORDER BY id').fetchall()]
+
+
+def baseline(conn, *, review_decisions=None):
     row = conn.execute('SELECT data FROM lp_program_private.program_state WHERE id=1').fetchone()
     data = unpack_state(row[0] if row else json.loads((ROOT/'data/lp_programs_pilot.json').read_text()))
-    data['review_decisions'] = [r[0] for r in conn.execute("SELECT to_jsonb(d) FROM lp_program_private.review_decisions d ORDER BY id").fetchall()]
+    data['review_decisions'] = read_review_decisions(conn) if review_decisions is None else review_decisions
     return data
 
 
@@ -479,9 +484,35 @@ def prepare(current, report, gp_profiles=None):
 def publication_revision(conn):
     """Compare both published state and all review edits under the write lock."""
     state = conn.execute('SELECT run_id, updated_at FROM lp_program_private.program_state WHERE id=1').fetchone()
-    decisions = [row[0] for row in conn.execute(
-        'SELECT to_jsonb(d) FROM lp_program_private.review_decisions d ORDER BY id').fetchall()]
-    return state, decisions
+    return state, read_review_decisions(conn)
+
+
+def baseline_publication(state):
+    if state is None:
+        return None
+    run_id, updated_at = state
+    return {'run_id': run_id, 'updated_at': str(updated_at)}
+
+
+def read_exported_baseline(path, revision_path, revision):
+    """Reuse the exact file this job exported from the same publication and reviews."""
+    state, reviews = revision
+    if state is None:
+        return None
+    try:
+        receipt = json.loads(revision_path.read_bytes())
+        if not isinstance(receipt, dict) or receipt.get('publication') != baseline_publication(state):
+            return None
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != receipt.get('sha256'):
+            return None
+        data = json.loads(raw)
+    except (OSError, ValueError, RecursionError):
+        return None
+    if (not isinstance(data, dict) or not isinstance(data.get('programs'), list)
+            or data.get('review_decisions') != reviews):
+        return None
+    return data
 
 
 # GP public contract (docs/data_operating_model.md): the published GP snapshot's
@@ -528,7 +559,7 @@ def gp_profiles_or_previous(profiles, current):
     return kept
 
 
-def prepare_publication(report):
+def prepare_publication(report, *, exported_baseline=None):
     # Release the pooled database connection before expensive source replay.
     # A single read snapshot keeps the baseline and its revision consistent.
     started = time.monotonic()
@@ -536,11 +567,14 @@ def prepare_publication(report):
     with connect() as conn:
         conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         conn.execute("SET LOCAL statement_timeout='120s'")
-        current = baseline(conn)
         revision = publication_revision(conn)
         if expected_run and (not revision[0] or revision[0][0] != expected_run):
             raise ValueError('Public model changed since history-import preflight')
-    publication_phase('publication_baseline', started)
+        current = read_exported_baseline(*exported_baseline, revision) if exported_baseline else None
+        source = 'database' if current is None else 'runner_export'
+        if current is None:
+            current = baseline(conn, review_decisions=revision[1])
+    publication_phase('publication_baseline', started, source=source)
     gp_profiles = gp_profiles_or_previous(load_gp_profiles(), current)
     started = time.monotonic()
     data, pages = prepare(current, report, gp_profiles=gp_profiles)
@@ -661,6 +695,8 @@ def publish_prepared(report, data, pages, revision, institution, wrap_json=None,
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--export-baseline', type=Path)
+    parser.add_argument('--export-baseline-revision', type=Path)
+    parser.add_argument('--reuse-baseline', type=Path, nargs=2, metavar=('BASELINE', 'REVISION'))
     parser.add_argument('--export-source-index', type=Path)
     parser.add_argument('--collection', type=Path)
     parser.add_argument('--priority-collection', type=Path)
@@ -669,12 +705,28 @@ def main():
     parser.add_argument('--history-import', type=Path)
     parser.add_argument('--history-import-sha256')
     args = parser.parse_args()
+    if args.export_baseline_revision and (
+            not args.export_baseline or args.export_source_index
+            or args.export_baseline_revision.resolve() == args.export_baseline.resolve()):
+        parser.error('--export-baseline-revision needs a distinct --export-baseline output')
+    if args.reuse_baseline and (args.export_source_index or args.export_baseline or args.history_import):
+        parser.error('--reuse-baseline applies only to regular collection publication')
     if args.export_source_index or args.export_baseline:
         with connect() as conn:
-            conn.execute('SET TRANSACTION READ ONLY')
-            value = source_index(conn) if args.export_source_index else baseline(conn)
+            if args.export_baseline_revision:
+                conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+                conn.execute("SET LOCAL statement_timeout='120s'")
+                state, reviews = publication_revision(conn)
+                value = baseline(conn, review_decisions=reviews)
+            else:
+                conn.execute('SET TRANSACTION READ ONLY')
+                value = source_index(conn) if args.export_source_index else baseline(conn)
         target = args.export_source_index or args.export_baseline
-        target.write_text(json.dumps(value, ensure_ascii=False))
+        raw = json.dumps(value, ensure_ascii=False).encode('utf-8')
+        target.write_bytes(raw)
+        if args.export_baseline_revision:
+            receipt = {'publication': baseline_publication(state), 'sha256': hashlib.sha256(raw).hexdigest()}
+            args.export_baseline_revision.write_text(json.dumps(receipt), encoding='utf-8')
         return
     if args.history_import:
         from lp_history_import_preflight import load_import, MAX_IMPORT_BYTES
@@ -707,7 +759,7 @@ def main():
     report['collection_checked_at'] = report['checked_at']
     report['checked_at'] = datetime.now(timezone.utc).isoformat()
     report = clean_database_text(report)
-    data, pages, revision = prepare_publication(report)
+    data, pages, revision = prepare_publication(report, exported_baseline=args.reuse_baseline)
     run_id = publish_prepared(report, data, pages, revision,
                              'multi_lp' if args.priority_collection else 'kgrowth')
     print_receipt(run_id, report, data)

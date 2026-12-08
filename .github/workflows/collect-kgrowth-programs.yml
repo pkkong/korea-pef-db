@@ -272,7 +272,10 @@ jobs:
           path: /tmp
       - name: Load last published data
         run: |
-          python3 services/lp/src/publish_lp_programs.py --export-baseline /tmp/lp-baseline.json
+          umask 077
+          python3 services/lp/src/publish_lp_programs.py \
+            --export-baseline /tmp/lp-baseline.json \
+            --export-baseline-revision /tmp/lp-baseline-revision.json
           python3 services/lp/src/publish_lp_programs.py --export-source-index /tmp/lp-source-index.json
       - name: Collect official announcements
         run: python3 services/lp/src/collect_kgrowth_programs.py --baseline /tmp/lp-baseline.json --lookback-days 365 --listing-pages 20 --output /tmp/kgrowth-collection.json
@@ -294,7 +297,12 @@ jobs:
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           set -o pipefail
-          python3 services/lp/src/lp_publication_runner.py --status-file /tmp/lp-publication-status.json --timeout-seconds 840 -- --collection /tmp/kgrowth-collection.json --priority-collection /tmp/lp-priority-collection.json --shared-collection /tmp/lp-shared-collection.json --institution-collection /tmp/lp-institution-collection.json | tee /tmp/kgrowth-publication.json
+          python3 services/lp/src/lp_publication_runner.py \
+            --status-file /tmp/lp-publication-status.json --timeout-seconds 840 -- \
+            --reuse-baseline /tmp/lp-baseline.json /tmp/lp-baseline-revision.json \
+            --collection /tmp/kgrowth-collection.json --priority-collection /tmp/lp-priority-collection.json \
+            --shared-collection /tmp/lp-shared-collection.json \
+            --institution-collection /tmp/lp-institution-collection.json | tee /tmp/kgrowth-publication.json
       - name: Compare independent discovery without approving public facts
         if: always()
         run: |
