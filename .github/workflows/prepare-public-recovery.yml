@@ -1,0 +1,51 @@
+name: Prepare verified public recovery copy
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Service whose committed public pages to export
+        type: choice
+        options:
+          - lp
+          - gp
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-public-recovery-${{ inputs.service }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install recovery database driver
+        run: python3 -m pip install --quiet 'psycopg[binary]==3.2.10'
+      - name: Export the committed LP public pages
+        if: inputs.service == 'lp'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL || secrets.SUPABASE_DB_URL }}
+        run: python3 -m services.lp.src.export_lp_last_good --output "$RUNNER_TEMP/lp-public-last-good.json.gz"
+      - name: Export the published GP public pages
+        if: inputs.service == 'gp'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.GP_SUPABASE_DB_URL || secrets.SUPABASE_DB_URL }}
+        run: python3 -m services.gp.src.export_gp_last_good --output "$RUNNER_TEMP/gp-public-last-good.json.gz"
+      - name: Store the verified public pages
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.service }}-public-last-good
+          path: ${{ runner.temp }}/${{ inputs.service }}-public-last-good.json.gz
+          retention-days: 7
+          if-no-files-found: error

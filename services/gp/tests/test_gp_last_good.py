@@ -12,11 +12,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import date, datetime, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
+from services.gp.src import export_gp_last_good
 from services.gp.web import app as web_app
 from services.gp.web import gp_last_good, gp_public_data
 
@@ -277,6 +279,50 @@ class GPLastGoodBuilderTests(unittest.TestCase):
         stored["content_sha256"] = gp_last_good.content_sha256(hashes)
         with self.assertRaises(gp_last_good.GPLastGoodError):
             gp_last_good.verify_snapshot(stored)
+
+
+class GPRecoveryExportTests(unittest.TestCase):
+    def make_connection(self, *, pages=None, altered_hash=False):
+        connection = MagicMock()
+        identities = MagicMock()
+        identities.fetchall.return_value = [
+            (ID_A, "2025Q4", date(2025, 12, 31), "a" * 64, datetime(2026, 12, 7, tzinfo=timezone.utc))
+        ]
+        page_rows = [
+            (name, html, hashlib.sha256(html.encode()).hexdigest())
+            for name, html in (pages if pages is not None else PAGES_A).items()
+        ]
+        if altered_hash:
+            name, html, digest = page_rows[-1]
+            page_rows[-1] = (name, html + " changed", digest)
+        volume = MagicMock()
+        volume.fetchone.return_value = (len(page_rows), 1024)
+        connection.execute.side_effect = [None, None, None, identities, volume, page_rows]
+        return connection
+
+    def test_sql_export_reads_only_one_published_snapshot_and_checks_its_pages(self):
+        connection = self.make_connection()
+
+        snapshot = export_gp_last_good.read_public_snapshot(connection)
+
+        self.assertEqual(snapshot["snapshot_id"], ID_A)
+        self.assertEqual(set(snapshot["pages"]), set(PAGES_A))
+        calls = connection.execute.call_args_list
+        self.assertEqual(calls[0].args, ("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",))
+        self.assertIn("status = 'published'", calls[3].args[0])
+        for call in calls[4:]:
+            self.assertIn("WHERE snapshot_id = %s", call.args[0])
+            self.assertEqual(call.args[1], (ID_A,))
+
+    def test_sql_export_rejects_incomplete_snapshot_and_bad_page_checksum(self):
+        partial = {name: html for name, html in PAGES_A.items() if name != "gp-10.html"}
+        cases = (
+            (self.make_connection(pages=partial), "published snapshot id"),
+            (self.make_connection(altered_hash=True), "hash mismatch"),
+        )
+        for connection, message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(gp_last_good.GPLastGoodError, message):
+                export_gp_last_good.read_public_snapshot(connection)
 
 
 if __name__ == "__main__":

@@ -5,14 +5,18 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
+
+from services.lp.src import export_lp_last_good
 
 web = importlib.import_module('services.lp.web.app')
 reader = importlib.import_module('services.lp.web.lp_program_data')
@@ -258,6 +262,44 @@ class LPLastGoodBuilderTests(unittest.TestCase):
         stored = last_good.read_snapshot(self.path)
         self.assertEqual((stored['run_id'], stored['published_at'], stored['page_count']), ('run-S', '2026-12-07T01:38:27Z', 3))
         self.assertNotIn('review.html', stored['pages'])
+
+
+class LPRecoveryExportTests(unittest.TestCase):
+    def test_sql_export_reads_only_public_pages_from_the_committed_publication(self):
+        connection = MagicMock()
+        published = datetime(2026, 12, 7, tzinfo=timezone.utc)
+        public = [(name, html) for name, html in PAGES_A.items()
+                  if re.fullmatch(export_lp_last_good.PUBLIC_NAME_SQL, name)]
+        metadata = MagicMock()
+        metadata.fetchone.return_value = ('published-run', published)
+        volume = MagicMock()
+        volume.fetchone.return_value = (len(public), 1024)
+        connection.execute.side_effect = [None, None, None, metadata, volume, public]
+
+        snapshot = export_lp_last_good.read_public_snapshot(connection)
+
+        self.assertEqual(snapshot['run_id'], 'published-run')
+        self.assertEqual(snapshot['published_at'], published.isoformat())
+        self.assertEqual(set(snapshot['pages']), {'index.html', 'institution-x.html', 'program-a.html'})
+        self.assertEqual(connection.execute.call_args_list[0].args, (
+            'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY',
+        ))
+        for call in connection.execute.call_args_list[-2:]:
+            self.assertIn('jsonb_each_text(state.pages)', call.args[0])
+            self.assertIn('state.id = 1', call.args[0])
+            self.assertEqual(call.args[1], (export_lp_last_good.PUBLIC_NAME_SQL,))
+
+    def test_sql_export_refuses_to_download_over_its_size_bound(self):
+        connection = MagicMock()
+        metadata = MagicMock()
+        metadata.fetchone.return_value = ('published-run', datetime(2026, 12, 7, tzinfo=timezone.utc))
+        volume = MagicMock()
+        volume.fetchone.return_value = (2, export_lp_last_good.MAX_PUBLIC_BYTES + 1)
+        connection.execute.side_effect = [None, None, None, metadata, volume]
+
+        with self.assertRaisesRegex(last_good.LastGoodError, 'exceeds'):
+            export_lp_last_good.read_public_snapshot(connection)
+        self.assertEqual(connection.execute.call_count, 5)
 
 
 if __name__ == '__main__':

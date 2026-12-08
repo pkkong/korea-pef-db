@@ -1,0 +1,57 @@
+name: Seed first sealed newsletter backup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: newsletter-pages
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check for a preexisting backup
+        id: previous
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.newsletter-private-state
+          key: newsletter-private-state-v1-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: newsletter-private-state-v1-
+          lookup-only: true
+      - name: Create and verify first backup
+        if: steps.previous.outputs.cache-matched-key == ''
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          NEWSLETTER_STATE_SEAL_KEY: ${{ secrets.NEWSLETTER_STATE_SEAL_KEY }}
+        run: |
+          python3 -m pip install --quiet 'cryptography==44.0.0' 'psycopg[binary]==3.2.10'
+          python3 -m services.newsletter.src.seed_newsletter_private_state \
+            --mirror-url https://pkkong.github.io/kpef-newsletter/ \
+            --source-run "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --out-dir "${HOME}/.newsletter-private-state"
+      - name: Save verified ciphertext
+        if: steps.previous.outputs.cache-matched-key == ''
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.newsletter-private-state
+          key: newsletter-private-state-v1-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Verify stored backup
+        if: steps.previous.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.newsletter-private-state
+          key: newsletter-private-state-v1-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+          lookup-only: true

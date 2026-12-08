@@ -2,8 +2,14 @@ name: Deploy GP Vercel app
 
 on:
   workflow_dispatch:
+    inputs:
+      recovery_run_id:
+        description: "Successful main-branch public recovery run ID (optional)"
+        type: string
+        required: false
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -37,15 +43,23 @@ jobs:
       - name: Verify own service contracts
         run: |
           python3 scripts/run_regression_tests.py services/gp/tests/test_gp_web_runtime.py services/gp/tests/test_gp_last_good.py
-      - name: Refresh packaged last verified public copy
-        # Public read key only. The copy is accepted only when its pages
-        # reproduce the published snapshot id; on any failure the existing
-        # file (if any) is kept and the deployment continues.
+      - name: Prepare the verified public copy
+        env:
+          RECOVERY_RUN_ID: ${{ inputs.recovery_run_id }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           copy=services/gp/web/last_good/gp-public-last-good.json.gz
-          python3 services/gp/web/gp_last_good.py build --output "$copy" \
-            || echo "::warning::GP last verified public copy was not refreshed"
-          python3 services/gp/web/gp_last_good.py check --path "$copy" \
-            || echo "::warning::No verified GP copy is packaged; a Supabase outage will return 503"
+          if [ -n "$RECOVERY_RUN_ID" ]; then
+            [[ "$RECOVERY_RUN_ID" =~ ^[0-9]+$ ]]
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RECOVERY_RUN_ID}" \
+              --jq 'select(.head_branch == "main" and .event == "workflow_dispatch" and .conclusion == "success" and .path == ".github/workflows/prepare-public-recovery.yml") | .id' \
+              | rg -Fx "$RECOVERY_RUN_ID"
+            gh run download "$RECOVERY_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              --name gp-public-last-good --dir "$(dirname "$copy")"
+          else
+            python3 services/gp/web/gp_last_good.py build --output "$copy"
+          fi
+          python3 services/gp/web/gp_last_good.py check --path "$copy"
       - name: Deploy and verify own service
         run: python3 scripts/deploy_service_runtime.py --service gp

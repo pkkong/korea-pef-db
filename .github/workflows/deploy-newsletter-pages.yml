@@ -57,7 +57,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: "3.x"
+          python-version: "3.12"
 
       - name: Resolve report date
         id: date
@@ -150,7 +150,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.newsletter-private-state
-          key: newsletter-private-state-v1-${{ steps.date.outputs.report_date }}-${{ github.run_id }}
+          key: newsletter-private-state-v1-${{ steps.date.outputs.report_date }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             newsletter-private-state-v1-
 
@@ -174,7 +174,7 @@ jobs:
           if [ -n "${NEWSLETTER_STATE_SEAL_KEY:-}" ]; then
             set +e
             sealed_state="$(python3 services/newsletter/src/newsletter_private_state.py choose \
-              --descriptor-dir "${state_dir}" --report-date "${REPORT_DATE}")"
+              --descriptor-dir "${state_dir}" --report-date "${REPORT_DATE}" --include-stale-pending)"
             set -e
           fi
 
@@ -189,7 +189,7 @@ jobs:
           if [ -n "${sealed_state}" ] && grep -q '"canonical_status": "pending"' "${state_dir}/${sealed_state%.bin}.json"; then
             # A previous run published while Supabase was unavailable: push its
             # queued delta first, only if Supabase still holds the sealed baseline.
-            open_sealed "${runtime_dir}/pending.sqlite"
+            open_sealed "${runtime_dir}/pending.sqlite" || exit 1
             python3 services/newsletter/src/newsletter_private_state.py reconcile \
               --db "${runtime_dir}/pending.sqlite" --apply
             status=$?
@@ -226,7 +226,8 @@ jobs:
           # HTTP 402: Supabase is restricted. Continue only from a verified sealed
           # state; otherwise stop without publishing an old issue as today's.
           rm -f "${runtime_dir}/daily_news.sqlite"
-          if [ -z "${sealed_state}" ]; then
+          if ! sealed_state="$(python3 services/newsletter/src/newsletter_private_state.py choose \
+            --descriptor-dir "${state_dir}" --report-date "${REPORT_DATE}")"; then
             echo "::error::Supabase is restricted and no verified sealed private state is available; today's issue cannot be collected safely."
             exit 1
           fi
@@ -447,7 +448,7 @@ jobs:
           echo "Supabase/Vercel refresh is owned by the separate 'Sync newsletter Supabase read model' workflow."
 
       - name: Dispatch Supabase and Vercel sync
-        if: ${{ always() && steps.freshness.outputs.should_run == 'true' && steps.publish_public.outcome == 'success' }}
+        if: ${{ always() && steps.freshness.outputs.should_run == 'true' && steps.publish_public.outcome == 'success' && env.NEWSLETTER_CANONICAL_STATUS == 'synced' }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -457,3 +458,12 @@ jobs:
             --ref "${GITHUB_REF_NAME:-main}" \
             -f report_date="${{ steps.date.outputs.report_date }}"
           echo "Dispatched Sync newsletter Supabase read model for ${{ steps.date.outputs.report_date }}"
+
+      - name: Verify official brief while canonical sync is pending
+        if: ${{ always() && steps.publish_public.outcome == 'success' && env.NEWSLETTER_CANONICAL_STATUS == 'pending' }}
+        run: |
+          python3 services/newsletter/src/newsletter_public_status.py verify-vercel-app \
+            --report-date "${{ steps.date.outputs.report_date }}" \
+            --app-url https://kpef-newsletter.vercel.app \
+            --mirror-url "${NEWSLETTER_PUBLIC_URL}" \
+            --allow-archive-fallback

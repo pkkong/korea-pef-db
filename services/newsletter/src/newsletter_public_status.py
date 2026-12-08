@@ -402,6 +402,7 @@ def verify_vercel_app(
     mirror_url: str,
     deadline_seconds: int = 180,
     poll_seconds: int = 10,
+    allow_archive_fallback: bool = False,
     fetcher: JsonFetcher = fetch_json_url,
 ) -> dict[str, Any]:
     sync_source = syncable_public_archive_snapshot(
@@ -434,26 +435,41 @@ def verify_vercel_app(
                 raise RuntimeError("app health.json is not an object")
             if health.get("report_date") != report_date:
                 raise RuntimeError(f"app report_date={health.get('report_date')} expected={report_date}")
-            if health.get("data_source") != "supabase":
-                raise RuntimeError(f"app data_source={health.get('data_source')} expected=supabase")
+            app_source = health.get("data_source")
+            allowed_sources = WATCHDOG_APP_FRESH_DATA_SOURCES if allow_archive_fallback else {"supabase"}
+            if app_source not in allowed_sources:
+                raise RuntimeError(f"app data_source={app_source} expected={','.join(sorted(allowed_sources))}")
             article_count = int(health.get("article_count") or 0)
             if article_count != expected_article_count:
                 raise RuntimeError(f"app article_count={article_count} expected={expected_article_count}")
             archive_count = issue_article_count(archive, report_date)
             if archive_count != expected_article_count:
                 raise RuntimeError(f"app archive_count={archive_count} expected={expected_article_count}")
+            if app_source == "archive_fallback" and _archive_contents(archive) != _archive_contents(sync_source["archive"]):
+                raise RuntimeError("fallback archive differs from the verified mirror")
             return {
                 "report_date": report_date,
                 "article_count": article_count,
                 "archive_count": archive_count,
                 "source": sync_source["source"],
+                "app_source": app_source,
             }
         except Exception as exc:  # noqa: BLE001 - status loop reports the last failure.
             last_error = str(exc)
             print(f"supabase_recovery_verify_wait={last_error}")
             if time.time() > deadline:
-                raise RuntimeError(f"Vercel verification failed after Supabase sync: {last_error}") from exc
+                raise RuntimeError(f"Vercel verification failed: {last_error}") from exc
             time.sleep(poll_seconds)
+
+
+def _archive_contents(archive):
+    return [
+        (issue["reportDate"], [
+            (article.get("url"), article.get("title"), article.get("section"), article.get("sectionOrder"))
+            for article in issue.get("articles", [])
+        ])
+        for issue in archive
+    ]
 
 
 def watchdog_freshness(
@@ -588,6 +604,7 @@ def main() -> int:
     vercel_parser.add_argument("--mirror-url", required=True)
     vercel_parser.add_argument("--deadline-seconds", type=int, default=180)
     vercel_parser.add_argument("--poll-seconds", type=int, default=10)
+    vercel_parser.add_argument("--allow-archive-fallback", action="store_true")
 
     watchdog_parser = subparsers.add_parser("watchdog-freshness")
     watchdog_parser.add_argument("--report-date", required=True)
@@ -649,10 +666,12 @@ def main() -> int:
                 mirror_url=args.mirror_url,
                 deadline_seconds=args.deadline_seconds,
                 poll_seconds=args.poll_seconds,
+                allow_archive_fallback=args.allow_archive_fallback,
             )
             print(
                 "supabase_recovery_verify_status=ok "
                 f"source={payload['source']} "
+                f"app_source={payload['app_source']} "
                 f"report_date={payload['report_date']} articles={payload['article_count']}"
             )
         elif args.command == "watchdog-freshness":

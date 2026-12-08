@@ -255,6 +255,13 @@ def test_open_rejects_wrong_key_tampering_and_overwrite() -> None:
             assert "decryption failed" in str(exc)
         else:
             raise AssertionError("forged descriptor accepted")
+        changed_status = "synced" if descriptor["canonical_status"] == "pending" else "pending"
+        try:
+            state.open_state(blob, {**descriptor, "canonical_status": changed_status}, KEY, root / "x.sqlite")
+        except state.PrivateStateError as exc:
+            assert "decryption failed" in str(exc)
+        else:
+            raise AssertionError("unauthenticated status change accepted")
         (root / "exists.sqlite").write_bytes(b"")
         try:
             state.open_state(blob, descriptor, KEY, root / "exists.sqlite")
@@ -304,6 +311,10 @@ def test_choose_takes_newest_recent_verified_state() -> None:
         pass
     else:
         raise AssertionError("stale state accepted")
+    stale_pending = descriptor("2026-12-01", canonical_status="pending")
+    assert state.choose(
+        [stale_pending], target_report_date="2026-12-08", include_stale_pending=True,
+    ) == stale_pending
 
 
 # ---------------------------------------------------------------- reconcile

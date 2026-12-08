@@ -648,6 +648,12 @@ def restore_canonical_db(db_path: Path) -> dict[str, int]:
         spec.supabase_table: _read_all(spec.supabase_table, order=f"{spec.conflict_columns[0]}.asc")
         for spec in TABLES
     }
+    return write_canonical_db(db_path, rows_by_table)
+
+
+def write_canonical_db(db_path: Path, rows_by_table: dict[str, list[dict[str, object]]]) -> dict[str, int]:
+    if db_path.exists():
+        raise CanonicalNewsletterError(f"Refusing to overwrite existing SQLite database: {db_path}")
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
         conn.row_factory = sqlite3.Row

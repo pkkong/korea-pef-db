@@ -2,8 +2,14 @@ name: Deploy LP Vercel app
 
 on:
   workflow_dispatch:
+    inputs:
+      recovery_run_id:
+        description: "Successful main-branch public recovery run ID (optional)"
+        type: string
+        required: false
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -37,36 +43,53 @@ jobs:
       - name: Verify own service contracts
         run: |
           python3 -m unittest services.lp.tests.test_lp_web_runtime services.lp.tests.test_lp_last_good
-      - name: Refresh packaged last verified public copy
-        # Public read key only. On any failure the builder keeps the existing
-        # file (if any) and the deployment continues; health.json shows which
-        # publication the packaged copy holds.
+      - name: Prepare the verified public copy
+        env:
+          RECOVERY_RUN_ID: ${{ inputs.recovery_run_id }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           copy=services/lp/web/last_good/lp-public-last-good.json.gz
-          python3 services/lp/web/lp_last_good.py build --output "$copy" \
-            || echo "::warning::LP last verified public copy was not refreshed"
-          python3 services/lp/web/lp_last_good.py check --path "$copy" \
-            || echo "::warning::No verified LP copy is packaged; a Supabase outage will return 503"
+          if [ -n "$RECOVERY_RUN_ID" ]; then
+            [[ "$RECOVERY_RUN_ID" =~ ^[0-9]+$ ]]
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RECOVERY_RUN_ID}" \
+              --jq 'select(.head_branch == "main" and .event == "workflow_dispatch" and .conclusion == "success" and .path == ".github/workflows/prepare-public-recovery.yml") | .id' \
+              | rg -Fx "$RECOVERY_RUN_ID"
+            gh run download "$RECOVERY_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              --name lp-public-last-good --dir "$(dirname "$copy")"
+          else
+            python3 services/lp/web/lp_last_good.py build --output "$copy"
+          fi
+          python3 services/lp/web/lp_last_good.py check --path "$copy"
       - name: Deploy and verify own service
         run: python3 scripts/deploy_service_runtime.py --service lp
       - name: Verify public search policy and review exclusions
+        env:
+          RECOVERY_RUN_ID: ${{ inputs.recovery_run_id }}
         run: |
           python3 - <<'PYCODE'
           import os,urllib.request
           from urllib.error import HTTPError
           base=os.environ['LP_PUBLIC_URL'].rstrip('/')
+          allowed_sources={'supabase','last-good'} if os.environ.get('RECOVERY_RUN_ID') else {'supabase'}
           for path in ('/','/index.html'):
               with urllib.request.urlopen(base+path,timeout=30) as response:
                   assert response.headers.get('X-Robots-Tag')=='index, follow'
-                  assert response.headers.get('X-LP-Data-Source')=='supabase'
+                  assert response.headers.get('X-LP-Data-Source') in allowed_sources
           with urllib.request.urlopen(base+'/robots.txt',timeout=30) as response:
               text=response.read().decode()
               assert 'Allow: /\n' in text
               for path in ('/review.html','/samples/lp/review.html','/admin/','/health.json'):
                   assert 'Disallow: '+path+'\n' in text
           for path in ('/review.html','/samples/lp/review.html'):
-              with urllib.request.urlopen(base+path,timeout=30) as response:
+              try:
+                  response=urllib.request.urlopen(base+path,timeout=30)
+              except HTTPError as error:
+                  assert os.environ.get('RECOVERY_RUN_ID') and error.code==503
+                  response=error
+              with response:
                   assert 'noindex' in response.headers.get('X-Robots-Tag','')
+                  assert response.headers.get('X-LP-Data-Source') != 'last-good'
                   assert response.headers.get('Cache-Control')=='no-store'
                   assert response.headers.get('Referrer-Policy')=='no-referrer'
                   assert response.headers.get('X-Frame-Options')=='DENY'

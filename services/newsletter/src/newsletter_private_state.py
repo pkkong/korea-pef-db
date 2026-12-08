@@ -95,8 +95,8 @@ def key_id(key: bytes) -> str:
     return _sha(b"kpef-newsletter-state-key:" + key)[:16]
 
 
-def _aad(asset_name: str, raw_sha: str) -> bytes:
-    return f"kpef-newsletter-state:v1:{asset_name}:{raw_sha}".encode()
+def _aad(asset_name: str, raw_sha: str, canonical_status: str) -> bytes:
+    return f"kpef-newsletter-state:v1:{asset_name}:{raw_sha}:{canonical_status}".encode()
 
 
 def _compact_copy(db_path: Path, target: Path) -> dict[str, int]:
@@ -158,7 +158,10 @@ def seal(
     raw_sha = _sha(raw)
     asset_name = f"state-{report_date}-{source_run}-{raw_sha[:16]}.bin"
     nonce = os.urandom(12)
-    blob = MAGIC + nonce + AESGCM(key).encrypt(nonce, gzip.compress(raw, compresslevel=9, mtime=0), _aad(asset_name, raw_sha))
+    blob = MAGIC + nonce + AESGCM(key).encrypt(
+        nonce, gzip.compress(raw, compresslevel=9, mtime=0),
+        _aad(asset_name, raw_sha, canonical_status),
+    )
     descriptor = {
         "version": 1,
         "codec": CODEC,
@@ -205,7 +208,8 @@ def validate_descriptor(descriptor: object) -> dict[str, Any]:
     return descriptor
 
 
-def choose(descriptors: list[object], *, target_report_date: str, max_age_days: int = MAX_STATE_AGE_DAYS) -> dict[str, Any]:
+def choose(descriptors: list[object], *, target_report_date: str, max_age_days: int = MAX_STATE_AGE_DAYS,
+           include_stale_pending: bool = False) -> dict[str, Any]:
     """Newest verified state dated on or before the target date, recent enough.
 
     The same date is allowed: a correction rerun continues from the state the
@@ -219,7 +223,8 @@ def choose(descriptors: list[object], *, target_report_date: str, max_age_days: 
         except PrivateStateError:
             continue
         age = (target - date.fromisoformat(descriptor["report_date"])).days
-        if 0 <= age <= max_age_days:
+        pending_recovery = include_stale_pending and descriptor["canonical_status"] == "pending"
+        if age >= 0 and (age <= max_age_days or pending_recovery):
             usable.append(descriptor)
     if not usable:
         raise PrivateStateError(f"no verified private state within {max_age_days} days of {target_report_date}")
@@ -239,7 +244,9 @@ def open_state(blob: bytes, descriptor: dict[str, Any], key: bytes, out_db: Path
         raise PrivateStateError("sealed state key or format mismatch")
     nonce, sealed = blob[len(MAGIC):len(MAGIC) + 12], blob[len(MAGIC) + 12:]
     try:
-        compressed = AESGCM(key).decrypt(nonce, sealed, _aad(descriptor["asset_name"], descriptor["raw_sha256"]))
+        compressed = AESGCM(key).decrypt(
+            nonce, sealed, _aad(descriptor["asset_name"], descriptor["raw_sha256"], descriptor["canonical_status"]),
+        )
         with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as handle:
             raw = handle.read(descriptor["raw_bytes"] + 1)
     except (InvalidTag, OSError, EOFError):
@@ -419,6 +426,7 @@ def main(argv: list[str] | None = None) -> int:
     p_choose.add_argument("--descriptor-dir", type=Path, required=True)
     p_choose.add_argument("--report-date", required=True)
     p_choose.add_argument("--max-age-days", type=int, default=MAX_STATE_AGE_DAYS)
+    p_choose.add_argument("--include-stale-pending", action="store_true")
     p_open = sub.add_parser("open")
     p_open.add_argument("--blob", type=Path, required=True)
     p_open.add_argument("--descriptor", type=Path, required=True)
@@ -447,7 +455,10 @@ def main(argv: list[str] | None = None) -> int:
                     descriptors.append(json.loads(path.read_text(encoding="utf-8")))
                 except (OSError, ValueError):
                     continue
-            chosen = choose(descriptors, target_report_date=args.report_date, max_age_days=args.max_age_days)
+            chosen = choose(
+                descriptors, target_report_date=args.report_date, max_age_days=args.max_age_days,
+                include_stale_pending=args.include_stale_pending,
+            )
             print(chosen["asset_name"])
             return 0
         if args.command == "open":
