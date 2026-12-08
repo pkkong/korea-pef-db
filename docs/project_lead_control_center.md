@@ -1,6 +1,6 @@
 # 프로젝트 리드 현재 상태판
 
-갱신: 2026-12-03 (작성: Claude)
+갱신: 2026-12-08 (작성: Claude)
 
 새 작업을 시작하는 에이전트(Codex·Claude)가 가장 먼저 읽는 현재 상태 문서다. 여기에는 지금 유효한 상태·구조·규칙·다음 작업만 둔다. 날짜별 작업 기록은 [`docs/history/`](history/README.md)로 옮긴다. 2026-11-13 이전의 전체 기록은 [history/project_lead_control_center/until-2026-11-13.md](history/project_lead_control_center/until-2026-11-13.md)에 원문 그대로 있다.
 
@@ -20,7 +20,7 @@
 | GP 운용사 | https://kpef-gp.vercel.app | 금감원 분기 자료 → Supabase 스냅샷 → Vercel | 2025Q4 기준. 프로필에 LP 선정 이력 표시(11/13). 없는 페이지는 404 |
 | Wiki | — | — | 사용자가 다시 기획할 때까지 숨김 |
 
-12/8 09:58 KST LP·GP의 공개 상태 경로는 모두 HTTP 503이었다. 아래 서비스 정보의 운영 이력과 별도로 [공용 장애 대응](supabase_reliability_handoff.md)에서 최근 상태와 우선순위를 관리한다.
+12/8 10:17 KST 재확인(작성: Claude): Supabase 무료 조직 전송량 한도 초과로 API 전체가 402다. 브리프는 12/7호를 백업에서 표시(12/8호 미발행, 안전한 복구 원본 없음), LP·GP는 전체 503. 장애 대비 코드(브리프 봉인 보관, LP·GP 직전 공개본)는 브랜치 `claude/supabase-reliability`에 로컬 완료·운영 미반영이다. 우선순위와 사용자 결정 사항은 [재개 체크포인트](lp_resume_checkpoint.md) 맨 위와 [백로그 R-1~R-4](service_quality_backlog.md).
 
 공개 하단 메뉴는 `브리프 / LP / GP` 세 개로 고정한다.
 
