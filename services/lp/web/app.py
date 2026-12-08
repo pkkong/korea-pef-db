@@ -12,8 +12,10 @@ from flask import Flask, Response, jsonify, redirect, request
 
 try:
     from .lp_program_data import PAGE_NAME, fetch_lp_program_page
+    from .lp_last_good import describe as describe_last_good, load_last_good
 except ImportError:
     from lp_program_data import PAGE_NAME, fetch_lp_program_page
+    from lp_last_good import describe as describe_last_good, load_last_good
 try:
     from services.shared.web.service_assets import service_css, service_js
 except ImportError:
@@ -22,6 +24,14 @@ except ImportError:
 app = Flask(__name__, static_folder=None)
 _PAGE_CACHE: dict[str, dict] = {}
 _CACHE_LOCK = RLock()
+# Per-instance live-read state: after a failure, skip live reads for a short
+# time and serve the last verified copy instead of hammering the database.
+_LIVE_STATE: dict[str, object] = {'retry_at': 0.0, 'error': None}
+_NEVER_CACHED = frozenset({'review.html'})
+
+
+class _LivePaused(Exception):
+    pass
 _DEFAULTS = {
     'NEWSLETTER_PUBLIC_URL': 'https://kpef-newsletter.vercel.app',
     'LP_PUBLIC_URL': 'https://kpef-lp.vercel.app',
@@ -86,21 +96,63 @@ def _seconds(name: str, default: int) -> int:
         return default
 
 
+def _error_code(error: BaseException) -> str:
+    """A short, non-sensitive failure class for health/headers."""
+    code = getattr(error, 'code', None)
+    if isinstance(code, int):
+        return f'http_{code}'
+    if isinstance(error, (TimeoutError, OSError)):
+        return 'network'
+    if isinstance(error, ValueError):
+        return 'invalid_response'
+    if isinstance(error, RuntimeError):
+        return 'not_configured'
+    return 'error'
+
+
+def _last_good_page(filename: str) -> dict | None:
+    """Serve one page of the packaged verified publication.
+
+    Returns None for a page the publication does not contain (404) and raises
+    LookupError when there is no verified copy at all (503).
+    """
+    snapshot = load_last_good()
+    if not snapshot:
+        raise LookupError('No verified LP copy is packaged')
+    entry = snapshot['pages'].get(filename)
+    if entry is None:
+        return None
+    return {'page_html': entry['html'], 'run_id': snapshot['run_id'], 'cache_status': 'last_good'}
+
+
 def load_page(filename: str, *, refresh: bool = False) -> dict | None:
     with _CACHE_LOCK:
         now = time.monotonic()
-        cached = _PAGE_CACHE.get(filename)
+        cacheable = filename not in _NEVER_CACHED
+        cached = _PAGE_CACHE.get(filename) if cacheable else None
         if cached and not refresh and now < cached['expires_at']:
             return {**cached['page'], 'cache_status': 'fresh'}
         try:
+            if not refresh and now < _LIVE_STATE['retry_at']:
+                raise _LivePaused
             page = fetch_lp_program_page(filename)
-        except Exception:
+        except Exception as error:
+            if not isinstance(error, _LivePaused):
+                _LIVE_STATE.update(retry_at=now + _seconds('LP_LIVE_RETRY_SECONDS', 30), error=_error_code(error))
+            if not cacheable:
+                raise
             if cached and now < cached['expires_at'] + _seconds('LP_PAGE_STALE_IF_ERROR_SECONDS', 3600):
                 return {**cached['page'], 'cache_status': 'stale'}
-            raise
+            try:
+                return _last_good_page(filename)
+            except LookupError:
+                raise error from None
+        _LIVE_STATE.update(retry_at=0.0, error=None)
         if not page:
             _PAGE_CACHE.pop(filename, None)
             return None
+        if not cacheable:
+            return {**page, 'cache_status': 'fresh'}
         # A new publication invalidates all older in-memory pages.
         if any(entry['page'].get('run_id') != page.get('run_id') for entry in _PAGE_CACHE.values()):
             _PAGE_CACHE.clear()
@@ -123,7 +175,8 @@ def serve_page(filename: str):
         return Response('페이지를 찾을 수 없습니다.', status=404, headers=headers, content_type='text/plain; charset=utf-8')
     if filename != 'review.html':
         headers['X-Robots-Tag'] = 'index, follow'
-    headers.update({'X-LP-Data-Source': 'supabase', 'X-LP-Run': page['run_id'], 'X-LP-Cache': page['cache_status']})
+    source = 'last-good' if page['cache_status'] == 'last_good' else 'supabase'
+    headers.update({'X-LP-Data-Source': source, 'X-LP-Run': page['run_id'], 'X-LP-Cache': page['cache_status']})
     return Response(rewrite_navigation(page['page_html']), headers=headers, content_type='text/html; charset=utf-8')
 
 
@@ -173,14 +226,35 @@ def js_asset():
 
 @app.get('/health.json')
 def health():
+    """Report which publication is served and whether it is a fresh live read.
+
+    ``status`` is ``ok`` only for a live Supabase read; a new publication is
+    confirmed only when ``status == 'ok'`` and ``run_id`` equals its id.
+    """
     try:
         page = load_page('index.html', refresh=request.args.get('refresh') == '1')
     except Exception:
         page = None
-    result = {'service': 'lp', 'release': os.environ.get('SERVICE_RELEASE', 'local'), 'status': 'ok' if page else 'unavailable', 'data_source': 'supabase' if page else 'unavailable'}
-    if page:
-        result.update({'run_id': page['run_id'], 'stale': page['cache_status'] == 'stale'})
-    return jsonify(result), 200 if page else 503, {'Cache-Control': 'no-store'}
+    packaged = describe_last_good(load_last_good())
+    result = {'service': 'lp', 'release': os.environ.get('SERVICE_RELEASE', 'local')}
+    if not page:
+        result.update({'status': 'unavailable', 'data_source': 'unavailable', 'served_from': None,
+                       'live_error': _LIVE_STATE['error'], 'last_good': packaged})
+        return jsonify(result), 503, {'Cache-Control': 'no-store'}
+    status = page['cache_status']
+    served_from = {'fresh': 'live', 'stale': 'memory_stale', 'last_good': 'last_good'}[status]
+    result.update({
+        'status': 'ok' if status == 'fresh' else 'degraded',
+        'data_source': 'last_good' if status == 'last_good' else 'supabase',
+        'served_from': served_from,
+        'run_id': page['run_id'],
+        'stale': status != 'fresh',
+        'live_error': None if status == 'fresh' else _LIVE_STATE['error'],
+        'last_good': packaged,
+    })
+    if status == 'last_good':
+        result['publication'] = packaged
+    return jsonify(result), 200, {'Cache-Control': 'no-store'}
 
 
 if __name__ == '__main__':

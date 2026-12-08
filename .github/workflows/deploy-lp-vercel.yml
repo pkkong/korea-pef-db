@@ -36,7 +36,17 @@ jobs:
           npm install --global vercel@64.5.0
       - name: Verify own service contracts
         run: |
-          python3 -m unittest services.lp.tests.test_lp_web_runtime
+          python3 -m unittest services.lp.tests.test_lp_web_runtime services.lp.tests.test_lp_last_good
+      - name: Refresh packaged last verified public copy
+        # Public read key only. On any failure the builder keeps the existing
+        # file (if any) and the deployment continues; health.json shows which
+        # publication the packaged copy holds.
+        run: |
+          copy=services/lp/web/last_good/lp-public-last-good.json.gz
+          python3 services/lp/web/lp_last_good.py build --output "$copy" \
+            || echo "::warning::LP last verified public copy was not refreshed"
+          python3 services/lp/web/lp_last_good.py check --path "$copy" \
+            || echo "::warning::No verified LP copy is packaged; a Supabase outage will return 503"
       - name: Deploy and verify own service
         run: python3 scripts/deploy_service_runtime.py --service lp
       - name: Verify public search policy and review exclusions

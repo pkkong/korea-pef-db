@@ -20,10 +20,16 @@ class LPWebRuntimeTests(unittest.TestCase):
         web.app.config['TESTING'] = True
         self.client = web.app.test_client()
         web._PAGE_CACHE.clear()
+        web._LIVE_STATE.update(retry_at=0.0, error=None)
+        # These contracts cover live reads only; no packaged last-good copy.
+        self.no_copy = patch.dict(os.environ, {'LP_LAST_GOOD_PATH': os.devnull + '.missing'})
+        self.no_copy.start()
         self.page = {'page_html': '<h1>출자사업</h1>', 'run_id': 'lp-test-run'}
 
     def tearDown(self):
+        self.no_copy.stop()
         web._PAGE_CACHE.clear()
+        web._LIVE_STATE.update(retry_at=0.0, error=None)
 
     def test_only_own_pages_and_assets_are_needed(self):
         with patch.object(web, 'fetch_lp_program_page', return_value=self.page) as fetch:
@@ -134,7 +140,7 @@ class LPWebRuntimeTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory)
-            for name in ('app.py', 'lp_program_data.py'):
+            for name in ('app.py', 'lp_program_data.py', 'lp_last_good.py'):
                 shutil.copy(root / 'services/lp/web' / name, target / name)
             shutil.copy(root / 'services/shared/web/service_assets.py', target / 'service_assets.py')
             code = '''import sys

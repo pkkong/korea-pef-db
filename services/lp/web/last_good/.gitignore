@@ -1,0 +1,3 @@
+# Generated last verified public copy (lp_last_good.py build). Packaged at deploy time, not committed.
+*.json.gz
+.*-last-good-*
