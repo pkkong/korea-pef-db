@@ -11,16 +11,16 @@
 - 현재 상태는 고쳐 쓰고, 날짜별 경과는 체크포인트에 쌓는다. 같은 내용을 여러 문서에 복사하지 않는다.
 - 사람이 읽을 수 있게 쓴다. 띄어쓰기를 지키고, 실행 ID·바이트 수는 근거로 필요한 만큼만 붙인다.
 
-## 현재 공개 서비스 (LP 2026-12-02 확인, 기타 2026-11-13)
+## 현재 공개 서비스 (2026-12-08 확인)
 
 | 서비스 | 공식 주소 | 데이터 경로 | 상태 |
 | --- | --- | --- | --- |
-| 브리프(뉴스레터) | https://kpef-newsletter.vercel.app | 매일 수집 → Supabase → Vercel. 백업 미러 https://pkkong.github.io/kpef-newsletter/ | 12/8 09:05 KST 수집 전 Supabase 전송량 제한(402). 09:58 공식 Vercel은 백업의 12/7호 18건 표시. [공용 장애 대응](supabase_reliability_handoff.md) |
+| 브리프(뉴스레터) | https://kpef-newsletter.vercel.app | 매일 수집 → Supabase → Vercel. 백업 미러 https://pkkong.github.io/kpef-newsletter/ | 12/8 11:27 KST 공식 브리프와 백업에서 12/8호 13건 확인. 기사 원본 동기화는 Supabase 402 해제 대기. [공용 장애 대응](supabase_reliability_handoff.md) |
 | LP 출자사업 | https://kpef-lp.vercel.app | 평일 2회 수집 설정 → Supabase 공개본 → Vercel | 22기관 **130사업**(12/7 KST, run `945c5081…`, 작성: Claude). 12/7 정기 대체 수동 수집 47725759621(128사업 `b6708d57…`) 뒤 이력 가져오기로 산업은행 2021 정책형 뉴딜 수시 산은 주관 3리그(47728793964, 129)와 2021 정시 산은 주관 투자제안형 1,200억원 초과(47729477803, 130 — 실행은 영수증 미완료로 실패 표시지만 DB 상태·공개 상세 확인)를 `PE·VC 공동 모집`으로 공개. 12/5 이전 경과는 [체크포인트 history](history/lp_resume_checkpoint/2026-12.md). 표 보기·운용사별 선정 행렬·운용사 이력·기관 페이지 연도별 공고 기준 PE 출자 예정 합계 운영 중. 삼성 목록 403(모바일·데스크톱)은 남음. 2020년 이후 기관·연도 칸은 공개 또는 근거 있는 보류·사용자 판단 대기로 정리됨(12/7 미션 완료 판정) |
 | GP 운용사 | https://kpef-gp.vercel.app | 금감원 분기 자료 → Supabase 스냅샷 → Vercel | 2025Q4 기준. 프로필에 LP 선정 이력 표시(11/13). 없는 페이지는 404 |
 | Wiki | — | — | 사용자가 다시 기획할 때까지 숨김 |
 
-12/8 10:17 KST 재확인(작성: Claude): Supabase 무료 조직 전송량 한도 초과로 API 전체가 402다. 브리프는 12/7호를 백업에서 표시(12/8호 미발행, 안전한 복구 원본 없음), LP·GP는 전체 503. 장애 대비 코드(브리프 봉인 보관, LP·GP 직전 공개본)는 브랜치 `claude/supabase-reliability`에 로컬 완료·운영 미반영이다. 우선순위와 사용자 결정 사항은 [재개 체크포인트](lp_resume_checkpoint.md) 맨 위와 [백로그 R-1~R-4](service_quality_backlog.md).
+12/8 11:27 KST 확인(작성: Codex): Supabase 공개 API는 여전히 402다. 브리프는 암호화 백업에서 수집을 재개해 12/8호를 발행했다. LP·GP는 각각 직전 검증 공개본 350쪽·186쪽을 공식 주소에서 제공한다. [재개 체크포인트](lp_resume_checkpoint.md)와 [백로그 R-1~R-4](service_quality_backlog.md)에 후속 작업을 둔다.
 
 공개 하단 메뉴는 `브리프 / LP / GP` 세 개로 고정한다.
 
