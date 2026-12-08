@@ -6,6 +6,8 @@ Codex와 Claude가 번갈아 작업을 이어받는 기록이다. 맨 위 `현�
 
 ## 현재 재개 지점 — 2026-12-08 (작성: Codex)
 
+- **정기 LP 발행 조회 감축 (작성: Codex):** `af8837b`에서 수집과 발행이 같은 기준본을 쓰도록 연결했다. 버전·검토 기록·해시가 바뀌면 DB에서 다시 읽는다. Python 3.12 회귀 2,009개(실패 0, 기존 자료 5건 생략)와 구조 검사 통과. 다음 정기 발행의 `publication_baseline.source`가 `runner_export`면 재사용이 확인된다. 실제 전송량과 Supabase 원본 동기화 복구는 미확인이다. 남은 운영 후속은 기존 Claude Code 장애 대응 세션에서 이어간다.
+
 - **지금 할 일 — 공용 Supabase 장애 (작성: Codex):** 브리프·LP·GP 공개 복구를 확인했다. API 402 종료 후 브리프의 암호화 대기분이 정상 동기화되는지 확인하고, LP·GP는 최신 발행본에서 정상 읽기로 전환되는지 확인한다. [백로그 R-3·R-4](service_quality_backlog.md)의 중복 조회 감축과 실제 사용량 비교를 이어간다.
 
 - **12/8 11:27 KST 공용 장애 대응 운영 반영 (작성: Codex):** 사용자 지시에 따라 `main`에 `3426592`, `d44fa85`를 반영하고 브리프 봉인 키를 Actions에 등록했다. [브리프 최초 백업](https://github.com/pkkong/korea-pef-db/actions/runs/47970311944)은 12/7 발행본의 날짜·기사 URL과 DB를 대조하고 암호화된 기사 수집 상태 3,346건을 다시 열어 검증했다. [12/8 발행](https://github.com/pkkong/korea-pef-db/actions/runs/47970448860)은 402 중 백업에서 수집을 재개해 13건을 공개했다. 공식·백업이 모두 12/8호이고 유지 대상 과거 29호는 이전과 같다. 새 수집 상태는 암호화 보관을 검증했으며 Supabase 동기화는 대기 중이다. [브리프 런타임 배포](https://github.com/pkkong/korea-pef-db/actions/runs/47970400979)에서 공개본 버전별 조회를 적용했다. [LP 배포](https://github.com/pkkong/korea-pef-db/actions/runs/47970578804)와 [GP 배포](https://github.com/pkkong/korea-pef-db/actions/runs/47970578862)는 각각 최신 검증 공개본 350쪽·186쪽을 포함했다. 공식 사이트가 402 중에도 목록·대표 상세 200, 없는 상세 404를 반환한다. LP 검토 페이지 제외 검사 통과. 첫 LP·GP 배포는 실행기에 없는 명령 때문에 배포 전 중단됐고 `d44fa85`에서 수정해 다시 배포했다. CI 회귀 2,007개(실패 0, 기존 자료 5건 생략)와 구조 계약 통과. 유료 변경과 DB 원본 이전은 없었다.
