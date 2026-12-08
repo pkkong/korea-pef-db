@@ -15,10 +15,12 @@
 
 | 서비스 | 공식 주소 | 데이터 경로 | 상태 |
 | --- | --- | --- | --- |
-| 브리프(뉴스레터) | https://kpef-newsletter.vercel.app | 매일 수집 → Supabase → Vercel. 백업 미러 https://pkkong.github.io/kpef-newsletter/ | 매일 발행 정상 |
+| 브리프(뉴스레터) | https://kpef-newsletter.vercel.app | 매일 수집 → Supabase → Vercel. 백업 미러 https://pkkong.github.io/kpef-newsletter/ | 12/8 09:05 KST 수집 전 Supabase 전송량 제한(402). 09:58 공식 Vercel은 백업의 12/7호 18건 표시. [공용 장애 대응](supabase_reliability_handoff.md) |
 | LP 출자사업 | https://kpef-lp.vercel.app | 평일 2회 수집 설정 → Supabase 공개본 → Vercel | 22기관 **130사업**(12/7 KST, run `945c5081…`, 작성: Claude). 12/7 정기 대체 수동 수집 47725759621(128사업 `b6708d57…`) 뒤 이력 가져오기로 산업은행 2021 정책형 뉴딜 수시 산은 주관 3리그(47728793964, 129)와 2021 정시 산은 주관 투자제안형 1,200억원 초과(47729477803, 130 — 실행은 영수증 미완료로 실패 표시지만 DB 상태·공개 상세 확인)를 `PE·VC 공동 모집`으로 공개. 12/5 이전 경과는 [체크포인트 history](history/lp_resume_checkpoint/2026-12.md). 표 보기·운용사별 선정 행렬·운용사 이력·기관 페이지 연도별 공고 기준 PE 출자 예정 합계 운영 중. 삼성 목록 403(모바일·데스크톱)은 남음. 2020년 이후 기관·연도 칸은 공개 또는 근거 있는 보류·사용자 판단 대기로 정리됨(12/7 미션 완료 판정) |
 | GP 운용사 | https://kpef-gp.vercel.app | 금감원 분기 자료 → Supabase 스냅샷 → Vercel | 2025Q4 기준. 프로필에 LP 선정 이력 표시(11/13). 없는 페이지는 404 |
 | Wiki | — | — | 사용자가 다시 기획할 때까지 숨김 |
+
+12/8 09:58 KST LP·GP의 공개 상태 경로는 모두 HTTP 503이었다. 아래 서비스 정보의 운영 이력과 별도로 [공용 장애 대응](supabase_reliability_handoff.md)에서 최근 상태와 우선순위를 관리한다.
 
 공개 하단 메뉴는 `브리프 / LP / GP` 세 개로 고정한다.
 

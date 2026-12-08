@@ -29,6 +29,10 @@
 
 ## 열린 과제 (위에서부터 우선)
 
+### 공용 데이터 장애 및 전송량
+
+- **12/8 최우선:** 브리프 새 호 발행 복구와 LP·GP 직전 정상 공개본 제공부터 검증한다. 서비스별 전송량 기준선을 구하고 반복 전체 읽기를 줄인 뒤 이전을 판단한다. [Claude 실행 인계](supabase_reliability_handoff.md)
+
 ### LP 콘텐츠
 
 - **B-10 국민연금 범위 오류 철회 (12/3, 작성: Claude):** 철회 경로(`data/lp_program_withdrawals.json` + `lp_program_withdrawals.py`, 옛 주소 안내 페이지, 영수증·공개 확인·복구·과거 가져오기 검사)를 만들었다. `nps-2025-a021493d0d23958b`(벤처만)는 12/3 46935306589로 운영에서 내렸다(99사업). `nps-2024-ec4858136de0b7e8`(Credit·Distressed 기관전용 PEF)은 12/4 사용자 결정으로 `크레딧` 표시 공개(검토 목록 `data/lp_credit_programs.json`, run `c1caa731…`, 작성: Claude). 우본 2024 메자닌전략은 12/4 `크레딧` 공개(run `a9407e34…`, 우선협상 3사). 남은 크레딧: 새마을금고 2024 Credit, 우본 2022 인수금융·2023 중순위·2024 선순위 인수금융, 과기공 2025 상반기 리그 표시. [근거](lp_recent_completeness_audit.md)
