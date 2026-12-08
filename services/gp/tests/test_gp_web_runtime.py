@@ -13,6 +13,12 @@ from services.gp.web import app as web_app
 from services.gp.web import gp_public_data
 from services.gp.web.navigation import rewrite_gp_navigation
 
+# These contracts cover live reads only: no packaged last-good copy, and the
+# snapshot-id pre-check never reaches a real database (see test_gp_last_good).
+os.environ["GP_LAST_GOOD_PATH"] = os.devnull + ".missing"
+os.environ["GP_LIVE_RETRY_SECONDS"] = "0"
+patch.object(web_app, "fetch_active_snapshot", side_effect=gp_public_data.GPPublicDataError("pre-check disabled")).start()
+
 
 def sample_page(name: str = "gps.html", snapshot: str = "published-one") -> dict[str, str]:
     return {"page_html": f'<!doctype html><a href="index.html?date=2026-10-19#news">브리프</a><a href="lp-notices.html">LP</a><main>{name}</main>', "snapshot_id": snapshot, "reporting_period": "2025Q4", "as_of_date": "2025-12-31", "source_sha256": "a" * 64}
@@ -98,7 +104,7 @@ def test_gp_outage_serves_bounded_stale_then_controlled_failure() -> None:
             assert client.get("/").status_code == 503
             health = client.get("/health.json")
             assert health.status_code == 503
-            assert health.get_json() == {"service": "gp", "status": "unavailable"}
+            assert health.get_json() == {"service": "gp", "status": "unavailable", "live_error": "network", "last_good": None}
             assert client.get("/assets/service.css").status_code == 200
 
 

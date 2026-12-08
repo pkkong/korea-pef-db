@@ -20,6 +20,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from services.shared.src.daily_news_common import GpAlias, load_gp_aliases, normalize_for_match  # noqa: E402
+from services.gp.src import gp_context_last_good  # noqa: E402
 
 
 # Retired legacy static LP export; used only when no Supabase contract is configured.
@@ -275,22 +276,60 @@ def with_retries(fetch, attempts: int = 3, delays: tuple[float, ...] = (3.0, 10.
     raise AssertionError("unreachable")
 
 
+LAST_GOOD_KIND = "lp_context"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Hydrate a temporary GP build DB from public LP notice context")
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--context-url", help="read a static context file instead of the LP Supabase contract")
+    parser.add_argument(
+        "--last-good",
+        type=Path,
+        help="previous good context file: reused when the read fails or is empty, refreshed after a good read",
+    )
     args = parser.parse_args(argv)
     supabase_url = os.environ.get("SUPABASE_URL", "")
     api_key = os.environ.get("SUPABASE_PUBLISHABLE_KEY") or os.environ.get("SUPABASE_ANON_KEY", "")
+    context_source = "live"
+    last_good_info = None
     try:
         if args.context_url or not (supabase_url and api_key):
             payload = with_retries(lambda: fetch_context(args.context_url or DEFAULT_LP_CONTEXT_URL))
         else:
             payload = with_retries(lambda: fetch_context_rpc(supabase_url, api_key))
+        if args.last_good and not payload.get("notices"):
+            raise GPLPContextError("LP public context has no notices")
+    except (OSError, ValueError, GPLPContextError) as exc:
+        if not args.last_good:
+            print(f"FAIL GP LP context: {exc}", file=sys.stderr)
+            return 1
+        try:
+            payload, last_good_info = gp_context_last_good.load(args.last_good, LAST_GOOD_KIND, _validate_payload)
+        except (ValueError, GPLPContextError) as fallback_error:
+            print(f"FAIL GP LP context: {exc}; {fallback_error}", file=sys.stderr)
+            return 1
+        context_source = "last_good"
+        print(
+            f"::warning::GP LP context read failed ({type(exc).__name__}); using previous good context read at "
+            f"{last_good_info['read_at']}",
+            file=sys.stderr,
+        )
+    try:
         result = hydrate_context(args.db, payload)
     except (OSError, ValueError, sqlite3.Error, GPLPContextError) as exc:
         print(f"FAIL GP LP context: {exc}", file=sys.stderr)
         return 1
+    if context_source == "live" and args.last_good:
+        try:
+            last_good_info = gp_context_last_good.save(
+                args.last_good, LAST_GOOD_KIND, payload, item_count=len(payload.get("notices", []))
+            )
+        except (OSError, ValueError) as exc:
+            print(f"::warning::GP LP context last-good copy not updated: {exc}", file=sys.stderr)
+    result = {**result, "context_source": context_source}
+    if last_good_info:
+        result["last_good"] = last_good_info
     print("gp_lp_context=" + json.dumps(result, ensure_ascii=False, sort_keys=True))
     return 0
 

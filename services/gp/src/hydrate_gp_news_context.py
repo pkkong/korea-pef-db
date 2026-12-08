@@ -32,6 +32,7 @@ from services.shared.src.daily_news_common import (  # noqa: E402
     normalize_for_match,
     normalize_url,
 )
+from services.gp.src import gp_context_last_good  # noqa: E402
 
 
 DEFAULT_ARCHIVE_URL = "https://pkkong.github.io/kpef-newsletter/archive.json"
@@ -353,18 +354,65 @@ def with_retries(fetch, attempts: int = 3, delays: tuple[float, ...] = (3.0, 10.
     raise AssertionError("unreachable")
 
 
+LAST_GOOD_KIND = "news_archive"
+
+
+def _validate_archive(payload: object) -> list[dict[str, object]]:
+    if not isinstance(payload, list):
+        raise GPNewsContextError("Published newsletter archive is not a list")
+    archive = [row for row in payload if isinstance(row, dict)]
+    if not any(isinstance(issue.get("articles"), list) and issue["articles"] for issue in archive):
+        raise GPNewsContextError("Published newsletter archive has no articles")
+    return archive
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Hydrate a temporary GP build DB from the published newsletter archive")
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--archive-url", default=DEFAULT_ARCHIVE_URL)
     parser.add_argument("--max-issues", type=int, default=30)
+    parser.add_argument(
+        "--last-good",
+        type=Path,
+        help="previous good archive file: reused when the read fails or is empty, refreshed after a good read",
+    )
     args = parser.parse_args(argv)
+    max_issues = max(args.max_issues, 1)
+    context_source = "live"
+    last_good_info = None
     try:
         archive = with_retries(lambda: fetch_archive(args.archive_url))
-        result = hydrate_archive(args.db, archive, max_issues=max(args.max_issues, 1))
+        if args.last_good:
+            archive = _validate_archive(archive)
+    except (OSError, ValueError, GPNewsContextError) as exc:
+        if not args.last_good:
+            print(f"FAIL GP news context: {exc}", file=sys.stderr)
+            return 1
+        try:
+            archive, last_good_info = gp_context_last_good.load(args.last_good, LAST_GOOD_KIND, _validate_archive)
+        except (ValueError, GPNewsContextError) as fallback_error:
+            print(f"FAIL GP news context: {exc}; {fallback_error}", file=sys.stderr)
+            return 1
+        context_source = "last_good"
+        print(
+            f"::warning::GP news context read failed ({type(exc).__name__}); using previous good archive read at "
+            f"{last_good_info['read_at']}",
+            file=sys.stderr,
+        )
+    try:
+        result = hydrate_archive(args.db, archive, max_issues=max_issues)
     except (OSError, ValueError, sqlite3.Error, GPNewsContextError) as exc:
         print(f"FAIL GP news context: {exc}", file=sys.stderr)
         return 1
+    if context_source == "live" and args.last_good:
+        try:
+            kept = archive[:max_issues]
+            last_good_info = gp_context_last_good.save(args.last_good, LAST_GOOD_KIND, kept, item_count=len(kept))
+        except (OSError, ValueError) as exc:
+            print(f"::warning::GP news context last-good copy not updated: {exc}", file=sys.stderr)
+    result = {**result, "context_source": context_source}
+    if last_good_info:
+        result["last_good"] = last_good_info
     print("gp_news_context=" + json.dumps(result, ensure_ascii=False, sort_keys=True))
     return 0
 

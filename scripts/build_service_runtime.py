@@ -9,10 +9,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {
     'newsletter': ('app.py', 'index.py', 'newsletter_data.py', 'newsletter_ui.py', 'requirements.txt', 'vercel.json'),
-    'lp': ('app.py', 'lp_program_data.py', 'requirements.txt', 'vercel.json'),
-    'gp': ('app.py', 'index.py', 'gp_public_data.py', 'navigation.py', 'requirements.txt', 'vercel.json'),
+    'lp': ('app.py', 'lp_program_data.py', 'lp_last_good.py', 'requirements.txt', 'vercel.json'),
+    'gp': ('app.py', 'index.py', 'gp_public_data.py', 'gp_last_good.py', 'navigation.py', 'requirements.txt', 'vercel.json'),
 }
 DATA_PACK = 'gp_ranking_datapack_2025YE.xlsx'
+# Optional last verified public copy, written by `<service>_last_good.py build`
+# before packaging. It is included only when present; it holds public pages only.
+LAST_GOOD = {
+    'lp': 'last_good/lp-public-last-good.json.gz',
+    'gp': 'last_good/gp-public-last-good.json.gz',
+}
 
 
 def validate_data_pack(path: Path) -> None:
@@ -35,6 +41,10 @@ def build(service: str, output: Path, gp_data_pack: Path | None = None) -> Path:
     for name in FILES[service]:
         shutil.copyfile(ROOT / 'services' / service / 'web' / name, web / name)
     shutil.copyfile(ROOT / 'services/shared/web/service_assets.py', web / 'service_assets.py')
+    last_good = ROOT / 'services' / service / 'web' / LAST_GOOD[service] if service in LAST_GOOD else None
+    if last_good and last_good.is_file():
+        (web / 'last_good').mkdir()
+        shutil.copyfile(last_good, web / LAST_GOOD[service])
     if service == 'gp':
         source = gp_data_pack or ROOT / 'services/gp/web/downloads' / DATA_PACK
         validate_data_pack(source)
