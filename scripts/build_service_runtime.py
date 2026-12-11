@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = {
     'newsletter': ('app.py', 'index.py', 'newsletter_data.py', 'newsletter_ui.py', 'requirements.txt', 'vercel.json'),
     'lp': ('app.py', 'lp_program_data.py', 'lp_last_good.py', 'requirements.txt', 'vercel.json'),
-    'gp': ('app.py', 'index.py', 'gp_public_data.py', 'gp_last_good.py', 'navigation.py', 'requirements.txt', 'vercel.json'),
+    'gp': ('app.py', 'index.py', 'gp_public_data.py', 'gp_last_good.py', 'gp_fund_supplement.py', 'navigation.py', 'requirements.txt', 'vercel.json'),
 }
 DATA_PACK = 'gp_ranking_datapack_2025YE.xlsx'
 # Optional last verified public copy, written by `<service>_last_good.py build`
@@ -45,6 +45,11 @@ def build(service: str, output: Path, gp_data_pack: Path | None = None) -> Path:
     if last_good and last_good.is_file():
         (web / 'last_good').mkdir()
         shutil.copyfile(last_good, web / LAST_GOOD[service])
+    # funds.html for the packaged GP snapshot (gp_fund_supplement.py); the
+    # runtime serves it only when it matches that snapshot.
+    supplement = ROOT / 'services/gp/web/last_good/gp-fund-supplement.json.gz'
+    if service == 'gp' and supplement.is_file() and (web / LAST_GOOD['gp']).is_file():
+        shutil.copyfile(supplement, web / 'last_good' / supplement.name)
     if service == 'gp':
         source = gp_data_pack or ROOT / 'services/gp/web/downloads' / DATA_PACK
         validate_data_pack(source)

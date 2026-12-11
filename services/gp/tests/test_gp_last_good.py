@@ -208,7 +208,7 @@ class GPLastGoodRuntimeTests(unittest.TestCase):
         self.package()
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory)
-            for name in ("app.py", "index.py", "gp_public_data.py", "gp_last_good.py", "navigation.py"):
+            for name in ("app.py", "index.py", "gp_public_data.py", "gp_last_good.py", "gp_fund_supplement.py", "navigation.py"):
                 shutil.copy(ROOT / "services/gp/web" / name, target / name)
             shutil.copy(ROOT / "services/shared/web/service_assets.py", target / "service_assets.py")
             (target / "last_good").mkdir()

@@ -11,7 +11,7 @@ _HREF = re.compile(r"(?P<prefix>\bhref\s*=\s*)(?P<quote>[\"'])(?P<url>.*?)(?P=qu
 _ASSET_TAG = re.compile(r"<(?:link|script)\b[^>]*>", re.IGNORECASE)
 _ASSET_URL = re.compile(r"(?P<prefix>\b(?:href|src)\s*=\s*)(?P<quote>[\"'])(?P<url>.*?)(?P=quote)", re.IGNORECASE | re.DOTALL)
 _LOCAL_ASSETS = {"assets/service.css", "static/service.css", "assets/service.js", "apple-touch-icon.png", "favicon.ico", "site.webmanifest"}
-_GP_PAGE = re.compile(r"(?:gps|market|gp-\d+|person-\d+)\.html")
+_GP_PAGE = re.compile(r"(?:gps|market|funds|gp-\d+|person-\d+)\.html")
 _DEFAULT_NEWSLETTER = "https://kpef-newsletter.vercel.app"
 _DEFAULT_LP = "https://kpef-lp.vercel.app"
 _DEFAULT_GP = "https://kpef-gp.vercel.app"

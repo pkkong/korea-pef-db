@@ -13,10 +13,12 @@ from flask import Flask, Response, jsonify, request, send_file
 if __package__:
     from .gp_public_data import GPPageNotFound, GPPublicDataError, fetch_active_gp_page, fetch_active_snapshot
     from .gp_last_good import describe as describe_last_good, load_last_good
+    from .gp_fund_supplement import PAGE_NAME as FUND_PAGE, add_fund_tab, describe as describe_fund_supplement, load_supplement
     from .navigation import rewrite_gp_navigation
 else:
     from gp_public_data import GPPageNotFound, GPPublicDataError, fetch_active_gp_page, fetch_active_snapshot
     from gp_last_good import describe as describe_last_good, load_last_good
+    from gp_fund_supplement import PAGE_NAME as FUND_PAGE, add_fund_tab, describe as describe_fund_supplement, load_supplement
     from navigation import rewrite_gp_navigation
 
 try:
@@ -78,11 +80,18 @@ def _error_code(error: BaseException) -> str:
 
 def _packaged_page(snapshot: dict, page_name: str, cache_status: str) -> dict[str, str]:
     entry = snapshot["pages"].get(page_name)
+    page_source = "snapshot"
+    if entry is None and page_name == FUND_PAGE:
+        # funds.html built from the same FSS source for this exact snapshot.
+        supplement = load_supplement(snapshot)
+        if supplement:
+            entry, page_source = supplement["page"], "fund_supplement"
     if entry is None:
         # The packaged copy is the complete page set of its snapshot.
         raise GPPageNotFound(f"Verified GP snapshot is missing {page_name}")
     return {
         "page_html": rewrite_gp_navigation(entry["html"]),
+        "page_source": page_source,
         "snapshot_id": snapshot["snapshot_id"],
         "reporting_period": snapshot.get("reporting_period", ""),
         "as_of_date": snapshot.get("as_of_date", ""),
@@ -124,7 +133,8 @@ def _reuse_for_live_snapshot(cached_pages: dict, page_name: str) -> dict[str, st
         return _remember(cached_pages, page_name, dict(cached))
     if packaged and packaged["snapshot_id"] == live["snapshot_id"]:
         page = _packaged_page(packaged, page_name, "fresh")
-        page["page_source"] = "package"
+        if page.get("page_source") != "fund_supplement":
+            page["page_source"] = "package"
         return _remember(cached_pages, page_name, page)
     return None
 
@@ -173,7 +183,14 @@ def gp_public_page(page_name: str):
         return Response("GP 정보를 찾을 수 없습니다.", status=404, content_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=300"})
     except (GPPublicDataError, OSError, TimeoutError, UnicodeDecodeError, ValueError):
         return Response("GP 정보를 잠시 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.", status=503, content_type="text/plain; charset=utf-8", headers={"Retry-After": "60", "Cache-Control": "no-store"})
+    page_html = page["page_html"]
+    if page_name != FUND_PAGE:
+        supplement = load_supplement(load_last_good())
+        if supplement and page.get("snapshot_id") == supplement["base_snapshot_id"]:
+            page_html = add_fund_tab(page_html)
     headers = _cache_headers("text/html; charset=utf-8")
+    if page.get("page_source") == "fund_supplement":
+        headers["X-GP-Page-Source"] = "fss-fund-supplement"
     headers["X-GP-Data-Source"] = "last-good-snapshot" if page.get("cache_status") == "last_good" else "supabase-public-snapshot"
     headers["X-GP-Snapshot-Id"] = page.get("snapshot_id", "")
     headers["X-GP-Reporting-Period"] = page.get("reporting_period", "")
@@ -181,7 +198,7 @@ def gp_public_page(page_name: str):
     headers["X-GP-Last-Success-At"] = page.get("last_success_at", "")
     if page.get("cache_status") in {"stale", "last_good"}:
         headers["Cache-Control"] = "no-store"
-    return Response(page["page_html"], headers=headers)
+    return Response(page_html, headers=headers)
 
 
 @app.get("/market")
@@ -284,6 +301,7 @@ def health_json():
         "last_success_at": page.get("last_success_at", ""),
         "live_error": None if cache_status == "fresh" else _GP_LIVE_STATE["error"],
         "last_good": packaged,
+        "fund_supplement": describe_fund_supplement(load_supplement(load_last_good())),
     }
     if cache_status == "last_good":
         body["publication"] = packaged

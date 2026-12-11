@@ -7,6 +7,11 @@ on:
         description: "Successful main-branch public recovery run ID (optional)"
         type: string
         required: false
+      fund_supplement:
+        description: "Package funds.html for the verified snapshot from the versioned FSS raw files (no new publication)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   actions: read
@@ -42,7 +47,7 @@ jobs:
           npm install --global vercel@64.5.0
       - name: Verify own service contracts
         run: |
-          python3 scripts/run_regression_tests.py services/gp/tests/test_gp_web_runtime.py services/gp/tests/test_gp_last_good.py
+          python3 scripts/run_regression_tests.py services/gp/tests/test_gp_web_runtime.py services/gp/tests/test_gp_last_good.py services/gp/tests/test_gp_fund_supplement.py
       - name: Prepare the verified public copy
         env:
           RECOVERY_RUN_ID: ${{ inputs.recovery_run_id }}
@@ -61,5 +66,45 @@ jobs:
             python3 services/gp/web/gp_last_good.py build --output "$copy"
           fi
           python3 services/gp/web/gp_last_good.py check --path "$copy"
+      # Read-only: rebuilds fund_master from the committed FSS raw files and
+      # stops unless their hash and period match the verified snapshot.
+      - name: Build the FSS fund directory for the verified copy
+        if: inputs.fund_supplement
+        shell: bash
+        run: |
+          work="$RUNNER_TEMP/fss"
+          mkdir -p "$work/exports"
+          python3 scripts/check_fss_raw_sources.py --db "$work/private_equity.db" --no-db-check
+          python3 scripts/ingest_fss_pef.py --db "$work/private_equity.db" rebuild
+          if ! python3 scripts/apply_gp_alias_merges.py --db "$work/private_equity.db" --rules data/gp_alias_merge_rules.csv; then
+            echo "::warning::GP alias merge needs review. Fund rows still come from the verified FSS source."
+          fi
+          python3 scripts/build_fund_master.py --db "$work/private_equity.db" --out "$work/exports"
+          python3 services/gp/src/build_gp_fund_supplement.py \
+            --db "$work/private_equity.db" \
+            --date "$(TZ=Asia/Seoul date +%F)"
       - name: Deploy and verify own service
         run: python3 scripts/deploy_service_runtime.py --service gp
+      - name: Verify the packaged fund directory
+        if: inputs.fund_supplement
+        run: |
+          python3 - <<'PYCODE'
+          import json,os,re,time,urllib.request
+          base=os.environ['GP_PUBLIC_URL'].rstrip('/')
+          for attempt in range(6):
+              try:
+                  with urllib.request.urlopen(base+'/funds.html',timeout=30) as response:
+                      assert response.headers.get('X-GP-Page-Source')=='fss-fund-supplement'
+                      body=response.read().decode()
+                  assert all(m in body for m in ('id="fundSearch"','id="fundList"','>FUND<'))
+                  with urllib.request.urlopen(base+'/gps.html',timeout=30) as response:
+                      assert response.read().decode().count('href="/funds.html">FUND<')==1
+                  with urllib.request.urlopen(base+'/health.json?refresh=1',timeout=30) as response:
+                      health=json.load(response)
+                  assert health['fund_supplement']['base_snapshot_id']==health['snapshot_id']
+                  print(json.dumps(health['fund_supplement']))
+                  break
+              except Exception:
+                  if attempt==5: raise
+                  time.sleep(10)
+          PYCODE
