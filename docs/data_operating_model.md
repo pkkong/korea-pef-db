@@ -90,8 +90,8 @@ Renderer는 public read model을 HTML로 표현하는 역할만 한다.
 
 | 발행 서비스 | public contract | 사용하는 서비스 | 허용된 역할 |
 | --- | --- | --- | --- |
-| Brief | `archive.json` / Supabase newsletter public read model의 entity link | LP, GP | 관련 뉴스 링크와 기사 출처 표시. LP는 `newsletter_public_issue_articles`에서 선정 결과 보도 후보를 찾는 데도 쓴다(내부 검토용, 공개 화면 직접 반영 없음) |
-| LP | Supabase RPC `lp_public_notice_context()` (`lp-public-notice-context-v1`, 공식 선정 결과만. LP 발행 때 `program_state.data.public_notice_context`로 저장) | GP | GP 프로필의 LP 선정 이력 표시(`hydrate_gp_lp_context.py`). 옛 `lp-notices.json` 정적 파일은 Supabase 설정이 없을 때만 쓰는 fallback |
+| Brief | `archive.json` / Supabase newsletter public read model의 entity link. 기사별 확인된 링크 `gpProfileLinks`·`lpProfileLinks`·`programLinks`(read model 열 `profile_links`, E-3) | LP, GP | 관련 뉴스 링크와 기사 출처 표시. LP 기관·출자사업 페이지의 `관련 브리프`는 저장된 링크(LP 주소·ID 일치)만 뒤집어 쓰고 이름으로 다시 추정하지 않는다(`lp_brief_links.py`). GP는 링크 ID가 자기 운용사 ID와 맞을 때 우선 연결한다. LP는 `newsletter_public_issue_articles`에서 선정 결과 보도 후보를 찾는 데도 쓴다(내부 검토용, 공개 화면 직접 반영 없음) |
+| LP | Supabase RPC `lp_public_notice_context()` (`lp-public-notice-context-v1`. `notices`는 공식 선정 결과만. E-3부터 `programs`(공개 사업 전체의 공식 단계 날짜·연도·범위·선정 운용사)와 `institutions`(기관 페이지 목록)를 함께 둔다. LP 발행 때 `program_state.data.public_notice_context`로 저장) | GP, Brief | GP 프로필의 LP 선정 이력 표시(`hydrate_gp_lp_context.py`, `notices`만 읽음). Brief는 기관 페이지가 있는 LP 태그만 링크하고, 기사 하나가 한 기관·서술된 단계·날짜(공식 단계 -2~+21일)·서술 연도·크레딧/VC 범위·선정 운용사와 모두 맞는 사업이 정확히 하나일 때만 출자사업 상세를 연결한다. `programs`가 없던 이전 발행본은 `notices`의 공고일·결과일만 쓴다. 옛 `lp-notices.json` 정적 파일은 Supabase 설정이 없을 때만 쓰는 fallback |
 | GP | Supabase GP public snapshot/page artifact. LP는 게시 스냅샷의 `gp-<id>.html` 경로와 `<h1>` 운용사명을 읽는다. Brief는 게시 스냅샷 `gps.html`의 `gp-card` `data-name`(공개 운용사명)·`data-url`(`gp-<id>.html`)·`data-active`를 읽는다(공개 키, 읽기 전용) | Brief, LP | GP profile URL과 공개 프로필 정보 연결. LP는 GP master ID 또는 정규화한 이름이 하나로 맞을 때만 `GP 프로필` 링크를 단다. Brief는 기사 표시용 GP 태그를 만든다(`newsletter_entity_tags.py`: 운용 중이거나 프로필이 있는 운용사 + 검토된 별칭 `news_gp_alias_overrides.csv`). 기사 선별·섹션 분류에는 쓰지 않는다 |
 | LP | 저장소의 LP 기관 마스터 `data/lp_institutions.csv`(기관 코드·이름·별칭) | Brief | Brief 기사 표시용 LP 태그(+ `news_lp_alias_overrides.csv` 언론 약칭). 네트워크 읽기가 없다. 기관 코드는 LP 기관 페이지 `institution-<code>.html`과 같은 값이다 |
 
@@ -108,9 +108,9 @@ Renderer는 public read model을 HTML로 표현하는 역할만 한다.
 | 읽는 쪽 ← 상대 | 읽는 것 | 상대 장애 시 동작 | 확인 테스트 |
 | --- | --- | --- | --- |
 | Brief ← GP | `gps.html` 운용사 목록(GP 태그) | GP 태그만 직전 아카이브 값을 유지하고 LP 태그·발행은 계속. 경고 출력 | `test_newsletter_entity_tags.FailureIsolation` |
-| Brief ← LP | 저장소 `data/lp_institutions.csv` | 네트워크 의존 없음. 파일이 깨지면 LP 태그만 직전 값 유지 | 같은 테스트 |
+| Brief ← LP | 저장소 `data/lp_institutions.csv`(태그), RPC `lp_public_notice_context()`(기관·출자사업 링크) | 태그는 네트워크 의존 없음. 파일이 깨지면 LP 태그만 직전 값 유지. RPC 장애면 LP 기관·출자사업 링크만 직전 아카이브 값을 유지(없으면 이름 태그만) | 같은 테스트, `test_newsletter_profile_links.LinkFailureIsolation` |
 | LP ← GP | 게시 GP 프로필 목록(`gp-<id>.html`, `<h1>`) | 직전 LP 발행에 저장한 `gp_profile_contract`로 링크 유지. 발행 계속 | `test_lp_program_publish.GpProfileContract` |
-| LP ← Brief | 주간 보도 결과 후보(별도 workflow) | 후보 workflow만 실패. LP 수집·발행과 무관(공개 반영은 사람이 검토한 `data/lp_reported_results.json`) | — |
+| LP ← Brief | 주간 보도 결과 후보(별도 workflow). 게시 아카이브 `archive.json`의 링크(`관련 브리프`, `LP_BRIEF_ARCHIVE_URL`로 켬) | 후보 workflow만 실패. LP 수집·발행과 무관(공개 반영은 사람이 검토한 `data/lp_reported_results.json`). 아카이브 읽기 실패면 직전 발행에 저장한 `brief_context`를 그대로 쓴다 | `test_lp_brief_links.PublisherIsolation` |
 | GP ← LP | RPC `lp_public_notice_context()` | 네트워크 오류는 3회 재시도. 그래도 실패하면 해당 단계만 실패(continue-on-error)하고 GP 배포는 계속되지만, 그 배포의 프로필에서는 LP 선정 이력이 빠진다. GP 배포는 수동 실행이라 실행 화면에서 경고를 확인하고 다시 돌린다 | `test_hydrate_gp_lp_context.ContractReadRetries` |
 | GP ← Brief | 게시 아카이브 `archive.json` | 위와 같다(관련 뉴스가 빠진 채 배포될 수 있음) | `test_hydrate_gp_news_context.ContractReadRetries` |
 

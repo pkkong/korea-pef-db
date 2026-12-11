@@ -15,6 +15,14 @@ Sources (docs/data_operating_model.md):
 - LP: the repository's LP institution master ``data/lp_institutions.csv`` plus
   ``services/newsletter/data/news_lp_alias_overrides.csv``. No network.
 
+Profile links (E-3): a tag links to the sibling service only when its
+identity is unique -- a GP directory card with one ``gp-<id>.html`` profile, or
+an LP institution whose page the published LP context lists. A Brief article
+links to an LP program detail only when its single LP, its stage wording and
+its date line up with exactly one official program stage in the published LP
+context (``lp_public_notice_context()``, public key, read-only). Ambiguous
+names keep their tag text and get no link.
+
 Failure isolation: each source loads on its own. If one fails, articles keep
 the tags of that kind they had in the previous archive, the other kind is still
 tagged, and the Brief build never stops because of tagging.
@@ -27,6 +35,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from html import unescape
 from pathlib import Path
 from typing import Callable, Iterable
@@ -52,6 +61,7 @@ GP_DIRECTORY_ACTIVE_RE = re.compile(r'\bdata-active="1"')
 def parse_gp_directory(page_html: str) -> list[tuple[str, str, bool, bool]]:
     """(ref, public name, has profile page, active) for every directory card."""
     entries: dict[str, tuple[str, str, bool, bool]] = {}
+    profile_ids: dict[str, set[str]] = {}
     for match in GP_DIRECTORY_CARD_RE.finditer(page_html or ""):
         attrs = match.group(1)
         name_match = GP_DIRECTORY_NAME_RE.search(attrs)
@@ -63,9 +73,14 @@ def parse_gp_directory(page_html: str) -> list[tuple[str, str, bool, bool]]:
         url_match = GP_DIRECTORY_URL_RE.search(attrs)
         active = bool(GP_DIRECTORY_ACTIVE_RE.search(attrs))
         if url_match:
+            profile_ids.setdefault(name, set()).add(url_match.group(1))
             entries[name] = (f"gp:{url_match.group(1)}", name, True, active)
         elif name not in entries:
             entries[name] = (f"gp-name:{hashlib.sha1(name.encode('utf-8')).hexdigest()[:10]}", name, False, active)
+    for name, ids in profile_ids.items():
+        if len(ids) > 1:
+            # Two profiles share one public name: tag the name, link neither.
+            entries[name] = (f"gp-name:{hashlib.sha1(name.encode('utf-8')).hexdigest()[:10]}", name, False, entries[name][3])
     return list(entries.values())
 
 
@@ -89,6 +104,218 @@ def fetch_gp_directory_html(timeout: int = 30) -> str:
     if not isinstance(pages, list) or not pages or not pages[0].get("page_html"):
         raise LookupError("no_gp_directory_page")
     return str(pages[0]["page_html"])
+
+
+# --- LP public context (LP -> Brief links) ---------------------------------
+
+LP_CONTEXT_VERSION = "lp-public-notice-context-v1"
+
+
+def public_base_url(name: str, default: str) -> str:
+    return (os.environ.get(name) or default).rstrip("/")
+
+
+def gp_public_url() -> str:
+    return public_base_url("GP_PUBLIC_URL", "https://kpef-gp.vercel.app")
+
+
+def lp_public_url() -> str:
+    return public_base_url("LP_PUBLIC_URL", "https://kpef-lp.vercel.app")
+
+
+def fetch_lp_public_context(timeout: int = 30) -> dict[str, object]:
+    """The published LP context (``lp_public_notice_context()``), read-only."""
+    base_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    key = os.environ.get("SUPABASE_PUBLISHABLE_KEY") or os.environ.get("SUPABASE_ANON_KEY")
+    if not base_url or not key:
+        raise LookupError("no_credentials")
+    request = Request(
+        f"{base_url}/rest/v1/rpc/lp_public_notice_context",
+        data=b"{}",
+        headers={"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                 "Accept": "application/json"},
+        method="POST",
+    )
+    with urlopen(request, timeout=timeout) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not isinstance(payload, dict) or payload.get("schemaVersion") != LP_CONTEXT_VERSION:
+        raise LookupError("invalid_lp_context")
+    return payload
+
+
+# Stage families an article and an official program stage can share.
+STAGE_RECRUITMENT = "recruitment"
+STAGE_SHORTLIST = "shortlist"
+STAGE_SELECTION = "selection"
+STAGE_LABELS = {STAGE_RECRUITMENT: "모집 공고", STAGE_SHORTLIST: "중간 심사", STAGE_SELECTION: "선정 결과"}
+
+
+@dataclass(frozen=True)
+class ProgramRef:
+    program_id: str
+    lp_code: str
+    name: str
+    url: str
+    year: str
+    credit: bool
+    mixed: bool
+    stages: tuple[tuple[str, str], ...]  # (stage family, YYYY-MM-DD)
+    selected_keys: frozenset[str] = frozenset()
+
+
+@dataclass
+class LpLinkContext:
+    pages: dict[str, str] = field(default_factory=dict)  # institution code -> page URL
+    programs: list[ProgramRef] = field(default_factory=list)
+
+
+_ID_RE = re.compile(r"[a-z0-9_-]+")
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_YEAR_RE = re.compile(r"(20\d{2})\s*년")
+
+
+def _program_year(*texts: str) -> str:
+    for text in texts:
+        match = _YEAR_RE.search(str(text or ""))
+        if match:
+            return match.group(1)
+    return ""
+
+
+def parse_lp_context(payload: dict[str, object], base_url: str | None = None) -> LpLinkContext:
+    """Institution pages and program stages from the published LP context.
+
+    ``programs`` (all published programs) is preferred. A context published
+    before that field existed still lists official selections in ``notices``:
+    those give the recruitment and result dates of selected programs only.
+    """
+    base = (base_url or lp_public_url()).rstrip("/")
+    context = LpLinkContext()
+    rows = payload.get("programs") if isinstance(payload.get("programs"), list) else None
+    from_notices = rows is None
+    if from_notices:
+        rows = payload.get("notices") if isinstance(payload.get("notices"), list) else []
+    seen: set[str] = set()
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        program_id = str(row.get("id") or row.get("noticeId") or "").strip()
+        code = str(row.get("lpCode") or "").strip()
+        if not _ID_RE.fullmatch(program_id) or not _ID_RE.fullmatch(code) or program_id in seen:
+            continue
+        seen.add(program_id)
+        context.pages.setdefault(code, f"{base}/institution-{code}.html")
+        if from_notices:
+            stages = [(STAGE_RECRUITMENT, str(row.get("announcedDate") or "")),
+                      (STAGE_SELECTION, str(row.get("eventDate") or ""))]
+        else:
+            stages = [(str(item.get("stage") or ""), str(item.get("date") or ""))
+                      for item in row.get("stages") or [] if isinstance(item, dict)]
+        stages = [(stage, day[:10]) for stage, day in stages
+                  if stage in STAGE_LABELS and _DATE_RE.fullmatch(day[:10])]
+        title = str(row.get("title") or "")
+        name = " ".join(str(row.get("programName") or title).split())
+        scope = str(row.get("assetScope") or row.get("assetClass") or "")
+        if not stages or not name:
+            continue
+        context.programs.append(ProgramRef(
+            program_id=program_id,
+            lp_code=code,
+            name=name,
+            url=f"{base}/program-{program_id}.html",
+            year=str(row.get("year") or "") or _program_year(title, name) or min(day for _, day in stages)[:4],
+            credit=scope == "크레딧" or bool(re.search(r"크레딧|credit|인수금융|대출", f"{title} {name}", re.IGNORECASE)),
+            mixed=scope == "PE·VC",
+            stages=tuple(stages),
+            selected_keys=frozenset(compact_key(n) for n in row.get("selectedGpNames") or [] if compact_key(str(n))),
+        ))
+    for row in payload.get("institutions") or []:
+        code = str(row.get("lpCode") or "").strip() if isinstance(row, dict) else ""
+        if _ID_RE.fullmatch(code):
+            context.pages.setdefault(code, f"{base}/institution-{code}.html")
+    return context
+
+
+# Article wording for a program stage. Recruitment words alone are common in
+# policy news, so every stage also needs a mandate word (PROGRAM_WORD_RE).
+PROGRAM_WORD_RE = re.compile(
+    r"위탁\s*운용사|운용사\s*선정|GP\s*선정|출자\s*사업|출자\s*공고|블라인드\s*펀드|콘테스트|숏리스트|우선\s*협상"
+    r"|(?:정시|수시)\s*출자|위탁\s*운용",
+    re.IGNORECASE,
+)
+SHORTLIST_WORD_RE = re.compile(r"숏리스트|1차\s*(?:심사|관문|통과)|우선\s*협상|압축|PT\s*대상|현장\s*실사|서류\s*심사")
+SELECTION_WORD_RE = re.compile(
+    r"최종\s*선정|선정\s*(?:결과|완료)|선정(?:했|됐|되었|하였)|선정$|낙점|뽑았|뽑혔|품었|따냈|확정"
+    r"|(?:곳|개사|개\s*운용사|운용사)\s*(?:을|를)?\s*선정"
+)
+SELECTION_PLAN_RE = re.compile(r"선정\s*(?:계획|공고|절차|착수|예정|일정|나선|나섰|추진)")
+RECRUITMENT_WORD_RE = re.compile(r"모집|공고|접수|출자\s*사업\s*(?:착수|시작|개시)|선정\s*(?:계획|절차|착수|나선|나섰)")
+CREDIT_WORD_RE = re.compile(r"크레딧|credit|사모\s*대출|인수\s*금융|메자닌|대출\s*펀드", re.IGNORECASE)
+VC_ONLY_WORD_RE = re.compile(r"벤처|(?<![A-Za-z])VC(?![A-Za-z])")
+PE_WORD_RE = re.compile(r"(?<![A-Za-z])PEF?(?![A-Za-z])|사모|블라인드|바이아웃|프라이빗\s*에[쿼퀴]티", re.IGNORECASE)
+# The article appears within this many days after the official stage, or a
+# couple of days before it when the press reports a result the day earlier.
+STAGE_WINDOW_AFTER = 21
+STAGE_WINDOW_BEFORE = 2
+
+
+def article_stage(text: str) -> str:
+    if not PROGRAM_WORD_RE.search(text):
+        return ""
+    if SHORTLIST_WORD_RE.search(text):
+        return STAGE_SHORTLIST
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if any(SELECTION_WORD_RE.search(line) and not SELECTION_PLAN_RE.search(line) for line in lines):
+        return STAGE_SELECTION
+    if RECRUITMENT_WORD_RE.search(text):
+        return STAGE_RECRUITMENT
+    return ""
+
+
+def match_program(
+    text: str,
+    report_date: str,
+    lp_codes: list[str],
+    gp_names: list[str],
+    context: LpLinkContext | None,
+) -> ProgramRef | None:
+    """The one official program stage an article reports, or None.
+
+    Needs one linked LP, a stage the wording states, an official stage of that
+    family dated close to the article, a matching year when one is written,
+    consistent credit/VC scope and, for results, no selected-manager conflict.
+    Two or more candidates mean no link: the Brief never guesses.
+    """
+    if context is None or len(lp_codes) != 1 or not _DATE_RE.fullmatch(str(report_date or "")[:10]):
+        return None
+    stage = article_stage(text)
+    if not stage:
+        return None
+    day = date.fromisoformat(str(report_date)[:10])
+    years = set(_YEAR_RE.findall(text))
+    credit = bool(CREDIT_WORD_RE.search(text))
+    vc_only = bool(VC_ONLY_WORD_RE.search(text)) and not PE_WORD_RE.search(text)
+    gp_keys = {compact_key(name) for name in gp_names if compact_key(name)}
+    candidates: list[ProgramRef] = []
+    for program in context.programs:
+        if program.lp_code != lp_codes[0]:
+            continue
+        if years and program.year not in years:
+            continue
+        if credit != program.credit or (vc_only and not program.mixed):
+            continue
+        if not any(
+            family == stage
+            and date.fromisoformat(stage_day) - timedelta(days=STAGE_WINDOW_BEFORE)
+            <= day
+            <= date.fromisoformat(stage_day) + timedelta(days=STAGE_WINDOW_AFTER)
+            for family, stage_day in program.stages
+        ):
+            continue
+        if stage == STAGE_SELECTION and gp_keys and program.selected_keys and not gp_keys & program.selected_keys:
+            continue
+        candidates.append(program)
+    return candidates[0] if len(candidates) == 1 else None
 
 
 # --- Matching --------------------------------------------------------------
@@ -155,6 +382,7 @@ class EntityAlias:
 class TagCatalog:
     aliases: list[EntityAlias] = field(default_factory=list)
     status: dict[str, str] = field(default_factory=dict)
+    lp_context: LpLinkContext | None = None
 
     def available(self, kind: str) -> bool:
         return self.status.get(kind, "").startswith("ok")
@@ -265,9 +493,19 @@ def load_catalog(
     lp_institutions: Path = LP_INSTITUTIONS_CSV,
     lp_overrides: Path = LP_ALIAS_OVERRIDES,
     gp_overrides: Path = GP_ALIAS_OVERRIDES,
+    fetch_lp_context: Callable[[], dict[str, object]] = fetch_lp_public_context,
 ) -> TagCatalog:
     """Load both sources independently; a failure in one never stops the other."""
     catalog = TagCatalog()
+    try:
+        catalog.lp_context = parse_lp_context(fetch_lp_context())
+        if not catalog.lp_context.pages:
+            raise LookupError("empty_lp_context")
+        catalog.status["LP_LINKS"] = f"ok:{len(catalog.lp_context.pages)}:{len(catalog.lp_context.programs)}"
+    except Exception as exc:  # noqa: BLE001 - links are optional
+        reason = str(exc) if isinstance(exc, LookupError) else type(exc).__name__
+        catalog.status["LP_LINKS"] = f"unavailable:{reason}"
+        catalog.lp_context = None
     lp_aliases: list[EntityAlias] = []
     try:
         lp_aliases = load_lp_aliases(lp_institutions, lp_overrides)
@@ -297,8 +535,9 @@ def _is_prior_role(text: str, start: int, end: int) -> bool:
     return bool(PRIOR_ROLE_BEFORE_RE.search(text[max(0, start - 3):start]) or PRIOR_ROLE_AFTER_RE.search(text[end:end + 8]))
 
 
-def tag_text(title: str, summary: str, catalog: TagCatalog) -> dict[str, list[str]]:
-    """GP and LP names an article is about, in order of first mention."""
+def tag_text(title: str, summary: str, catalog: TagCatalog, report_date: str = "") -> dict[str, list]:
+    """GP and LP names an article is about, in order of first mention, and the
+    profile/program links of the names whose identity is unique."""
     text = f"{title or ''}\n{summary or ''}"
     hits: list[tuple[int, int, EntityAlias]] = []
     for alias in catalog.aliases:
@@ -318,6 +557,13 @@ def tag_text(title: str, summary: str, catalog: TagCatalog) -> dict[str, list[st
             for o_start, o_end, other in hits
         )
     ]
+    # One span read as two different entities of a kind is ambiguous: no link.
+    ambiguous = {
+        alias.ref
+        for start, end, alias in kept
+        for o_start, o_end, other in kept
+        if other.ref != alias.ref and other.kind == alias.kind and (o_start, o_end) == (start, end)
+    }
     first_seen: dict[str, tuple[int, EntityAlias]] = {}
     for start, _, alias in kept:
         if alias.ref not in first_seen or start < first_seen[alias.ref][0]:
@@ -326,7 +572,49 @@ def tag_text(title: str, summary: str, catalog: TagCatalog) -> dict[str, list[st
     lp_names = list(dict.fromkeys(a.name for _, a in ordered if a.kind == "LP"))[:MAX_LP_TAGS]
     lp_keys = {compact_key(name) for name in lp_names}
     gp_names = [name for name in dict.fromkeys(a.name for _, a in ordered if a.kind == "GP") if compact_key(name) not in lp_keys]
-    return {"gpNames": gp_names[:MAX_GP_TAGS], "lpNames": lp_names}
+    gp_names = gp_names[:MAX_GP_TAGS]
+    refs_by_name: dict[tuple[str, str], set[str]] = {}
+    for _, alias in ordered:
+        refs_by_name.setdefault((alias.kind, alias.name), set()).add(alias.ref)
+
+    def unique_ref(kind: str, name: str, prefix: str) -> str:
+        refs = refs_by_name.get((kind, name), set())
+        if len(refs) != 1:
+            return ""
+        ref = next(iter(refs))
+        return ref.removeprefix(prefix) if ref.startswith(prefix) and ref not in ambiguous else ""
+
+    gp_links = []
+    for name in gp_names:
+        gp_id = unique_ref("GP", name, "gp:")
+        if gp_id.isdigit():
+            gp_links.append({"id": gp_id, "name": name, "url": f"{gp_public_url()}/gp-{gp_id}.html"})
+    lp_links = []
+    pages = catalog.lp_context.pages if catalog.lp_context else {}
+    for name in lp_names:
+        code = unique_ref("LP", name, "lp:")
+        if code and code in pages:
+            lp_links.append({"code": code, "name": name, "url": pages[code]})
+    program_links = []
+    # A program link needs every LP named in the article resolved to one page.
+    if len(lp_links) == len(lp_names):
+        program = match_program(text, report_date, [link["code"] for link in lp_links], gp_names, catalog.lp_context)
+        if program is not None:
+            stage = article_stage(text)
+            program_links.append({
+                "id": program.program_id,
+                "code": program.lp_code,
+                "name": program.name,
+                "stage": STAGE_LABELS[stage],
+                "url": program.url,
+            })
+    return {
+        "gpNames": gp_names,
+        "lpNames": lp_names,
+        "gpProfileLinks": gp_links,
+        "lpProfileLinks": lp_links,
+        "programLinks": program_links,
+    }
 
 
 def _article_summary(article: dict[str, object]) -> str:
@@ -335,6 +623,18 @@ def _article_summary(article: dict[str, object]) -> str:
     if isinstance(lines, list):
         summary = " ".join([summary, *[str(line) for line in lines]])
     return summary
+
+
+LINK_FIELDS = ("gpNames", "lpNames", "gpProfileLinks", "lpProfileLinks", "programLinks")
+
+
+def _list_field(article: dict[str, object], key: str) -> list:
+    values = article.get(key) or []
+    if not isinstance(values, list):
+        return []
+    if key.endswith("Links"):
+        return [dict(item) for item in values if isinstance(item, dict) and item.get("name") and item.get("url")]
+    return [str(item) for item in values if item]
 
 
 def _url_key(article: dict[str, object]) -> str:
@@ -351,16 +651,20 @@ def tag_archive_entries(
     For a kind whose source is unavailable, each article keeps that kind's tags
     from ``previous_entries`` (or its own), so an outage never wipes tags.
     """
-    previous: dict[str, dict[str, list[str]]] = {}
+    previous: dict[str, dict[str, list]] = {}
     for entry in previous_entries:
         for article in entry.get("articles", []) if isinstance(entry, dict) else []:
             if isinstance(article, dict) and _url_key(article):
-                previous[_url_key(article)] = {
-                    "gpNames": [str(n) for n in article.get("gpNames") or []],
-                    "lpNames": [str(n) for n in article.get("lpNames") or []],
-                }
-    fields = {"GP": "gpNames", "LP": "lpNames"}
-    counts = {"articles": 0, "with_gp": 0, "with_lp": 0}
+                previous[_url_key(article)] = {key: _list_field(article, key) for key in LINK_FIELDS}
+    # Source of each field: a kind keeps last good values while its source is down.
+    fields = {
+        "gpNames": ("GP",),
+        "lpNames": ("LP",),
+        "gpProfileLinks": ("GP",),
+        "lpProfileLinks": ("LP", "LP_LINKS"),
+        "programLinks": ("LP", "LP_LINKS"),
+    }
+    counts = {"articles": 0, "with_gp": 0, "with_lp": 0, "gp_links": 0, "lp_links": 0, "program_links": 0}
     tagged_entries: list[dict[str, object]] = []
     for entry in entries:
         next_entry = dict(entry)
@@ -369,16 +673,20 @@ def tag_archive_entries(
             if not isinstance(article, dict):
                 continue
             next_article = dict(article)
-            tags = tag_text(str(article.get("title") or ""), _article_summary(article), catalog)
+            report_date = str(entry.get("reportDate") or "")
+            tags = tag_text(str(article.get("title") or ""), _article_summary(article), catalog, report_date)
             kept = previous.get(_url_key(article), {})
-            for kind, key in fields.items():
-                if catalog.available(kind):
+            for key, kinds in fields.items():
+                if all(catalog.available(kind) for kind in kinds):
                     next_article[key] = tags[key]
                 else:
-                    next_article[key] = kept.get(key) or [str(n) for n in article.get(key) or []]
+                    next_article[key] = kept.get(key) or _list_field(article, key)
             counts["articles"] += 1
             counts["with_gp"] += bool(next_article["gpNames"])
             counts["with_lp"] += bool(next_article["lpNames"])
+            counts["gp_links"] += len(next_article["gpProfileLinks"])
+            counts["lp_links"] += len(next_article["lpProfileLinks"])
+            counts["program_links"] += len(next_article["programLinks"])
             articles.append(next_article)
         next_entry["articles"] = articles
         tagged_entries.append(next_entry)
@@ -409,11 +717,13 @@ def apply_display_tags(
     status = report["status"]
     print(
         "brief_entity_tags "
-        + " ".join(f"{kind.lower()}={status.get(kind, '')}" for kind in ("GP", "LP"))
-        + f" articles={report['articles']} with_gp={report['with_gp']} with_lp={report['with_lp']}",
+        + " ".join(f"{kind.lower()}={status.get(kind, '')}" for kind in ("GP", "LP", "LP_LINKS"))
+        + f" articles={report['articles']} with_gp={report['with_gp']} with_lp={report['with_lp']}"
+        + f" gp_links={report['gp_links']} lp_links={report['lp_links']} program_links={report['program_links']}",
         flush=True,
     )
-    for kind in ("GP", "LP"):
+    for kind in ("GP", "LP", "LP_LINKS"):
         if not str(status.get(kind, "")).startswith("ok"):
-            print(f"::warning::Brief {kind} tags kept from the previous archive ({status.get(kind)}).", flush=True)
+            label = "LP profile/program links" if kind == "LP_LINKS" else f"{kind} tags"
+            print(f"::warning::Brief {label} kept from the previous archive ({status.get(kind)}).", flush=True)
     return tagged

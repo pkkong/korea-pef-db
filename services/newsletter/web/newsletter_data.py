@@ -113,6 +113,29 @@ def _supabase_headers(public_key: str) -> dict[str, str]:
     }
 
 
+_PROFILE_LINK_FIELDS = {
+    "gp": ("gpProfileLinks", ("id", "name", "url")),
+    "lp": ("lpProfileLinks", ("code", "name", "url")),
+    "programs": ("programLinks", ("id", "code", "name", "stage", "url")),
+}
+
+
+def _profile_links(value: object) -> dict[str, list[dict[str, str]]]:
+    """Sibling-service links stored with the article; missing column -> none."""
+    source = value if isinstance(value, dict) else {}
+    links: dict[str, list[dict[str, str]]] = {}
+    for kind, (field, keys) in _PROFILE_LINK_FIELDS.items():
+        rows: list[dict[str, str]] = []
+        for item in source.get(kind) or [] if isinstance(source.get(kind), list) else []:
+            if not isinstance(item, dict):
+                continue
+            row = {key: _clean_text(item.get(key)) for key in keys}
+            if row["name"] and row["url"].startswith("https://") and row not in rows:
+                rows.append(row)
+        links[field] = rows
+    return links
+
+
 def archive_from_supabase_rows(
     rows: list[dict[str, Any]],
     issue_rows: list[dict[str, Any]] | None = None,
@@ -170,6 +193,7 @@ def archive_from_supabase_rows(
             "gpNames": _clean_list(row.get("gp_names")),
             "lpNames": _clean_list(row.get("lp_names")),
             "searchTerms": _clean_list(row.get("search_terms")),
+            **_profile_links(row.get("profile_links")),
         }
         if article["title"] and article["url"]:
             entry["articles"].append(article)

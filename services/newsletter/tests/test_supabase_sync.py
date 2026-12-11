@@ -300,3 +300,34 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def test_profile_links_round_trip_from_archive_to_app() -> None:
+    """E-3 links survive sync and app read; unsafe or missing links are dropped."""
+    from services.newsletter.web.newsletter_data import archive_from_supabase_rows
+
+    program = {"id": "geps-2024-a055fa44d647e750", "code": "geps", "name": "2024년 국내 사모대체 블라인드펀드(PEF)",
+               "stage": "선정 결과", "url": "https://kpef-lp.vercel.app/program-geps-2024-a055fa44d647e750.html"}
+    archive = [{
+        "reportDate": "2024-06-28",
+        "articles": [{
+            "title": "공무원연금, 국내 PE 위탁운용사 4곳 선정", "source": "테스트신문", "url": "https://example.com/geps",
+            "gpProfileLinks": [{"id": "9", "name": "아이엠엠프라이빗에쿼티", "url": "https://kpef-gp.vercel.app/gp-9.html"},
+                               {"id": "1", "name": "위험", "url": "javascript:alert(1)"}],
+            "lpProfileLinks": [{"code": "geps", "name": "공무원연금공단", "url": "https://kpef-lp.vercel.app/institution-geps.html"}],
+            "programLinks": [program],
+        }],
+    }]
+    payload = prepare_payload(archive, "2024-06-28")
+    links = payload["articles"][0]["profile_links"]
+    assert [row["id"] for row in links["gp"]] == ["9"]
+    assert links["programs"] == [program]
+
+    row = {"issue_date": "2024-06-28", "rank": 0, "title": "기사", "source_url": "https://example.com/geps",
+           "profile_links": links}
+    article = archive_from_supabase_rows([row])[0]["articles"][0]
+    assert article["programLinks"] == [program]
+    assert article["lpProfileLinks"][0]["url"] == "https://kpef-lp.vercel.app/institution-geps.html"
+    # A read model without the column (migration not applied) means plain tags.
+    plain = archive_from_supabase_rows([{**row, "profile_links": None}])[0]["articles"][0]
+    assert plain["gpProfileLinks"] == plain["lpProfileLinks"] == plain["programLinks"] == []

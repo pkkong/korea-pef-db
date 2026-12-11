@@ -14,6 +14,10 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from services.shared.web.identity_marks import mark_css, mark_tone  # noqa: E402  (shared with GP)
+try:
+    from . import lp_brief_links as brief_links
+except ImportError:
+    import lp_brief_links as brief_links
 
 GP_PUBLIC_URL = os.environ.get('GP_PUBLIC_URL', 'https://kpef-gp.vercel.app').rstrip('/')
 GP_ALIAS_RULES = ROOT / 'data' / 'gp_alias_merge_rules.csv'
@@ -509,7 +513,13 @@ def public_notice_context(programs, as_of):
             'selectedGpNames': list(dict.fromkeys(g['name'] for g in p['selected_gps'])),
         })
     rows.sort(key=lambda r: (r['eventDate'], r['noticeId']), reverse=True)
-    return {'schemaVersion': PUBLIC_NOTICE_CONTEXT_VERSION, 'reportDate': str(as_of)[:10], 'notices': rows}
+    # LP -> Brief (E-3): every program's official stage dates and the
+    # institution pages that exist, so Brief links only to real pages.
+    institutions = sorted({p['institution_id']: p['institution_name'] for p in programs}.items())
+    return {'schemaVersion': PUBLIC_NOTICE_CONTEXT_VERSION, 'reportDate': str(as_of)[:10], 'notices': rows,
+            'programs': brief_links.program_rows(programs, lp_url),
+            'institutions': [{'lpCode': code, 'lpName': name, 'url': f'{lp_url}/institution-{code}.html'}
+                             for code, name in institutions]}
 
 
 def build(data, out, gp_profiles=None):
@@ -517,6 +527,7 @@ def build(data, out, gp_profiles=None):
     profile_index = gp_profile_index(gp_profiles)
     out.mkdir(parents=True, exist_ok=True)
     as_of = data['as_of']
+    briefs = data.get('brief_context') if brief_links.valid_context(data.get('brief_context')) else None
     try:
         from .lp_program_detail import render_detail_body, display_status, STATUS_ORDER, RESULT_STATUSES, clean_title
         from . import lp_program_board as board
@@ -668,7 +679,12 @@ def build(data, out, gp_profiles=None):
             if url:
                 urls.setdefault(name, url)
         p['gp_profile_urls'] = urls
-        (out/f'program-{p["id"]}.html').write_text(shell(p['public_title'], render_detail_body(p, as_of), as_of,
+        detail_body = render_detail_body(p, as_of)
+        if briefs:
+            detail_body += brief_links.related_briefs_html(
+                briefs['programs'].get(p['id']),
+                '브리프가 이 출자사업의 같은 기관·단계 공식 원문과 날짜가 맞는다고 확인한 기사입니다.')
+        (out/f'program-{p["id"]}.html').write_text(shell(p['public_title'], detail_body, as_of,
             description=f"{p['institution_name']} · {p['public_title']} · {display_status(p['status'])}. 모집 일정과 선정 운용사를 공식 원문과 함께 정리합니다.",
             path=f'program-{p["id"]}.html'))
     # The same manager selected by different LPs: one history on every existing page.
@@ -855,6 +871,9 @@ def build(data, out, gp_profiles=None):
         if selected:
             body += (f'<details class="institution-gps"><summary><h2>선정 운용사 <span>{selected}곳</span></h2>'
                      '<small>선정 횟수순</small></summary>' + gp_ranking(group) + '</details>')
+        if briefs:
+            body += brief_links.related_briefs_html(
+                briefs['institutions'].get(key), '최근 브리프에서 이 기관으로 확인된 기사입니다.')
         (out/f'institution-{key}.html').write_text(shell(title,body,as_of,description=f'{title}의 기관전용 사모펀드 출자사업 {summary}.',path=f'institution-{key}.html'))
     directory = sorted(institutions.items(), key=lambda kv: max(max(e['date'] for e in p['events']) for p in kv[1]), reverse=True)
     rows = ''

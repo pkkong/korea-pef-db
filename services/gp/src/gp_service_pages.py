@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import csv
 import json
+import os
 import re
 import sqlite3
 from collections import defaultdict
@@ -2033,6 +2034,17 @@ def _render_lp_signal_rows(signal_rows: list[dict[str, object]]) -> str:
     return '<div class="gp-lp-list">\n' + "\n".join(rows) + "\n        </div>"
 
 
+def _brief_issue_link(item: dict[str, object]) -> str:
+    """Link a Brief-archive article back to the Brief issue it ran in (E-3)."""
+    if _clean(item.get("link_source")) != "gp_public_archive":
+        return ""
+    day = _clean(item.get("published_at"))[:10]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        return ""
+    base = (os.environ.get("NEWSLETTER_PUBLIC_URL") or "https://kpef-newsletter.vercel.app").rstrip("/")
+    return f' · <a href="{_e(base)}/?date={_e(day)}">브리프 {_e(day[5:].replace("-", "."))}</a>'
+
+
 def _render_news_timeline(news_rows: list[dict[str, object]], empty_label: str = "최근 공개 뉴스가 없습니다.") -> str:
     if not news_rows:
         return f'<p class="gp-empty-note">{_e(empty_label)}</p>'
@@ -2050,9 +2062,10 @@ def _render_news_timeline(news_rows: list[dict[str, object]], empty_label: str =
         )
         excerpt_html = f"<p>{_e(excerpt[:180])}</p>" if excerpt else ""
         meta = _join_values([publisher, date])
+        brief_link = _brief_issue_link(item)
         rows.append(
             f"""          <article class="gp-news-row">
-            <span>{_e(meta)}</span>
+            <span>{_e(meta)}{brief_link}</span>
             <h3>{linked_title}</h3>
             {excerpt_html}
           </article>"""
@@ -3388,6 +3401,11 @@ def _base_styles() -> str:
       color: var(--secondary);
       font-size: 11.5px;
       font-weight: 850;
+    }
+    .gp-news-row span a {
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 2px;
     }
     .gp-news-row h3 {
       margin: 4px 0;

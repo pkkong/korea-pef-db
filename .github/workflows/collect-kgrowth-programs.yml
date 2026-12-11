@@ -212,6 +212,8 @@ jobs:
     timeout-minutes: 25
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      # Brief -> LP related articles (E-3). A read failure keeps the stored ones.
+      LP_BRIEF_ARCHIVE_URL: https://pkkong.github.io/kpef-newsletter/archive.json
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6

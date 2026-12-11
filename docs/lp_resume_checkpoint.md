@@ -1,12 +1,12 @@
 # LP·프로젝트 재개 체크포인트
 
-갱신: 2026-12-08 10:20 KST (작성: Claude)
+갱신: 2026-12-11 KST (작성: Claude)
 
 Codex와 Claude가 번갈아 작업을 이어받는 기록이다. 맨 위 `현재 재개 지점`이 다음에 할 일이고, 그 아래는 최신순 작업 기록이다. 각 항목에는 `작성: Claude` 또는 `작성: Codex`, 로컬 완료와 운영 반영의 구분, 검증 결과, 다음 작은 단위를 남긴다. 이 문서가 40KB에 가까워지면 오래된 항목을 `docs/history/lp_resume_checkpoint/YYYY-MM.md`로 옮긴다. 문서 분리 전 기록은 [이전 기록](history/lp_resume_checkpoint/until-2026-11-13.md)에, 그 뒤 옮긴 경과는 [11월 history](history/lp_resume_checkpoint/2026-11.md)와 [12월 history](history/lp_resume_checkpoint/2026-12.md)에 있다.
 
 ## 현재 재개 지점 — 2026-12-08 (작성: Codex)
 
-- **12/11 PEI 탐색 개선 (작성: Codex):** [백로그 E-3](service_quality_backlog.md#서비스-연결-1113-추가)을 `claude/pei-discovery` 별도 작업 트리에 준비했다. 첫 단위는 브리프와 LP·GP 프로필의 양방향 링크다. 기존 장애 대응 브랜치가 가진 변경을 보존한다. Claude Code 앱 접속 대기 중이며 구현·운영 반영 전이다.
+- **12/11 PEI 탐색 개선 1단계 — 브리프↔LP·GP 양방향 링크 (작성: Claude, 로컬 완료·운영 미반영):** `claude/pei-discovery` 브랜치에서 [백로그 E-3](service_quality_backlog.md#서비스-연결-1113-추가) 1번을 구현했다. 브리프 태그는 이름이 하나로 맞을 때만 GP 프로필·LP 기관 페이지로 연결한다. 출자사업 상세 연결은 기관·단계 문구·공식 단계 날짜·연도·범위·선정 운용사가 모두 맞는 사업이 하나일 때만 단다. LP 기관·사업 페이지에는 `관련 브리프`를, GP 관련 뉴스에는 브리프 날짜 링크를 붙였다. 공무원연금 2024 공식 원문(모집 34171, 선정 34573)으로 단계 연결과 동명 운용사(IMM인베스트먼트) 제외를 검증했다. 공개 아카이브 30호 시험 결과 기사 순서·URL은 그대로이고 이름 태그 차이는 0건이다. 새 링크는 GP 125개, LP 68개다. 회귀 검사 2,035개(실패 0)와 구조 검사를 통과했고 390px·1280px 화면을 확인했다. **운영 반영 전 필요:** ① 브리프 읽기 모델 열 추가 `services/newsletter/supabase/migrations/20261211090000_newsletter_profile_links.sql`(미적용, 적용 전에는 링크 키가 무시되고 이름 태그만 보임) ② 브리프 미러 빌드·동기화 ③ LP 정기 발행(`programs` 문맥·관련 브리프, 워크플로 `LP_BRIEF_ARCHIVE_URL`) ④ 다음 브리프 빌드 로그 `brief_entity_tags ... program_links=` 확인 ⑤ GP 재배포. 다음 단위: E-3 2번(금감원 자료 기반 GP 펀드 검색).
 
 - **정기 LP 발행 조회 감축 (작성: Codex):** `af8837b`에서 수집과 발행이 같은 기준본을 쓰도록 연결했다. 버전·검토 기록·해시가 바뀌면 DB에서 다시 읽는다. Python 3.12 회귀 2,009개(실패 0, 기존 자료 5건 생략)와 구조 검사 통과. 다음 정기 발행의 `publication_baseline.source`가 `runner_export`면 재사용이 확인된다. 실제 전송량과 Supabase 원본 동기화 복구는 미확인이다. 남은 운영 후속은 기존 Claude Code 장애 대응 세션에서 이어간다.
 

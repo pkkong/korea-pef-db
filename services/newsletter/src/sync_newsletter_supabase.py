@@ -131,6 +131,10 @@ def prepare_payload(archive: list[dict[str, Any]], issue_date: str | None = None
                 "gp_names": _clean_list(article.get("gpNames")),
                 "lp_names": _clean_list(article.get("lpNames")),
                 "search_terms": _clean_list(article.get("searchTerms")),
+                # Verified sibling links (E-3). A database without the column
+                # ignores the key (jsonb_populate_recordset), so this is safe
+                # before 20261211090000_newsletter_profile_links.sql is applied.
+                "profile_links": _profile_links(article),
             }
             if not article_payload["title"]:
                 continue
@@ -167,6 +171,28 @@ def prepare_payload(archive: list[dict[str, Any]], issue_date: str | None = None
         "tags": tag_rows,
         "entities": entity_rows,
     }
+
+
+PROFILE_LINK_FIELDS = {
+    "gp": ("gpProfileLinks", ("id", "name", "url")),
+    "lp": ("lpProfileLinks", ("code", "name", "url")),
+    "programs": ("programLinks", ("id", "code", "name", "stage", "url")),
+}
+
+
+def _profile_links(article: dict[str, Any]) -> dict[str, list[dict[str, str]]]:
+    """GP/LP profile and LP program links, https only, in the article's order."""
+    links: dict[str, list[dict[str, str]]] = {}
+    for kind, (field, keys) in PROFILE_LINK_FIELDS.items():
+        rows: list[dict[str, str]] = []
+        for item in article.get(field) or []:
+            if not isinstance(item, dict):
+                continue
+            row = {key: _clean_text(item.get(key)) for key in keys}
+            if row["name"] and row["url"].startswith("https://") and row not in rows:
+                rows.append(row)
+        links[kind] = rows
+    return links
 
 
 def select_sync_archive(

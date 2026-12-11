@@ -74,11 +74,10 @@
 
 - **E-1·E-2 브리프 GP·LP 태그 (45b6f87, 운영 확인 대기)**: 표시용 태그로 분리해 구현했다(분류 입력과 무관). 다음 브리프 실행에서 `brief_entity_tags` 로그와 Supabase `gp_names`·`lp_names`를 확인한다. 놓치는 표기가 보이면 `news_gp_alias_overrides.csv`·`news_lp_alias_overrides.csv`에 검토된 별칭을 더한다. GP 목록에 없는 신생·해외 운용사(고도파트너스, KKR, TPG 등)는 태그되지 않는다.
 - **E-5 GP 배포의 직전 정상 context 보관**: GP 배포에서 LP·브리프 읽기가 재시도 후에도 실패하면 그 배포의 프로필에서 LP 이력·관련 뉴스가 빠진다. LP처럼 직전 정상값을 보관해 쓰는 방식으로 바꾼다.
-- **E-3 PEI 벤치마킹 적용 (12/11 사용자 요청, Claude Code 인계 대기)**: 브리프 30호에서 LP·GP 태그 210행, 프로필 링크 0행을 확인했다. [PEI 기사와 기관 프로필](https://www.privateequityinternational.com/institution-profiles/government-employees-pension-service-geps.html)을 참고해 아래 순서로 구현한다.
-  1. 브리프의 검증된 LP·GP 태그를 기존 프로필에 연결하고, 같은 공식 공고가 확인된 기사는 출자사업 상세까지 연결한다. 상세에서 관련 브리프로 돌아가며 이름이 여러 기관에 맞으면 링크를 비운다. 공무원연금 [2024년 사업](https://kpef-lp.vercel.app/program-geps-2024-a055fa44d647e750.html)을 근거 대조에 쓴다.
+- **E-3 PEI 벤치마킹 적용 (12/11 사용자 요청, `claude/pei-discovery`)**: [PEI 기관 프로필](https://www.privateequityinternational.com/institution-profiles/government-employees-pension-service-geps.html) 참고. 기존 주소·기사 순서·서비스 독립성 보존, 로컬 회귀·구조 검사와 390px·1280px 확인. 운영 배포·DB 변경은 별도 승인.
+  1. **(12/11 로컬 완료, 운영 미반영, 작성: Claude) 브리프↔LP·GP 양방향 링크:** 브리프 태그는 이름이 하나로 맞을 때만 GP 프로필·LP 기관 페이지로 연결한다. 출자사업 상세 연결은 기관 하나·단계 문구·공식 단계 날짜·연도·범위·선정 운용사가 모두 맞는 사업이 하나일 때만 한다. LP 기관·사업 페이지에 `관련 브리프`, GP 관련 뉴스에 브리프 날짜 링크. 공무원연금 2024 공식 원문(geps 34171·34573)으로 검증했다. 운영 반영 순서: ① `20261211090000_newsletter_profile_links.sql` 적용 ② 브리프 미러 빌드·읽기 모델 동기화 ③ LP 정기 발행(`programs` 문맥·관련 브리프) ④ 다음 브리프 빌드에서 출자사업 링크 수 확인 ⑤ GP 재배포.
   2. GP에 금감원 자료 기반 펀드 목록을 추가한다. 펀드명·운용사·설정연도·총약정액으로 탐색하고 공시 기준 분기와 공동운용사를 보여준다.
   3. 공식 근거가 확인된 출자사업에 결성 펀드와 LP별 실제 약정을 연결한다. 예정·선정·결성·약정을 분리하고 확인되지 않은 금액은 비운다.
-  최신 원격 main의 별도 작업 트리에서 시작한다. 기존 주소·기사 순서·서비스 독립성을 보존하고 로컬 회귀·구조 검사와 390px·1280px를 확인한다. 운영 변경은 별도 승인 범위를 따른다.
 - **E-4 마감 구독 피드**: 상세별 캘린더 추가(0a0d3d3)는 됐다. 전체 마감을 구독하는 `.ics` 피드와 새 공고 RSS는 LP 앱 경로 추가·배포가 필요하다(C-10 sitemap과 같은 배포로 묶는다).
 
 ### 코드·운영 부담

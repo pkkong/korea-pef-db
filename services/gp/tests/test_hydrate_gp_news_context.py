@@ -119,6 +119,50 @@ class GPNewsContextTests(unittest.TestCase):
         self.assertNotIn(("gp:311", "글랜우드프라이빗에쿼티"), links)
         self.assertEqual(tags, 4)
 
+    def test_brief_profile_link_is_used_only_for_a_known_gp_id(self) -> None:
+        archive = [
+            {
+                "reportDate": "2024-06-28",
+                "articles": [
+                    {
+                        "url": "https://example.test/geps",
+                        "title": "공무원연금, 국내 PE 위탁운용사 4곳 선정",
+                        "source": "테스트뉴스",
+                        "gpProfileLinks": [
+                            {"id": "2", "name": "엠비케이파트너스", "url": "https://kpef-gp.vercel.app/gp-2.html"},
+                            # Unknown here, and an ID that disagrees with its URL: both ignored.
+                            {"id": "9", "name": "아이엠엠프라이빗에쿼티", "url": "https://kpef-gp.vercel.app/gp-9.html"},
+                            {"id": "311", "name": "글랜우드", "url": "https://kpef-gp.vercel.app/gp-17467.html"},
+                        ],
+                    }
+                ],
+            }
+        ]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "gp.db"
+            self._create_gp_db(db_path)
+            hydrate_archive(db_path, archive)
+            with sqlite3.connect(db_path) as conn:
+                links = conn.execute(
+                    "SELECT entity_ref, match_field FROM news_entity_link ORDER BY entity_ref"
+                ).fetchall()
+        self.assertEqual(links, [("gp:2", "brief_profile_link")])
+
+
+class BriefIssueBacklink(unittest.TestCase):
+    def test_archive_news_links_back_to_its_brief_issue(self) -> None:
+        from services.gp.src.gp_service_pages import _render_news_timeline
+
+        html = _render_news_timeline(
+            [
+                {"title": "아카이브 기사", "source_url": "https://example.test/a", "publisher": "더벨",
+                 "published_at": "2024-06-28", "link_source": "gp_public_archive"},
+                {"title": "다른 출처 기사", "source_url": "https://example.test/b", "publisher": "더벨",
+                 "published_at": "2024-06-27", "link_source": "canonical"},
+            ]
+        )
+        self.assertIn('href="https://kpef-newsletter.vercel.app/?date=2024-06-28">브리프 06.28</a>', html)
+        self.assertEqual(html.count("?date="), 1)
 
 
 class ContractReadRetries(unittest.TestCase):

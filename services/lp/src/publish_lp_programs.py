@@ -543,6 +543,29 @@ def load_gp_profiles():
     return profiles
 
 
+def load_brief_context():
+    """Enrichment only: a Brief read failure keeps the previous related articles.
+
+    Enabled by LP_BRIEF_ARCHIVE_URL (the published Brief archive) in the
+    publication workflow; without it the stored context is kept as it is.
+    """
+    url = os.environ.get('LP_BRIEF_ARCHIVE_URL', '').strip()
+    if not url:
+        return None
+    started = time.monotonic()
+    try:
+        from lp_brief_links import context_from_archive, fetch_archive
+        checked = datetime.now(timezone.utc).isoformat(timespec='seconds')
+        context = context_from_archive(fetch_archive(url), read_at=checked)
+    except Exception as exc:  # noqa: BLE001 - Brief outage must not block LP
+        print(json.dumps({'brief_context_error': type(exc).__name__}), file=sys.stderr, flush=True)
+        publication_phase('brief_context_unavailable', started)
+        return None
+    publication_phase('brief_context', started, programs=len(context['programs']),
+                      institutions=len(context['institutions']))
+    return context
+
+
 def gp_profiles_or_previous(profiles, current):
     """Keep the last good GP contract when the GP read fails.
 
@@ -577,6 +600,10 @@ def prepare_publication(report, *, exported_baseline=None):
     publication_phase('publication_baseline', started, source=source)
     gp_profiles = gp_profiles_or_previous(load_gp_profiles(), current)
     started = time.monotonic()
+    brief_context = load_brief_context()
+    if brief_context:
+        # Brief -> LP related articles; otherwise the stored previous context stays.
+        current = {**current, 'brief_context': brief_context}
     data, pages = prepare(current, report, gp_profiles=gp_profiles)
     publication_phase('source_validation_and_pages', started, programs=len(data['programs']))
     return data, pages, revision
@@ -584,7 +611,7 @@ def prepare_publication(report, *, exported_baseline=None):
 
 def prepare_historical_addition(payload, expected_run, checked_at):
     """Publish a pinned historical addition or a verified follow-up on an existing page."""
-    from lp_history_import_preflight import proposal, retained_gp_context
+    from lp_history_import_preflight import gp_contract, proposal, retained_gp_context
     from lp_reported_results import load_reported_results
 
     started = time.monotonic()
@@ -637,11 +664,12 @@ def prepare_historical_addition(payload, expected_run, checked_at):
         context = build(copy.deepcopy(data), out, gp_profiles=profiles)['public_notice_context']
         previous_context = current.get('public_notice_context')
         retained_context = retained_gp_context(context, added)
-        if previous_context is not None and retained_context != previous_context:
+        if previous_context is not None and retained_context != gp_contract(previous_context):
             raise ValueError('Historical addition changed existing GP selection context')
-        if context != retained_context or previous_context is not None:
+        gp_changed = gp_contract(context) != retained_context
+        if gp_changed or previous_context is not None:
             data['public_notice_context'] = context
-        if context != retained_context:
+        if gp_changed:
             changed_pages.update(p.name for p in out.glob('selected-gp-*.html'))
             changed_pages.add('institution-gp-matrix.html')
         pages = {**old_pages, **{name: (out / name).read_text() for name in changed_pages | new_pages}}

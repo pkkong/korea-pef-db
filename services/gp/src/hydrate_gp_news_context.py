@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sqlite3
 import sys
 import time
@@ -173,6 +174,38 @@ def _declared_matches(names: list[str], aliases: list[GpAlias]) -> list[dict[str
     return matches
 
 
+GP_PROFILE_PATH_RE = re.compile(r"/gp-([0-9]+)[.]html")
+
+
+def _profile_link_matches(article: dict[str, object], aliases: list[GpAlias]) -> list[dict[str, object]]:
+    """GP profile links the Brief verified (E-3), when this GP build knows the ID."""
+    names_by_id: dict[int, str] = {}
+    for alias in aliases:
+        names_by_id.setdefault(alias.gp_id, alias.canonical_name)
+    links = article.get("gpProfileLinks")
+    matches: list[dict[str, object]] = []
+    for link in links if isinstance(links, list) else []:
+        if not isinstance(link, dict):
+            continue
+        path = urlparse(_clean(link.get("url"))).path
+        found = GP_PROFILE_PATH_RE.fullmatch(path)
+        gp_id = int(found.group(1)) if found else -1
+        if not found or _clean(link.get("id")) != str(gp_id) or gp_id not in names_by_id:
+            continue
+        matches.append(
+            {
+                "entity_type": "GP",
+                "entity_ref": f"gp:{gp_id}",
+                "entity_name": names_by_id[gp_id],
+                "matched_alias": _clean(link.get("name")) or names_by_id[gp_id],
+                "match_field": "brief_profile_link",
+                "link_source": CONTEXT_SOURCE,
+                "confidence": 1.0,
+            }
+        )
+    return matches
+
+
 def _prefer_specific_matches(matches: list[dict[str, object]]) -> list[dict[str, object]]:
     """Drop an alias when a longer matched alias names a different GP.
 
@@ -224,7 +257,7 @@ def _article_matches(article: dict[str, object], aliases: list[GpAlias]) -> list
     )
     for row in derived:
         row["link_source"] = CONTEXT_SOURCE
-    return _prefer_specific_matches([*declared, *derived])
+    return _prefer_specific_matches([*_profile_link_matches(article, aliases), *declared, *derived])
 
 
 def hydrate_archive(db_path: Path, archive: list[dict[str, object]], max_issues: int = 30) -> dict[str, int]:

@@ -75,9 +75,21 @@ def _sha(value):
     return hashlib.sha256(_json(value)).hexdigest()
 
 
+# Rows of the shared public context that only Brief reads (E-3). They follow
+# every program, so a historical addition changes them by design.
+BRIEF_CONTEXT_KEYS = ('programs', 'institutions')
+
+
+def gp_contract(context):
+    """The LP -> GP part of the public context (official selection notices)."""
+    if not isinstance(context, dict):
+        return context
+    return {k: v for k, v in context.items() if k not in BRIEF_CONTEXT_KEYS}
+
+
 def retained_gp_context(context, new_programs):
     new_ids = {program['id'] for program in new_programs}
-    return {**context, 'notices': [row for row in context['notices'] if row['noticeId'] not in new_ids]}
+    return {**gp_contract(context), 'notices': [row for row in context['notices'] if row['noticeId'] not in new_ids]}
 
 
 def load_import(raw, expected_sha256):
@@ -366,7 +378,7 @@ def preflight(conn, payload, checked_at, *, source_bundle=None, candidate_checke
         # from both the retained evidence and the proposed stored state.
         context = build(copy.deepcopy(after), out, gp_profiles=profiles)['public_notice_context']
         previous_context = current.get('public_notice_context')
-        gp_context_preserved = previous_context is None or retained_gp_context(context, result['new_programs']) == previous_context
+        gp_context_preserved = previous_context is None or retained_gp_context(context, result['new_programs']) == gp_contract(previous_context)
         generated_aliases = alias_pages(after['programs'], after.get('program_aliases', {}))
         if any((out / name).exists() for name in generated_aliases):
             raise ValueError('기존 별칭 주소와 새 공개 페이지 충돌')
