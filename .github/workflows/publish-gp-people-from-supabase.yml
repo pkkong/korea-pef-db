@@ -31,6 +31,8 @@ env:
   GP_PUBLIC_URL: https://pkkong.github.io/kpef-newsletter/
   GP_VERCEL_URL: https://kpef-gp.vercel.app
   NEWSLETTER_SKIP_BRAND_ASSET_DOWNLOADS: "1"
+  # Builds funds.html and the FUND tab together (needs 20261211100000 migration).
+  GP_FUND_DIRECTORY: "1"
 
 jobs:
   build-and-publish:
@@ -193,6 +195,9 @@ jobs:
           find "$work_dir/site-repo" -maxdepth 1 -type f -regextype posix-extended \
             -regex '.*/(gp|person)-[0-9]+\\.html' -delete
           cp "$work_dir/site/market.html" "$work_dir/site/gps.html" "$work_dir/site-repo/"
+          if [ -f "$work_dir/site/funds.html" ]; then
+            cp "$work_dir/site/funds.html" "$work_dir/site-repo/"
+          fi
           shopt -s nullglob
           profiles=("$work_dir/site"/gp-[0-9]*.html "$work_dir/site"/person-[0-9]*.html)
           if [ "${#profiles[@]}" -gt 0 ]; then
@@ -205,6 +210,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- market.html gps.html
+          if [ -f funds.html ]; then
+            git add -- funds.html
+          fi
           if compgen -G 'gp-*.html' >/dev/null; then
             git add -- gp-*.html
           fi

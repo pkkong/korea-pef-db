@@ -370,11 +370,24 @@ def check_generated_gp_contract(require_data: bool = False) -> list[str]:
     for required_markup in ['class="gp-directory-table"', 'class="gp-directory-head"', 'id="gpDirectory"', 'class="gp-card"']:
         if required_markup not in gps_html:
             violations.append(f"gps.html:missing table-like directory markup {required_markup}")
+    # funds.html and its FUND tab are built together (GP_FUND_DIRECTORY).
+    funds_path = PUBLIC_DIR / "funds.html"
+    expected_tabs = ["MARKET", "GP", "FUND"] if funds_path.exists() else ["MARKET", "GP"]
     tabs = gp_service_tabs(gps_html)
-    if tabs != ["MARKET", "GP"]:
-        raise CheckFailure(f"GP service tabs mismatch: expected MARKET/GP, got {tabs}")
-    if gp_service_tabs(market_html) != ["MARKET", "GP"]:
+    if tabs != expected_tabs:
+        raise CheckFailure(f"GP service tabs mismatch: expected {'/'.join(expected_tabs)}, got {tabs}")
+    if gp_service_tabs(market_html) != expected_tabs:
         raise CheckFailure("Market service tabs mismatch")
+    if funds_path.exists():
+        funds_html = funds_path.read_text(encoding="utf-8")
+        if bottom_nav_labels(funds_html) != BOTTOM_NAV_LABELS:
+            raise CheckFailure("funds.html bottom nav mismatch")
+        if gp_service_tabs(funds_html) != expected_tabs:
+            raise CheckFailure("funds.html service tabs mismatch")
+        for required_markup in ['id="fundSearch"', 'id="fundYear"', 'id="fundState"', 'id="fundSort"', 'id="fundList"']:
+            if required_markup not in funds_html:
+                violations.append(f"funds.html:missing {required_markup}")
+        violations.extend(f"funds.html:{needle}" for needle in forbidden if needle in funds_html)
     gps_text = strip_tags(gps_html)
     if "PEF GP 디렉토리" not in gps_text:
         raise CheckFailure("GP directory title missing")
@@ -424,7 +437,7 @@ def check_generated_gp_contract(require_data: bool = False) -> list[str]:
                 violations.append(f"{detail_path.name}:{needle}")
         if '<header class="kpef-product-header' in html:
             violations.append(f"{detail_path.name}:kpef-product-header")
-        if gp_service_tabs(html) != ["MARKET", "GP"]:
+        if gp_service_tabs(html) != expected_tabs:
             violations.append(f"{detail_path.name}:gp-service-tabs")
     if detail_paths and not any(
         "금감원 확인 펀드" in path.read_text(encoding="utf-8")
@@ -445,7 +458,7 @@ def check_generated_gp_contract(require_data: bool = False) -> list[str]:
                 violations.append(f"{person_path.name}:{needle}")
         if '<header class="kpef-product-header' in html:
             violations.append(f"{person_path.name}:kpef-product-header")
-        if gp_service_tabs(html) != ["MARKET", "GP"]:
+        if gp_service_tabs(html) != expected_tabs:
             violations.append(f"{person_path.name}:gp-service-tabs")
         for required in ["현재 역할", "공식 출처"]:
             if required not in html:

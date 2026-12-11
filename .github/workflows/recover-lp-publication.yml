@@ -348,6 +348,8 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          # Same Brief -> LP related articles source as the regular collection.
+          LP_BRIEF_ARCHIVE_URL: https://pkkong.github.io/kpef-newsletter/archive.json
         run: |
           set -o pipefail
           python3 services/lp/src/lp_publication_runner.py --status-file /tmp/lp-recovery/publication-status.json --timeout-seconds 840 -- --collection /tmp/lp-recovery/kgrowth-collection.json --priority-collection /tmp/lp-recovery/lp-priority-collection.json --shared-collection /tmp/lp-recovery/lp-shared-collection.json --institution-collection /tmp/lp-recovery/lp-institution-collection.json | tee /tmp/lp-recovery/publication.json

@@ -218,6 +218,12 @@ USING (
     )
 );
 
+-- The newsletter migration workflow replays every file in order, so this view
+-- carries the column 20261211090000_newsletter_profile_links.sql appends;
+-- otherwise a replay would try to drop it and stop.
+ALTER TABLE public.newsletter_articles
+    ADD COLUMN IF NOT EXISTS profile_links JSONB DEFAULT '{}'::jsonb;
+
 CREATE OR REPLACE VIEW public.newsletter_public_issue_articles
 WITH (security_invoker = true)
 AS
@@ -247,7 +253,8 @@ SELECT
     article.tag_version,
     article.gp_names,
     article.lp_names,
-    article.search_terms
+    article.search_terms,
+    article.profile_links
 FROM public.newsletter_issue_articles issue_article
 JOIN public.newsletter_issues issue
   ON issue.issue_date = issue_article.issue_date
