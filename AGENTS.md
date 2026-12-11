@@ -164,6 +164,8 @@ Every non-trivial subagent task should state:
 
 ## Cross-Chat / Handoff Discipline
 
+- 이 Mac에서 화면이 꺼져 있으면 Claude Desktop 연결 도구가 잠금 오류를 표시할 수 있다. 먼저 `caffeinate -u -t 30`으로 디스플레이를 깨운 뒤 앱에 다시 연결한다. 재시도 후에도 실제 잠금이 확인될 때 사용자에게 잠금 해제를 요청한다.
+
 - If the user moves a service to another chat or asks another agent to work on it, treat that as a coordination event, not as lost context.
 - The Project Lead must keep `docs/project_lead_control_center.md`, `docs/product_operating_model.md`, `docs/data_operating_model.md`, `docs/service_quality_backlog.md`, and any service-specific rules current enough that another chat can start without asking the user to repeat decisions.
 - Any handoff to another chat, subagent, or future run must include current product decisions, owned files, forbidden files, verification commands, known regressions, and deployment status.
