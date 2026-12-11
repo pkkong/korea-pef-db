@@ -57,7 +57,8 @@ class GpFundProfilePageTests(unittest.TestCase):
         self.assertIn("엠비케이파트너스오호사모투자합자회사", html)
         self.assertIn("엠비케이파트너스2015의1호", html)
         self.assertIn("운용중", html)
-        self.assertIn("청산완료", html)
+        self.assertIn("최근 공시에 없음", html)
+        self.assertNotIn("청산완료", html)
 
     @unittest.skipUnless((ROOT / "db" / "private_equity.db").is_file(), "Full FSS fixture DB is not available; run the data audit after rebuilding it")
     def test_gp_profile_uses_the_shared_profile_layout(self) -> None:
@@ -165,3 +166,16 @@ class GpFundProfilePageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FundRowWordingTests(unittest.TestCase):
+    def test_missing_from_latest_disclosure_is_not_called_liquidated_and_uses_latest_amount(self) -> None:
+        html = _render_fund_rows([{
+            "fund_name": "가나다사모투자합자회사", "active_in_latest_period": 0,
+            "max_commitment_trn_krw": 2509, "latest_commitment_trn_krw": 1750,
+            "last_seen_period": "2023Q3", "established_date": "2019-01-01",
+        }])
+        self.assertIn("최근 공시에 없음", html)
+        self.assertNotIn("청산완료", html)
+        self.assertIn("1,750", html)
+        self.assertNotIn("2,509", html)

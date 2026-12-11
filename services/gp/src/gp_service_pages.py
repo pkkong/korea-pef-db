@@ -1248,7 +1248,7 @@ def _render_directory_page(report_date: str, gps: list[dict[str, object]]) -> st
     latest_date = _latest_gp_as_of_date(gps) or report_date
     period_options = _gp_period_options(gps)
     period_options_html = "\n".join(
-        f'            <option value="{_e(period)}"{ " selected" if index == 0 else ""}>{_e(period)} · {_e(_format_date_dot(as_of))}</option>'
+        f'            <option value="{_e(period)}"{ " selected" if index == 0 else ""} title="{_e(_format_date_dot(as_of))}">{_e(period)}</option>'
         for index, (period, as_of) in enumerate(period_options)
     ) or f'            <option value="{_e(_clean(gps[0].get("latest_period_label")) if gps else "")}" selected>{_e(_format_date_dot(latest_date) or latest_date)}</option>'
 
@@ -1267,7 +1267,7 @@ def _render_directory_page(report_date: str, gps: list[dict[str, object]]) -> st
     <header class="gp-hero">
       <div class="gp-hero-copy">
         <h1 class="gp-directory-title"><span>PEF GP 디렉토리</span></h1>
-        <p>{_e(_format_date_dot(latest_date) or latest_date)} 금감원 공개 운용현황 기준</p>
+        <p id="gpAsOfNote">{_e(_format_date_dot(latest_date) or latest_date)} 금감원 공개 운용현황 기준</p>
       </div>
     </header>
 
@@ -1533,7 +1533,7 @@ def _render_gp_profile_page(report_date: str, gp: dict[str, object]) -> str:
       <div class="gp-profile-preview-filter" role="group" aria-label="펀드 상태">
         <button class="active" type="button" data-fund-filter="all" aria-pressed="true">전체 {len(funds):,}</button>
         <button type="button" data-fund-filter="active" aria-pressed="false">운용중 {active_fund_count:,}</button>
-        <button type="button" data-fund-filter="historical" aria-pressed="false">청산완료 {historical_fund_count:,}</button>
+        <button type="button" data-fund-filter="historical" aria-pressed="false">최근 공시에 없음 {historical_fund_count:,}</button>
       </div>
       <div class="gp-profile-preview-fund-list">
 {fund_rows}
@@ -1667,9 +1667,10 @@ def _render_profile_preview_fund_rows(fund_rows: list[dict[str, object]]) -> str
         title = f'<a href="{_e(url)}" target="_blank" rel="noreferrer">{_e(name)}</a>' if url else _e(name)
         active = _as_bool(fund.get("active_in_latest_period"))
         state = "active" if active else "historical"
-        state_label = "운용중" if active else "청산완료"
+        state_label = "운용중" if active else "최근 공시에 없음"
+        # The last disclosed commitment, as on funds.html; a one-quarter peak is not the fund size.
         amount = _format_trn_krw_as_100mn(
-            fund.get("max_commitment_trn_krw") or fund.get("latest_commitment_trn_krw")
+            fund.get("latest_commitment_trn_krw") or fund.get("max_commitment_trn_krw")
         )
         established = _short_date(fund.get("established_date"))
         last_seen = _format_period_label(fund.get("last_seen_period"))
@@ -2049,8 +2050,8 @@ def _render_fund_rows(fund_rows: list[dict[str, object]]) -> str:
         name = _clean(fund.get("fund_name")) or "펀드"
         url = _safe_url(fund.get("latest_source_url"))
         title = f'<a href="{_e(url)}" target="_blank" rel="noreferrer">{_e(name)}</a>' if url else _e(name)
-        amount = _format_trn_krw_as_100mn(fund.get("max_commitment_trn_krw") or fund.get("latest_commitment_trn_krw"))
-        active_label = "운용중" if _as_bool(fund.get("active_in_latest_period")) else "청산완료"
+        amount = _format_trn_krw_as_100mn(fund.get("latest_commitment_trn_krw") or fund.get("max_commitment_trn_krw"))
+        active_label = "운용중" if _as_bool(fund.get("active_in_latest_period")) else "최근 공시에 없음"
         period_label = _clean(fund.get("last_seen_period"))
         meta = _join_values(
             [
@@ -2381,7 +2382,7 @@ def _directory_script() -> str:
       const formatAum100mn = (value) => {
         const parsed = Number(value);
         if (!Number.isFinite(parsed) || parsed <= 0) return "-";
-        if (parsed >= 10000) return `${(parsed / 10000).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}조`;
+        if (parsed >= 10000) return `${(parsed / 10000).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}조`;
         return `${Math.round(parsed).toLocaleString("ko-KR")}억`;
       };
 
@@ -2468,10 +2469,49 @@ def _directory_script() -> str:
         if (pageState) pageState.textContent = `${currentPage.toLocaleString("ko-KR")} / ${totalPages.toLocaleString("ko-KR")}`;
         if (prevPage) prevPage.disabled = currentPage <= 1;
         if (nextPage) nextPage.disabled = currentPage >= totalPages;
+        writeState(query);
+      };
+
+      // Every control lives in the URL so Back from a profile returns to the same list.
+      const defaults = {
+        period: periodSelect?.options[0]?.value || "",
+        scope: scopeSelect?.options[0]?.value || "",
+        sort: sort?.options[0]?.value || "",
+      };
+      const asOfNote = document.getElementById("gpAsOfNote");
+      const showAsOf = () => {
+        const option = periodSelect?.selectedOptions?.[0];
+        if (asOfNote && option?.title) asOfNote.textContent = `${option.title} 금감원 공개 운용현황 기준`;
+      };
+      const writeState = (query) => {
+        const url = new URL(window.location.href);
+        const set = (key, value, fallback) => {
+          if (value && value !== fallback) url.searchParams.set(key, value);
+          else url.searchParams.delete(key);
+        };
+        set("q", query, "");
+        set("period", periodSelect?.value || "", defaults.period);
+        set("scope", scopeSelect?.value || "", defaults.scope);
+        set("sort", sort?.value || "", defaults.sort);
+        set("page", String(currentPage), "1");
+        if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+      };
+      const restoreState = () => {
+        const params = new URLSearchParams(window.location.search);
+        const pick = (select, key) => {
+          const value = params.get(key);
+          if (select && value && Array.from(select.options).some((option) => option.value === value)) select.value = value;
+        };
+        pick(periodSelect, "period");
+        pick(scopeSelect, "scope");
+        pick(sort, "sort");
+        const page = Number.parseInt(params.get("page") || "1", 10);
+        currentPage = Number.isFinite(page) && page > 0 ? page : 1;
       };
 
       input?.addEventListener("input", () => apply({ resetPage: true }));
       periodSelect?.addEventListener("change", () => {
+        showAsOf();
         syncMetrics();
         applySort();
         apply({ resetPage: true });
@@ -2510,6 +2550,8 @@ def _directory_script() -> str:
         apply();
         list?.scrollIntoView({ block: "start", behavior: "smooth" });
       });
+      restoreState();
+      showAsOf();
       syncMetrics();
       applySort();
       apply();
@@ -4674,6 +4716,14 @@ def _base_styles() -> str:
       margin: 8px 0 0;
       font-size: 11.5px;
       font-weight: 620;
+    }
+    @media (max-width: 959px) {
+      .gp-controls { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.8fr) minmax(0, 1fr); gap: 6px; }
+      .gp-controls label > span {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+      }
+      .gp-controls select { height: 38px; min-height: 38px; padding: 0 22px 0 9px; font-size: 13px; background-position: right 7px center; }
+      .gp-hero { margin-bottom: 8px; }
     }
     .gp-directory-head,
     .gp-card {

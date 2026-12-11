@@ -320,6 +320,9 @@ def fund_directory_script() -> str:
       if (params.get("q")) search.value = params.get("q");
       if (params.get("year")) year.value = params.get("year");
       if (params.has("state")) state.value = params.get("state");
+      const defaultSort = sort.options[0]?.value || "";
+      if (params.get("sort") && Array.from(sort.options).some((o) => o.value === params.get("sort"))) sort.value = params.get("sort");
+      page = Math.max(1, Number.parseInt(params.get("page") || "1", 10) || 1);
       const compare = {
         amount: (a, b) => Number(b.dataset.amount) - Number(a.dataset.amount) || name(a).localeCompare(name(b), "ko"),
         established: (a, b) => (b.dataset.established || "").localeCompare(a.dataset.established || "") || name(a).localeCompare(name(b), "ko"),
@@ -349,12 +352,14 @@ def fund_directory_script() -> str:
         if (search.value.trim()) query.set("q", search.value.trim());
         if (year.value) query.set("year", year.value);
         if (state.value !== "active") query.set("state", state.value);
+        if (sort.value !== defaultSort) query.set("sort", sort.value);
+        if (page > 1) query.set("page", String(page));
         history.replaceState(null, "", query.toString() ? `?${query}` : location.pathname);
       };
       [search, year, state, sort].forEach((el) => el.addEventListener("input", () => render(false)));
       prev.addEventListener("click", () => { page -= 1; render(true); window.scrollTo(0, 0); });
       next.addEventListener("click", () => { page += 1; render(true); window.scrollTo(0, 0); });
-      render(false);
+      render(true);
     })();
   </script>""" % PAGE_SIZE
 
