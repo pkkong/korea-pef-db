@@ -1,0 +1,151 @@
+"""E-3 step 3: formed funds and actual LP commitments, official sources only.
+
+Reference case: 공무원연금공단 2024 국내 PEF (geps notice 34573, four managers).
+No official public record links that selection to a formed fund or an actual
+commitment, so the repository file holds no record for it and the page shows
+no 결성·약정 section; the records below are test fixtures only.
+"""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from services.lp.src import lp_fund_commitments as fc
+from services.lp.src.lp_program_service import build
+from services.lp.tests.test_lp_brief_links import GEPS_ID, geps_program
+
+SOURCE = {'kind': 'gp_official', 'publisher': '운용사', 'title': '결성 안내', 'url': 'https://gp.example/news/1',
+          'date': '2025-01-10'}
+
+
+def record(**changes):
+    base = {'program_id': GEPS_ID, 'gp_name': '프리미어파트너스', 'stage': 'committed',
+            'fund_name': '프리미어성장전략엠앤에이4의1호사모투자합자회사', 'fss_fund_id': '23474',
+            'amount_krw': None, 'as_of': '2025-01-02', 'source': dict(SOURCE)}
+    base.update(changes)
+    return base
+
+
+def load(records, programs=None, schema=fc.SCHEMA):
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / 'c.json'
+        path.write_text(json.dumps({'schema': schema, 'records': records}, ensure_ascii=False))
+        return fc.load_fund_commitments(programs if programs is not None else [geps_program()], path)
+
+
+class Validation(unittest.TestCase):
+    def assertRejected(self, **changes):
+        with self.assertRaises(ValueError):
+            fc.validate_record(record(**changes))
+
+    def test_press_reports_are_not_sources(self):
+        self.assertRejected(source={**SOURCE, 'kind': 'press'})
+
+    def test_fss_disclosure_proves_formation_only(self):
+        self.assertRejected(source={**SOURCE, 'kind': 'fss_disclosure'})
+        self.assertEqual(fc.validate_record(record(stage='formed', source={**SOURCE, 'kind': 'fss_disclosure'}))['stage'],
+                         'formed')
+
+    def test_amounts_are_stated_or_empty(self):
+        self.assertRejected(amount_krw=0)
+        self.assertRejected(amount_krw=True)
+        self.assertRejected(amount_krw='100억')
+        self.assertRejected(stage='withdrawn', amount_krw=10_000_000_000)
+        self.assertIsNone(fc.validate_record(record())['amount_krw'])
+
+    def test_sources_dates_and_ids(self):
+        self.assertRejected(source={**SOURCE, 'url': 'http://gp.example/news/1'})
+        self.assertRejected(source={**SOURCE, 'date': '2025-13-01'})
+        self.assertRejected(as_of='')
+        self.assertRejected(fss_fund_id='F-1')
+        self.assertRejected(stage='selected')
+        self.assertRejected(fund_name='')
+        self.assertEqual(fc.validate_record(record(stage='withdrawn', fund_name='', fss_fund_id=''))['stage'], 'withdrawn')
+
+
+class Loading(unittest.TestCase):
+    def test_repository_file_is_valid_and_holds_no_unverified_record(self):
+        raw = json.loads(fc.DEFAULT_PATH.read_text())
+        self.assertEqual(raw['schema'], fc.SCHEMA)
+        for entry in raw['records']:
+            fc.validate_record(entry)
+        records, holds = fc.load_fund_commitments([geps_program()])
+        self.assertEqual(holds, [])
+        self.assertNotIn(GEPS_ID, records)
+
+    def test_manager_must_be_on_official_roster(self):
+        records, holds = load([record(gp_name='한앤컴퍼니')])
+        self.assertEqual(records, {})
+        self.assertEqual(holds[0]['reason'], 'manager not on the official selected roster')
+
+    def test_spacing_variant_uses_roster_name(self):
+        records, holds = load([record(gp_name='프리미어 파트너스')])
+        self.assertEqual(holds, [])
+        self.assertEqual(records[GEPS_ID][0]['gp_name'], '프리미어파트너스')
+
+    def test_unpublished_program_duplicate_and_bad_entries_are_held(self):
+        records, holds = load([record(program_id='other-1'), record(), record(), record(source={})])
+        self.assertEqual(len(records[GEPS_ID]), 1)
+        self.assertEqual(sorted(h['reason'] for h in holds)[:2], ['duplicate entry', 'program not published'])
+        self.assertEqual(len(holds), 3)
+
+    def test_program_without_selected_roster_holds_everything(self):
+        program = geps_program()
+        program['selected_gps'] = []
+        records, holds = load([record()], [program])
+        self.assertEqual(records, {})
+        self.assertEqual(len(holds), 1)
+
+    def test_missing_or_unknown_file_never_blocks(self):
+        self.assertEqual(fc.load_fund_commitments([geps_program()], Path('/nonexistent/x.json')), ({}, []))
+        records, holds = load([record()], schema='v0')
+        self.assertEqual(records, {})
+        self.assertEqual(holds[0]['reason'], 'unknown schema')
+
+
+class Pages(unittest.TestCase):
+    def build(self, records):
+        program = geps_program()
+        commitments, _ = load(records, [program])
+        with tempfile.TemporaryDirectory() as folder:
+            built = build({'as_of': '2026-12-11', 'programs': [program], 'fund_commitments': commitments}, Path(folder))
+            page = (Path(folder) / f'program-{GEPS_ID}.html').read_text()
+        return page, built['public_notice_context']
+
+    def test_no_record_no_section(self):
+        page, context = self.build([])
+        self.assertNotIn('id="formation"', page)
+        self.assertEqual(context['fundCommitments'], [])
+        self.assertIn('id="selection"', page)
+
+    def test_stages_are_separate_and_unknowns_are_empty(self):
+        formed = record(stage='formed', amount_krw=648_980_000_000,
+                        source={**SOURCE, 'kind': 'fss_disclosure', 'url': 'https://www.fss.or.kr/x'})
+        withdrawn = record(gp_name='엠비케이파트너스', stage='withdrawn', fund_name='', fss_fund_id='',
+                           source={**SOURCE, 'kind': 'lp_official', 'url': 'https://www.geps.or.kr/x'})
+        page, context = self.build([formed, record(), withdrawn])
+        section = page.split('id="formation"', 1)[1].split('</section>', 1)[0]
+        self.assertIn('결성 총액 6,490억원', section)
+        self.assertIn('금액 미공개', section)
+        self.assertIn('출자 철회', section)
+        self.assertEqual(section.count('확인 전'), 3 * 2 + 1 + 1 + 1)  # IMM, Praxis rows; MBK formed/paid; Premier paid
+        self.assertIn('금감원 공시 원문', section)
+        self.assertIn('선정은 약정이 아닙니다', section)
+        stages = [(r['gpName'], r['stage'], r['fssFundId'], r['amountKrw']) for r in context['fundCommitments']]
+        self.assertEqual(stages, [('엠비케이파트너스', 'withdrawn', '', None),
+                                  ('프리미어파트너스', 'formed', '23474', 648_980_000_000),
+                                  ('프리미어파트너스', 'committed', '23474', None)])
+        self.assertTrue(all(r['programUrl'].endswith(f'program-{GEPS_ID}.html') for r in context['fundCommitments']))
+
+    def test_names_are_escaped(self):
+        page, _ = self.build([record(stage='formed', fund_name='<b>펀드</b>')])
+        self.assertNotIn('<b>펀드', page)
+
+    def test_context_keeps_existing_shapes(self):
+        _, context = self.build([record()])
+        self.assertEqual([n['noticeId'] for n in context['notices']], [GEPS_ID])
+        self.assertEqual(context['programs'][0]['id'], GEPS_ID)
+
+
+if __name__ == '__main__':
+    unittest.main()

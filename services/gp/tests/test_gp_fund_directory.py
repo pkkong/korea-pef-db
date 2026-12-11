@@ -19,6 +19,8 @@ if str(ROOT) not in sys.path:
 from services.gp.src import gp_fund_directory as fd  # noqa: E402
 from services.gp.src import gp_service_pages  # noqa: E402
 from services.gp.src import sync_gp_public_read_model as publisher  # noqa: E402
+from services.gp.src import hydrate_gp_lp_context as lp_context  # noqa: E402
+from services.gp.src import lp_fund_formation_candidates as formation  # noqa: E402
 from services.gp.web import app as web_app  # noqa: E402
 from services.gp.web import gp_last_good, gp_public_data  # noqa: E402
 
@@ -34,6 +36,7 @@ def fund_db(rows: list[tuple]) -> sqlite3.Connection:
         latest_commitment_trn_krw REAL, latest_canonical_gp_names TEXT, latest_source_url TEXT)"""
     )
     conn.executemany("INSERT INTO fund_master VALUES (?,?,?,?,?,?,?,?,?)", rows)
+    conn.commit()
     return conn
 
 
@@ -191,6 +194,106 @@ class FundDirectoryPublicationTests(unittest.TestCase):
                 response = client.get(path)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn("funds.html", response.get_data(as_text=True))
+
+
+PROGRAM_URL = "https://kpef-lp.vercel.app/program-geps-2024-a055fa44d647e750.html"
+
+
+def commitment_row(**changes):
+    row = {"lpCode": "geps", "lpName": "공무원연금공단", "programId": "geps-2024-a055fa44d647e750",
+           "programName": "2024년 국내 사모대체 블라인드펀드(PEF)", "programUrl": PROGRAM_URL,
+           "gpName": "엠비케이파트너스", "stage": "committed", "fundName": "엠비케이파트너스오호사모투자합자회사",
+           "fssFundId": "23474", "amountKrw": 40_000_000_000, "asOf": "2025-01-02",
+           "sourceUrl": "https://gp.example/news"}
+    row.update(changes)
+    return row
+
+
+class LpFundCommitmentTests(unittest.TestCase):
+    """E-3 step 3: LP-reviewed facts reach the fund row only by FSS fund ID."""
+
+    def hydrated(self, payload):
+        conn = fund_db([("23474", *ROWS[0][1:])])
+        lp_context.ensure_lp_context_schema(conn)
+        count = lp_context._hydrate_fund_commitments(conn, payload)
+        return conn, count
+
+    def test_only_complete_https_rows_with_fss_ids_are_kept(self):
+        rows = [commitment_row(fssFundId="23474"), commitment_row(fssFundId=""),
+                commitment_row(fssFundId="23474", sourceUrl="http://x"),
+                commitment_row(fssFundId="23474", stage="selected"),
+                commitment_row(fssFundId="23474", stage="formed", amountKrw=True)]
+        conn, count = self.hydrated({"fundCommitments": rows})
+        self.assertEqual(count, 2)
+        amounts = [r[0] for r in conn.execute("SELECT amount_krw FROM lp_fund_commitment_link ORDER BY stage")]
+        self.assertEqual(amounts, [40_000_000_000, None])
+
+    def test_older_context_without_facts_clears_previous_rows(self):
+        conn, _ = self.hydrated({"fundCommitments": [commitment_row(fssFundId="23474")]})
+        self.assertEqual(lp_context._hydrate_fund_commitments(conn, {"notices": []}), 0)
+        self.assertEqual(conn.execute("SELECT count(*) FROM lp_fund_commitment_link").fetchone()[0], 0)
+
+    def test_fund_row_shows_lp_stage_amount_and_source(self):
+        conn = fund_db([("23474", *ROWS[0][1:]), *ROWS[1:]])
+        lp_context.ensure_lp_context_schema(conn)
+        lp_context._hydrate_fund_commitments(conn, {"fundCommitments": [
+            commitment_row(stage="formed", amountKrw=None), commitment_row()]})
+        funds = fd.read_fund_directory(conn, {})
+        f1 = next(f for f in funds if f["fund_id"] == "23474")
+        self.assertEqual([link["stage"] for link in f1["lp_links"]], ["formed", "committed"])
+        body = fd.render_fund_directory_body(funds, "2025Q4")
+        self.assertEqual(body.count('<p class="fund-lps">'), 1)
+        self.assertIn("결성 확인", body)
+        self.assertIn("약정 400억원", body)
+        self.assertIn(f'href="{PROGRAM_URL}"', body)
+        self.assertIn('href="https://gp.example/news"', body)
+
+    def test_no_lp_table_means_no_lp_links(self):
+        funds = fd.read_fund_directory(fund_db(ROWS), {})
+        self.assertTrue(all(f["lp_links"] == [] for f in funds))
+        self.assertNotIn('class="fund-lps"', fd.render_fund_directory_body(funds, "2025Q4"))
+
+
+class FormationCandidateTests(unittest.TestCase):
+    """Reviewer list only: same manager, established after the official selection."""
+
+    CONTEXT = {"notices": [{"noticeId": "geps-2024", "lpName": "공무원연금공단", "programName": "2024 PEF",
+                            "eventDate": "2024-06-28", "selectedGpNames": ["엠비케이 파트너스", "없는운용"]}]}
+
+    def db(self):
+        return fund_db([
+            ("A", "엠비케이파트너스육호사모투자합자회사", "PEF", "2024-07-24", 1, "2025Q4", 4.141, "엠비케이파트너스", FSS_Q4),
+            ("B", "엠비케이공동투자사모투자합자회사", "PEF", "2025-02-26", 1, "2025Q4", 0.149, "엠비케이파트너스; 공동운용", FSS_Q4),
+            ("C", "엠비케이이전펀드", "PEF", "2024-06-01", 1, "2025Q4", 1.0, "엠비케이파트너스", FSS_Q4),
+            ("D", "엠비케이먼훗날", "PEF", "2027-01-01", 1, "2025Q4", 1.0, "엠비케이파트너스", FSS_Q4),
+        ])
+
+    def test_window_and_name_match(self):
+        rows = formation.candidates(self.CONTEXT, self.db(), 730)
+        self.assertEqual([r["fss_fund_id"] for r in rows], ["A", "B"])
+        self.assertEqual(rows[0]["days_after_selection"], 26)
+        self.assertEqual(rows[1]["joint_managers"], "엠비케이파트너스; 공동운용")
+        self.assertTrue(all(r["review_status"].startswith("candidate") for r in rows))
+
+    def test_reviewed_rows_are_marked(self):
+        rows = formation.candidates(self.CONTEXT, self.db(), 730, {("geps-2024", "A")})
+        self.assertEqual([r["review_status"] for r in rows], ["reviewed", "candidate: official source needed"])
+
+    def test_writes_review_csv_outside_public_pages(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "ctx.json").write_text(json.dumps(self.CONTEXT, ensure_ascii=False), encoding="utf-8")
+            db_path = root / "pe.db"
+            disk = sqlite3.connect(db_path)
+            self.db().backup(disk)
+            disk.close()
+            out = root / "out.csv"
+            self.assertEqual(formation.main(["--context", str(root / "ctx.json"), "--db", str(db_path),
+                                             "--out", str(out)]), 0)
+            lines = out.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[0].split(","), list(formation.COLUMNS))
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(str(formation.DEFAULT_OUT).startswith(str(ROOT / "exports")))
 
 
 if __name__ == "__main__":

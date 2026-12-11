@@ -112,6 +112,23 @@ def ensure_lp_context_schema(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_gp_lp_context_link ON lp_notice_gp_link(source_gp_id, notice_id)"
     )
+    # E-3 step 3: reviewed formation/commitment facts for FSS-identified funds.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS lp_fund_commitment_link (
+            fss_fund_id TEXT NOT NULL,
+            lp_code TEXT,
+            lp_name TEXT,
+            program_name TEXT,
+            program_url TEXT,
+            stage TEXT NOT NULL,
+            fund_name TEXT,
+            amount_krw INTEGER,
+            as_of TEXT,
+            source_url TEXT NOT NULL
+        )
+        """
+    )
 
 
 def _validate_payload(payload: object) -> dict[str, object]:
@@ -177,6 +194,38 @@ def _number(value: object) -> float | None:
     except ValueError:
         return None
     return parsed if parsed > 0 else None
+
+
+FUND_COMMITMENT_STAGES = {"formed", "committed", "paid_in", "withdrawn"}
+
+
+def _hydrate_fund_commitments(conn: sqlite3.Connection, payload: dict[str, object]) -> int:
+    """Copy LP-reviewed fund facts; a context without them (older LP) adds none."""
+    conn.execute("DELETE FROM lp_fund_commitment_link")
+    rows = payload.get("fundCommitments")
+    if not isinstance(rows, list):
+        return 0
+    count = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        fund_id = _clean(row.get("fssFundId"))
+        stage = _clean(row.get("stage"))
+        source_url = _clean(row.get("sourceUrl"))
+        program_url = _clean(row.get("programUrl"))
+        amount = row.get("amountKrw")
+        if (not fund_id.isdigit() or stage not in FUND_COMMITMENT_STAGES or not source_url.startswith("https://")
+                or not program_url.startswith("https://")):
+            continue
+        conn.execute(
+            "INSERT INTO lp_fund_commitment_link VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (fund_id, _clean(row.get("lpCode")), _clean(row.get("lpName")), _clean(row.get("programName")),
+             program_url, stage, _clean(row.get("fundName")),
+             amount if isinstance(amount, int) and not isinstance(amount, bool) and amount > 0 else None,
+             _clean(row.get("asOf")), source_url),
+        )
+        count += 1
+    return count
 
 
 def hydrate_context(db_path: Path, payload: dict[str, object]) -> dict[str, int]:
@@ -256,7 +305,9 @@ def hydrate_context(db_path: Path, payload: dict[str, object]) -> dict[str, int]
                 )
                 link_count += 1
                 linked_gp_ids.add(alias.gp_id)
+        fund_link_count = _hydrate_fund_commitments(conn, payload)
     return {
+        "fund_commitment_links": fund_link_count,
         "public_notices": len(rows),
         "linked_notices": linked_notice_count,
         "lp_gp_links": link_count,

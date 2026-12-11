@@ -79,6 +79,7 @@ def read_fund_directory(conn: sqlite3.Connection, gp_pages: dict[str, str]) -> l
         ORDER BY COALESCE(latest_commitment_trn_krw, 0) DESC, fund_name
         """
     ).fetchall()
+    lp_links = read_lp_fund_links(conn)
     funds = []
     for row in rows:
         names = split_gp_names(row["latest_canonical_gp_names"])
@@ -95,8 +96,55 @@ def read_fund_directory(conn: sqlite3.Connection, gp_pages: dict[str, str]) -> l
             "period": _clean(row["last_seen_period"]),
             "amount_100mn": amount,
             "source_url": source if source.startswith("https://") else "",
+            "lp_links": lp_links.get(str(row["fund_id"]), []),
         })
     return funds
+
+
+LP_STAGE_LABELS = {"formed": "결성 확인", "committed": "약정", "paid_in": "납입", "withdrawn": "출자 철회"}
+LP_STAGE_ORDER = ("formed", "committed", "paid_in", "withdrawn")
+
+
+def read_lp_fund_links(conn: sqlite3.Connection) -> dict[str, list[dict[str, object]]]:
+    """FSS fund ID -> LP-reviewed formation/commitment facts (E-3 step 3).
+
+    Comes from the LP public context (``fundCommitments``); nothing is matched
+    here by name or date."""
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='lp_fund_commitment_link'"
+    ).fetchone()
+    if not exists:
+        return {}
+    links: dict[str, list[dict[str, object]]] = {}
+    for row in conn.execute(
+        "SELECT fss_fund_id, lp_name, program_name, program_url, stage, amount_krw, as_of, source_url "
+        "FROM lp_fund_commitment_link ORDER BY lp_name, program_name"
+    ).fetchall():
+        if row[4] not in LP_STAGE_LABELS:
+            continue
+        links.setdefault(str(row[0]), []).append({
+            "lp_name": _clean(row[1]), "program_name": _clean(row[2]), "program_url": _clean(row[3]),
+            "stage": row[4], "amount_krw": row[5], "as_of": _clean(row[6]), "source_url": _clean(row[7]),
+        })
+    for items in links.values():
+        items.sort(key=lambda item: (item["lp_name"], item["program_name"], LP_STAGE_ORDER.index(item["stage"])))
+    return links
+
+
+def _lp_links_html(links: list[dict[str, object]]) -> str:
+    if not links:
+        return ""
+    parts = []
+    for link in links:
+        label = LP_STAGE_LABELS[str(link["stage"])]
+        amount = link["amount_krw"]
+        if amount and link["stage"] in ("committed", "paid_in"):
+            label += f" {amount_label(round(int(amount) / 100_000_000, 1))}"
+        parts.append(
+            f'<span><a href="{_e(link["program_url"])}">{_e(link["lp_name"])}</a> {_e(label)}'
+            f' <a class="fund-lp-source" href="{_e(link["source_url"])}" target="_blank" rel="noreferrer">원문</a></span>'
+        )
+    return '<p class="fund-lps"><em>LP</em>' + "".join(parts) + "</p>"
 
 
 def period_sources(funds: list[dict[str, object]]) -> dict[str, str]:
@@ -128,7 +176,7 @@ def _row_html(fund: dict[str, object], sources: dict[str, str]) -> str:
         f'data-active="{1 if fund["active"] else 0}" data-amount="{amount or 0}" '
         f'data-established="{_e(fund["established"])}">'
         f'<div class="fund-main"><h3>{_e(fund["name"])}</h3>'
-        f'<p class="fund-gps">{gp_html}{joint}</p></div>'
+        f'<p class="fund-gps">{gp_html}{joint}</p>{_lp_links_html(fund.get("lp_links") or [])}</div>'
         f'<div class="fund-cell fund-established"><span>설정일</span>{_e(fund["established"].replace("-", ".") if fund["established"] else "—")}</div>'
         f'<div class="fund-cell fund-amount"><span>약정총액</span><strong>{_e(amount_label(amount))}</strong></div>'
         f'<div class="fund-cell fund-period"><span>공시 기준</span>{_e(period)}'
@@ -221,6 +269,10 @@ FUND_CSS = """
     .fund-main h3 { margin: 0; font-size: 14px; line-height: 1.4; }
     .fund-gps { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 12px; color: var(--secondary); }
     .fund-gps a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+    .fund-lps { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--text); }
+    .fund-lps em { font-style: normal; font-weight: 700; font-size: 11px; color: var(--secondary); }
+    .fund-lps a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+    .fund-lps .fund-lp-source { color: var(--secondary); }
     .fund-joint { font-style: normal; font-size: 11px; font-weight: 750; color: var(--secondary); opacity: .8; }
     .fund-cell { text-align: right; font-size: 13px; }
     .fund-cell > span { display: none; }

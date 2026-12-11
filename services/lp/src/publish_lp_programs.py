@@ -458,6 +458,9 @@ def prepare(current, report, gp_profiles=None):
     # Press-reported results only where no official roster exists (labelled, sourced).
     from lp_reported_results import load_reported_results
     data['reported_results'], data['reported_result_holds'] = load_reported_results(data['programs'])
+    # Reviewed formation/commitment facts (E-3 step 3); held entries never block.
+    from lp_fund_commitments import load_fund_commitments
+    data['fund_commitments'], data['fund_commitment_holds'] = load_fund_commitments(data['programs'])
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder)
         built = build(data, out, gp_profiles=gp_profiles)

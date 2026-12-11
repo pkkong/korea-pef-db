@@ -1,0 +1,5 @@
+{
+  "schema": "lp-fund-commitments-v1",
+  "policy": "선정은 약정이 아니다. 결성(formed)·약정(committed)·납입(paid_in)·철회(withdrawn)는 각각 공식 원문(LP·운용사 공식, 금감원 공시는 결성만, 정부 발표)으로 확인한 것만 적는다. 원문에 없는 금액은 null. 보도는 넣지 않는다. 후보는 lp_fund_formation_candidates.py 검토 목록에서 찾는다.",
+  "records": []
+}

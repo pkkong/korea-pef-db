@@ -16,8 +16,10 @@ if str(ROOT) not in sys.path:
 from services.shared.web.identity_marks import mark_css, mark_tone  # noqa: E402  (shared with GP)
 try:
     from . import lp_brief_links as brief_links
+    from . import lp_fund_commitments as fund_commitments
 except ImportError:
     import lp_brief_links as brief_links
+    import lp_fund_commitments as fund_commitments
 
 GP_PUBLIC_URL = os.environ.get('GP_PUBLIC_URL', 'https://kpef-gp.vercel.app').rstrip('/')
 GP_ALIAS_RULES = ROOT / 'data' / 'gp_alias_merge_rules.csv'
@@ -490,7 +492,7 @@ MARK_CSS = (mark_css('.lp-mark', scope='.lp-sample') + mark_css('.lp-mark-large'
 PUBLIC_NOTICE_CONTEXT_VERSION = 'lp-public-notice-context-v1'
 
 
-def public_notice_context(programs, as_of):
+def public_notice_context(programs, as_of, commitments=None):
     """LP -> GP public contract: official selection results only (no press-reported
     results, no candidates). Same row shape GP's hydrate_gp_lp_context.py reads."""
     lp_url = os.environ.get('LP_PUBLIC_URL', 'https://kpef-lp.vercel.app').rstrip('/')
@@ -519,7 +521,9 @@ def public_notice_context(programs, as_of):
     return {'schemaVersion': PUBLIC_NOTICE_CONTEXT_VERSION, 'reportDate': str(as_of)[:10], 'notices': rows,
             'programs': brief_links.program_rows(programs, lp_url),
             'institutions': [{'lpCode': code, 'lpName': name, 'url': f'{lp_url}/institution-{code}.html'}
-                             for code, name in institutions]}
+                             for code, name in institutions],
+            # LP -> GP (E-3 step 3): reviewed formation/commitment facts.
+            'fundCommitments': fund_commitments.context_rows(programs, commitments or {}, lp_url)}
 
 
 def build(data, out, gp_profiles=None):
@@ -528,6 +532,7 @@ def build(data, out, gp_profiles=None):
     out.mkdir(parents=True, exist_ok=True)
     as_of = data['as_of']
     briefs = data.get('brief_context') if brief_links.valid_context(data.get('brief_context')) else None
+    commitments = data.get('fund_commitments') or {}
     try:
         from .lp_program_detail import render_detail_body, display_status, STATUS_ORDER, RESULT_STATUSES, clean_title
         from . import lp_program_board as board
@@ -680,6 +685,7 @@ def build(data, out, gp_profiles=None):
                 urls.setdefault(name, url)
         p['gp_profile_urls'] = urls
         detail_body = render_detail_body(p, as_of)
+        detail_body += fund_commitments.formation_section_html(p, commitments.get(p['id']))
         if briefs:
             detail_body += brief_links.related_briefs_html(
                 briefs['programs'].get(p['id']),
@@ -920,7 +926,7 @@ def build(data, out, gp_profiles=None):
                 + '<p class="muted">공식 선정 결과 원문 기준입니다. 보도 기준 명단은 포함하지 않습니다.</p>')
         (out/f'selected-gp-{key}.html').write_text(shell(gp['name'],body,as_of,description=f"{gp['name']}의 출자사업 선정 이력 {len(merged)}건.",path=f'selected-gp-{key}.html'))
     return {'programs':len(programs),'institutions':len(institutions),'gps':len(gp_programs),'as_of':as_of,
-            'public_notice_context': public_notice_context(programs, as_of)}
+            'public_notice_context': public_notice_context(programs, as_of, commitments)}
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--input',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);args=parser.parse_args()
