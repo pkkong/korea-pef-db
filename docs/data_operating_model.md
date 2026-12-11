@@ -197,7 +197,7 @@ FSS GP는 raw workbook, SQLite 분석 결과, 정적 renderer 산출물을 차�
 Supabase에서 하나의 published snapshot으로 전환한다.
 
 - `gp_public_snapshots`: reporting period, 기준일, FSS source ID/SHA-256, 핵심 수치, publish status를 저장한다. Snapshot ID는 FSS 원본 SHA와 검증된 모든 public page의 content SHA를 함께 반영하므로, 같은 분기라도 집계 또는 화면 결과가 바뀌면 새 snapshot을 발행한다.
-- `gp_public_pages`: 하나의 snapshot에 속한 `market.html`, `gps.html`, source-backed GP의 `gp-<id>.html`, 공개 가능한 People의 `person-<id>.html` artifact와 content SHA-256을 저장한다.
+- `gp_public_pages`: 하나의 snapshot에 속한 `market.html`, `gps.html`, source-backed GP의 `gp-<id>.html`, 공개 가능한 People의 `person-<id>.html` artifact와 content SHA-256을 저장한다. E-3 2단계의 펀드 탐색 `funds.html`은 선택 페이지다. `GP_FUND_DIRECTORY`로 빌드했을 때만 들어가고, 스냅샷 지문 순서는 `market.html`·`gps.html`·`funds.html`·`gp-*`·`person-*`이다(발행기 `OPTIONAL_PAGE_PATHS`와 런타임 `gp_last_good.publication_order`가 같다). DB 허용 목록은 `20261211100000_gp_public_fund_directory_page.sql` 적용 뒤에 열린다. 펀드 탐색은 `fund_master`(금감원 분기 공시)만 읽고 약정총액은 마지막 공시 값 그대로, 최신 공시에서 빠진 펀드는 청산으로 단정하지 않는다.
 - `publish_gp_public_snapshot(snapshot_id)`: `market.html`과 `gps.html`이 모두 존재할 때만 이전 published snapshot을 retire하고 새 snapshot을 publish한다. GP와 People detail page는 함께 versioned 되어 Vercel의 `/gp-<id>.html`, `/person-<id>.html` 경로에서 읽는다.
 - Vercel은 anon key로 published snapshot만 읽고, HTML content SHA-256을 다시 확인한 뒤 응답한다. Supabase 장애 때에는 같은 serverless instance의 마지막 정상 snapshot만 짧게 유지하고, GitHub Pages HTML을 runtime fallback으로 사용하지 않는다.
 

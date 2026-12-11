@@ -1,0 +1,197 @@
+"""E-3 step 2: FSS fund directory page (funds.html) behind GP_FUND_DIRECTORY."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from services.gp.src import gp_fund_directory as fd  # noqa: E402
+from services.gp.src import gp_service_pages  # noqa: E402
+from services.gp.src import sync_gp_public_read_model as publisher  # noqa: E402
+from services.gp.web import app as web_app  # noqa: E402
+from services.gp.web import gp_last_good, gp_public_data  # noqa: E402
+
+FSS_Q4 = "https://www.fss.or.kr/fss/bbs/B0000079/view.do?nttId=219017&menuNo=200111"
+FSS_Q3 = "https://www.fss.or.kr/fss/bbs/B0000079/view.do?nttId=210000&menuNo=200111"
+
+
+def fund_db(rows: list[tuple]) -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        """CREATE TABLE fund_master (fund_id TEXT, fund_name TEXT, fund_type_master TEXT,
+        established_date TEXT, active_in_latest_period INTEGER, last_seen_period TEXT,
+        latest_commitment_trn_krw REAL, latest_canonical_gp_names TEXT, latest_source_url TEXT)"""
+    )
+    conn.executemany("INSERT INTO fund_master VALUES (?,?,?,?,?,?,?,?,?)", rows)
+    return conn
+
+
+ROWS = [
+    ("F1", "엠비케이파트너스오호사모투자합자회사", "PEF", "2020-04-10", 1, "2025Q4", 4.5, "엠비케이파트너스", FSS_Q4),
+    ("F2", "공동운용제1호사모투자합자회사", "PEF", "2023-06-01", 1, "2025Q4", 0.12345,
+     "가운용; 나운용; 가운용", FSS_Q4),
+    ("F3", "사라진제2호사모투자합자회사", "PEF", "2015-01-31", 0, "2025Q3", None, "동명운용", FSS_Q3),
+    ("F4", "날짜없음사모투자합자회사", "PEF", "미상", 1, "2025Q4", 0, "", "http://insecure.example/x"),
+    ("F5", "", "PEF", "2020-01-01", 1, "2025Q4", 1.0, "가운용", FSS_Q4),
+]
+
+
+class FundDirectoryReadTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.funds = fd.read_fund_directory(fund_db(ROWS), {"엠비케이파트너스": "gp-283.html"})
+        self.by_id = {f["fund_id"]: f for f in self.funds}
+
+    def test_reads_every_named_fund_ordered_by_disclosed_amount(self) -> None:
+        self.assertEqual([f["fund_id"] for f in self.funds], ["F1", "F2", "F4", "F3"])  # unknown amounts tie, then name
+
+    def test_amounts_are_disclosed_values_only(self) -> None:
+        self.assertEqual(self.by_id["F1"]["amount_100mn"], 45000.0)
+        self.assertEqual(self.by_id["F2"]["amount_100mn"], 1234.5)
+        self.assertIsNone(self.by_id["F3"]["amount_100mn"])
+        self.assertIsNone(self.by_id["F4"]["amount_100mn"])
+        self.assertEqual(fd.amount_label(45000.0), "4.5조원")
+        self.assertEqual(fd.amount_label(20000.0), "2조원")
+        self.assertEqual(fd.amount_label(1234.5), "1,234억원")
+        self.assertEqual(fd.amount_label(None), "—")
+
+    def test_joint_managers_kept_together_and_unique_profiles_linked(self) -> None:
+        self.assertEqual([g["name"] for g in self.by_id["F2"]["gps"]], ["가운용", "나운용"])
+        self.assertEqual(self.by_id["F1"]["gps"], [{"name": "엠비케이파트너스", "page": "gp-283.html"}])
+        self.assertEqual(self.by_id["F3"]["gps"], [{"name": "동명운용", "page": ""}])
+
+    def test_invalid_dates_and_non_https_sources_are_dropped(self) -> None:
+        self.assertEqual(self.by_id["F4"]["established"], "")
+        self.assertEqual(self.by_id["F4"]["source_url"], "")
+
+    def test_missing_fund_master_returns_nothing(self) -> None:
+        self.assertEqual(fd.read_fund_directory(sqlite3.connect(":memory:"), {}), [])
+
+    def test_quarter_with_two_bulletins_gets_no_source_link(self) -> None:
+        funds = [dict(f) for f in self.funds]
+        funds[1]["source_url"] = FSS_Q3
+        self.assertNotIn("2025Q4", fd.period_sources(funds))
+        self.assertEqual(fd.period_sources(self.funds), {"2025Q3": FSS_Q3, "2025Q4": FSS_Q4})
+
+
+class FundDirectoryRenderTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.funds = fd.read_fund_directory(fund_db(ROWS), {"엠비케이파트너스": "gp-283.html"})
+        self.body = fd.render_fund_directory_body(self.funds, "2025Q4")
+
+    def test_absent_fund_is_not_called_dissolved(self) -> None:
+        self.assertIn("최근 공시에 없음", self.body)
+        rows = re.findall(r'<article class="fund-row".*?</article>', self.body, re.S)
+        self.assertFalse(any("청산" in row for row in rows))
+        self.assertIn('data-active="0"', self.body)
+        self.assertEqual(self.body.count('<article class="fund-row"'), 4)
+
+    def test_hero_counts_active_funds_in_latest_period(self) -> None:
+        self.assertIn("최신 2025년 4분기 운용중 3개", self.body)
+
+    def test_profile_link_joint_badge_and_source_map(self) -> None:
+        self.assertIn('<a href="gp-283.html">엠비케이파트너스</a>', self.body)
+        self.assertIn("공동운용", self.body)
+        match = re.search(r'<script type="application/json" id="fundSources">(.*?)</script>', self.body, re.S)
+        self.assertIsNotNone(match)
+        self.assertEqual(json.loads(match.group(1)), {"2025Q3": FSS_Q3, "2025Q4": FSS_Q4})
+        self.assertIn('data-src="2025Q4"', self.body)
+
+    def test_names_are_escaped(self) -> None:
+        funds = fd.read_fund_directory(
+            fund_db([("X", "<b>펀드</b>", "PEF", "2020-01-01", 1, "2025Q4", 1, "a<script>", FSS_Q4)]), {})
+        body = fd.render_fund_directory_body(funds, "2025Q4")
+        self.assertNotIn("<b>펀드", body)
+        self.assertNotIn("a<script>", body)
+
+    def test_script_paginates_and_keeps_url_state(self) -> None:
+        script = fd.fund_directory_script()
+        self.assertIn("50", script)
+        self.assertIn("fundSources", script)
+
+
+class FundDirectoryFlagTests(unittest.TestCase):
+    def test_flag_off_by_default_and_hides_tab(self) -> None:
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(fd.FUND_DIRECTORY_FLAG, None)
+            self.assertFalse(fd.fund_directory_enabled())
+            self.assertNotIn("funds.html", gp_service_pages._render_service_header("gp"))
+
+    def test_flag_on_shows_tab_and_marks_current(self) -> None:
+        with patch.dict(os.environ, {fd.FUND_DIRECTORY_FLAG: "1"}):
+            self.assertTrue(fd.fund_directory_enabled())
+            header = gp_service_pages._render_service_header("fund")
+        self.assertIn('href="funds.html" aria-current="page">FUND</a>', header)
+
+    def test_unique_profile_pages_skips_shared_names(self) -> None:
+        gps = [
+            {"standard_gp_name": "가운용", "profile_page": "gp-1.html"},
+            {"standard_gp_name": "동명", "profile_page": "gp-2.html"},
+            {"standard_gp_name": "동명", "profile_page": "gp-3.html"},
+            {"standard_gp_name": "무페이지", "profile_page": ""},
+        ]
+        self.assertEqual(gp_service_pages._unique_profile_pages(gps), {"가운용": "gp-1.html"})
+
+    def test_rendered_page_uses_gp_shell(self) -> None:
+        funds = fd.read_fund_directory(fund_db(ROWS), {})
+        with patch.dict(os.environ, {fd.FUND_DIRECTORY_FLAG: "1"}):
+            page = gp_service_pages._render_fund_directory_page("2026-12-11", funds)
+        self.assertIn("<title>Korea PEF 펀드 탐색</title>", page)
+        self.assertIn('class="gp-shell"', page)
+        self.assertIn("PEF 펀드 탐색", page)
+
+
+class FundDirectoryPublicationTests(unittest.TestCase):
+    def test_publisher_includes_funds_only_when_built_in_runtime_order(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            site = Path(temp)
+            for name in ("market.html", "gps.html", "gp-9.html", "gp-10.html", "person-2.html"):
+                (site / name).write_text(name, encoding="utf-8")
+            without = publisher.public_page_paths(site)
+            self.assertNotIn("funds.html", without)
+            (site / "funds.html").write_text("funds", encoding="utf-8")
+            paths = publisher.public_page_paths(site)
+        self.assertEqual(paths[:3], ("market.html", "gps.html", "funds.html"))
+        self.assertEqual(list(paths), gp_last_good.publication_order(paths))
+
+    def test_runtime_digest_matches_publisher_with_and_without_funds(self) -> None:
+        for names in (["market.html", "gps.html", "gp-2.html"],
+                      ["market.html", "gps.html", "funds.html", "gp-2.html", "person-1.html"]):
+            pages = {name: f"<html>{name}</html>" for name in names}
+            hashes = {name: hashlib.sha256(html.encode()).hexdigest() for name, html in pages.items()}
+            expected = publisher._snapshot_content_sha256(
+                [(name, hashes[name]) for name in gp_last_good.publication_order(names)])
+            self.assertEqual(gp_last_good.content_sha256(hashes), expected)
+
+    def test_funds_is_a_public_page_name(self) -> None:
+        self.assertTrue(gp_public_data.is_public_page_name("funds.html"))
+        self.assertFalse(gp_public_data.is_public_page_name("funds.html?x=1"))
+
+    def test_fund_routes_read_published_page(self) -> None:
+        def page(name):
+            return {"page_html": f"<main>{name}</main>", "snapshot_id": "s", "reporting_period": "2025Q4",
+                    "as_of_date": "2025-12-31", "source_sha256": "a" * 64}
+        with patch.dict(os.environ, {"GP_LAST_GOOD_PATH": os.devnull + ".missing", "GP_LIVE_RETRY_SECONDS": "0"}), \
+                patch.dict(web_app._GP_PAGE_CACHE, {"snapshot_id": "", "pages": {}}, clear=True), \
+                patch.object(web_app, "fetch_active_snapshot",
+                             side_effect=gp_public_data.GPPublicDataError("pre-check disabled")), \
+                patch.object(web_app, "fetch_active_gp_page", side_effect=page):
+            client = web_app.app.test_client()
+            for path in ("/funds", "/funds.html"):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("funds.html", response.get_data(as_text=True))
+
+
+if __name__ == "__main__":
+    unittest.main()

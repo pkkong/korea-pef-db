@@ -35,6 +35,9 @@ from scripts.check_fss_statistics_ready import (  # noqa: E402
 DEFAULT_SITE_DIR = REPO_ROOT / "services" / "newsletter" / "deploy" / "site"
 DEFAULT_PAYLOAD_OUT = REPO_ROOT / "exports" / "gp" / "gp_public_snapshot.json"
 CORE_PAGE_PATHS = ("market.html", "gps.html")
+# Published only when built (GP_FUND_DIRECTORY) and after the page-name
+# constraint allows it (20261211100000_gp_public_fund_directory_page.sql).
+OPTIONAL_PAGE_PATHS = ("funds.html",)
 
 
 def public_page_paths(site_dir: Path) -> tuple[str, ...]:
@@ -52,7 +55,8 @@ def public_page_paths(site_dir: Path) -> tuple[str, ...]:
             if re.fullmatch(r"person-[0-9]+\.html", path.name)
         )
     )
-    return CORE_PAGE_PATHS + gp_detail_pages + person_detail_pages
+    optional_pages = tuple(name for name in OPTIONAL_PAGE_PATHS if (site_dir / name).is_file())
+    return CORE_PAGE_PATHS + optional_pages + gp_detail_pages + person_detail_pages
 RETRIABLE_HTTP_STATUS_CODES = {408, 425, 429, 500, 502, 503, 504}
 
 

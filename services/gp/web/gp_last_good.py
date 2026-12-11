@@ -30,6 +30,7 @@ else:
 
 SCHEMA = "kpef-gp-last-good-v1"
 CORE_PAGE_PATHS = ("market.html", "gps.html")
+OPTIONAL_PAGE_PATHS = ("funds.html",)  # same order as the GP publisher
 DEFAULT_PATH = Path(__file__).resolve().parent / "last_good" / "gp-public-last-good.json.gz"
 _SNAPSHOT_ID_RE = re.compile(r"fss-[0-9a-z]+-[0-9a-f]{12}-([0-9a-f]{12})")
 _CACHE: dict[str, object] = {"key": None, "snapshot": None}
@@ -49,7 +50,8 @@ def publication_order(names) -> list[str]:
     names = set(names)
     gp = sorted(name for name in names if name.startswith("gp-"))
     person = sorted(name for name in names if name.startswith("person-"))
-    return [name for name in CORE_PAGE_PATHS if name in names] + gp + person
+    return ([name for name in CORE_PAGE_PATHS if name in names]
+            + [name for name in OPTIONAL_PAGE_PATHS if name in names] + gp + person)
 
 
 def content_sha256(page_hashes: dict[str, str]) -> str:

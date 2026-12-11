@@ -198,6 +198,12 @@ def gp_directory():
     return gp_public_page("gps.html")
 
 
+@app.get("/funds")
+@app.get("/funds.html")
+def gp_fund_directory():
+    return gp_public_page("funds.html")
+
+
 @app.get("/gp-<int:gp_id>.html")
 def gp_profile(gp_id: int):
     return gp_public_page(f"gp-{gp_id}.html")

@@ -76,7 +76,7 @@
 - **E-5 GP 배포의 직전 정상 context 보관**: GP 배포에서 LP·브리프 읽기가 재시도 후에도 실패하면 그 배포의 프로필에서 LP 이력·관련 뉴스가 빠진다. LP처럼 직전 정상값을 보관해 쓰는 방식으로 바꾼다.
 - **E-3 PEI 벤치마킹 적용 (12/11 사용자 요청, `claude/pei-discovery`)**: [PEI 기관 프로필](https://www.privateequityinternational.com/institution-profiles/government-employees-pension-service-geps.html) 참고. 기존 주소·기사 순서·서비스 독립성 보존, 로컬 회귀·구조 검사와 390px·1280px 확인. 운영 배포·DB 변경은 별도 승인.
   1. **(12/11 로컬 완료, 운영 미반영, 작성: Claude) 브리프↔LP·GP 양방향 링크:** 브리프 태그는 이름이 하나로 맞을 때만 GP 프로필·LP 기관 페이지로 연결한다. 출자사업 상세 연결은 기관 하나·단계 문구·공식 단계 날짜·연도·범위·선정 운용사가 모두 맞는 사업이 하나일 때만 한다. LP 기관·사업 페이지에 `관련 브리프`, GP 관련 뉴스에 브리프 날짜 링크. 공무원연금 2024 공식 원문(geps 34171·34573)으로 검증했다. 운영 반영 순서: ① `20261211090000_newsletter_profile_links.sql` 적용 ② 브리프 미러 빌드·읽기 모델 동기화 ③ LP 정기 발행(`programs` 문맥·관련 브리프) ④ 다음 브리프 빌드에서 출자사업 링크 수 확인 ⑤ GP 재배포.
-  2. GP에 금감원 자료 기반 펀드 목록을 추가한다. 펀드명·운용사·설정연도·총약정액으로 탐색하고 공시 기준 분기와 공동운용사를 보여준다.
+  2. **(12/11 로컬 완료, 운영 미반영, 작성: Claude) GP 펀드 탐색(`funds.html`, FUND 탭):** 금감원 기관전용 사모펀드 분기 공시(`fund_master`)의 전체 펀드를 펀드명·운용사 검색, 설정연도, 공시 상태(기본 최신 분기 운용중), 정렬로 찾는다. 약정총액은 마지막 공시 분기 값 그대로, 공동운용은 나누지 않고 함께 표시, 최신 공시에서 빠진 펀드는 `최근 공시에 없음`(청산 단정 없음), 분기별 공시 원문 링크. 운용사 이름이 공개 프로필 하나와만 맞을 때 프로필로 연결. `GP_FUND_DIRECTORY` 미설정이면 페이지·탭을 만들지 않는다. 운영 반영 순서: ① `20261211100000_gp_public_fund_directory_page.sql` 적용 ② GP 발행 workflow에 `GP_FUND_DIRECTORY=1` ③ GP 재배포 후 `/funds` 확인.
   3. 공식 근거가 확인된 출자사업에 결성 펀드와 LP별 실제 약정을 연결한다. 예정·선정·결성·약정을 분리하고 확인되지 않은 금액은 비운다.
 - **E-4 마감 구독 피드**: 상세별 캘린더 추가(0a0d3d3)는 됐다. 전체 마감을 구독하는 `.ics` 피드와 새 공고 RSS는 LP 앱 경로 추가·배포가 필요하다(C-10 sitemap과 같은 배포로 묶는다).
 
@@ -94,9 +94,7 @@
 ## 뉴스레터
 
 - 현재 뉴스레터 분류·태그 품질 개선은 별도 채팅방이 active owner다. 이 문서는 통합 기준과 회귀 조건만 유지한다.
-- **11/26호 분류 정정 (작성: Codex, 운영 확인)** — 쎄노텍 실적 개선, PEF연합회 출범, 모험자본 플랫폼·제도 2건, 카카오모빌리티 이사회, 헤지펀드 성과보수 기사를 Market으로 옮겼다. 에코프로비엠 5,700억원 전환사채 발행 추진은 `Deal / Financing`으로 정정했다. 공식 브리프와 백업 미러의 390px·1280px 화면에서 Market 9건, Deal 8건, 전체 24건을 확인했다. 이전 29호의 기사 URL·순서·분류를 대조했다. 분류 지침에 매각 전망이 언급된 포트폴리오 실적 기사 기준을 추가했다. [공식 브리프](https://kpef-newsletter.vercel.app/?date=2026-11-26) · [미러 정정](https://github.com/pkkong/kpef-newsletter/commit/91ed82ddd3d73e63b38665127431e4c685b792c9) · [공개 데이터 동기화](https://github.com/pkkong/korea-pef-db/actions/runs/45748322733)
-- **11/26 브리프 정정 (작성: Codex, 운영 확인)** — 11/25호 파이낸셜뉴스 다올투자증권 기사는 중소형 증권사 M&A와 금융그룹의 사업 다각화 수요를 짚어 `Market / Market View`로 옮겼다. 기사 URL별 보정과 회귀 검사를 추가했다. 공식 브리프와 백업 미러의 390px·1280px 화면에서 Market 6건, Deal 4건, 전체 22건을 확인했다. 아카이브 30개 발행본의 순서·분류가 두 사이트에서 일치했고 이전 29개 발행본은 기존과 동일하다. [공식 브리프](https://kpef-newsletter.vercel.app/?date=2026-11-25) · [미러 정정](https://github.com/pkkong/kpef-newsletter/commit/696f4c79d8e045edefcd01f8bfae8d41fe18557b) · [공개 데이터 동기화](https://github.com/pkkong/korea-pef-db/actions/runs/45719395690)
-- **11/19 Market 분류 정정 (작성: Codex, 운영 확인):** 정부·연기금 입장, 공적기금 평판 리스크, 저평가 상장사 지배구조, AI 안경과 거래 정보 보안 기사 4건에 URL별 대표 분류 보정을 적용했다. 19:49 공식 브리프 화면에서 4건 모두 Market에 표시되고 당일 기사 20건과 아카이브 30개가 유지됨을 확인했다. 회귀 검사 1,753개와 아키텍처 검사를 통과했다. [공식 브리프](https://kpef-newsletter.vercel.app/?date=2026-11-19) · [백업 미러 정정](https://github.com/pkkong/kpef-newsletter/commit/e4d1e9ba8c7f99498bae388abb48ab91d352cda1) · [공개 데이터 동기화](https://github.com/pkkong/korea-pef-db/actions/runs/44509071378)
+- 운영 확인을 마친 11/19·11/26 분류 정정 3건은 [11월 history](history/service_quality_backlog/2026-11.md)로 옮겼다(12/11 Claude).
 - 태그 더보기 버튼을 작은 텍스트형 컨트롤로 정리한다. `+N`만 보이는 어두운 버튼은 쓰지 않는다.
 - 0건 날짜는 아카이브에서 숨기거나 `발행 없음` 상태로 명확히 표시한다.
 - 과거 백테스트 기사에도 최신 GP/LP 태그 로직을 다시 적용한다.

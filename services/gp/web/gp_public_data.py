@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
-PUBLIC_PAGE_NAMES = {"market.html", "gps.html"}
+PUBLIC_PAGE_NAMES = {"market.html", "gps.html", "funds.html"}
 GP_DETAIL_PAGE_RE = re.compile(r"gp-[0-9]+\.html")
 PERSON_DETAIL_PAGE_RE = re.compile(r"person-[0-9]+\.html")
 

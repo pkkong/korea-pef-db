@@ -23,6 +23,7 @@ from services.shared.src.brand_assets import (
 )
 from services.shared.web.identity_marks import logo_is_symbol, mark_css, mark_label, mark_tone
 from services.shared.src.daily_news_common import normalize_url
+from services.gp.src import gp_fund_directory as fund_directory
 
 
 MARKET_REQUIRED_TABLES = ("v_period_summary", "source_document")
@@ -194,6 +195,15 @@ def write_gp_pages(site_dir: Path, db_path: Path, report_date: str) -> dict[str,
             _render_directory_page(report_date, ranked_gps),
             encoding="utf-8",
         )
+        fund_counts: dict[str, int] = {}
+        if fund_directory.fund_directory_enabled():
+            funds = fund_directory.read_fund_directory(conn, _unique_profile_pages(gps))
+            if funds:
+                (site_dir / fund_directory.FUND_PAGE).write_text(
+                    _render_fund_directory_page(report_date, funds),
+                    encoding="utf-8",
+                )
+                fund_counts = fund_directory.fund_directory_payload_summary(funds)
         for gp in top_gps:
             (site_dir / _gp_page_name(gp["source_gp_id"])).write_text(
                 _render_gp_detail_page(report_date, gp, ranked_gps),
@@ -213,6 +223,7 @@ def write_gp_pages(site_dir: Path, db_path: Path, report_date: str) -> dict[str,
             "news_link_count": sum(int(gp.get("news_count") or 0) for gp in gps),
             "deal_signal_count": sum(int(gp.get("deal_news_count") or 0) for gp in gps),
             "lp_signal_count": sum(int(gp.get("lp_signal_count") or 0) for gp in gps),
+            **fund_counts,
         }
     finally:
         conn.close()
@@ -1295,6 +1306,41 @@ def _render_directory_page(report_date: str, gps: list[dict[str, object]]) -> st
 """
 
 
+def _unique_profile_pages(gps: list[dict[str, object]]) -> dict[str, str]:
+    """Standard GP name -> profile page, only for names owned by one profile."""
+    pages: dict[str, set[str]] = defaultdict(set)
+    for gp in gps:
+        name = _clean(gp.get("standard_gp_name"))
+        if name:
+            pages[name].add(_clean(gp.get("profile_page")))
+    return {name: next(iter(found)) for name, found in pages.items() if len(found) == 1 and next(iter(found))}
+
+
+def _render_fund_directory_page(report_date: str, funds: list[dict[str, object]]) -> str:
+    latest_period = max((str(f["period"]) for f in funds if f["active"]), default="")
+    return f"""<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Korea PEF 펀드 탐색</title>
+{_app_head_meta()}
+  {_base_styles()}
+  <style>{fund_directory.FUND_CSS}</style>
+</head>
+<body>
+  <main class="gp-shell">
+    {_render_service_header("fund")}
+{fund_directory.render_fund_directory_body(funds, latest_period)}
+  </main>
+  {_render_bottom_nav()}
+  {fund_directory.fund_directory_script()}
+  {_service_header_script(redirect_search=True)}
+</body>
+</html>
+"""
+
+
 def _render_gp_card(gp: dict[str, object], has_profile_page: bool) -> str:
     gp_id = str(gp["source_gp_id"])
     name = _gp_name(gp)
@@ -2172,6 +2218,12 @@ def _render_service_header(active_tab: str = "gp") -> str:
     market_current = ' aria-current="page"' if active_tab == "market" else ""
     gp_active = " active" if active_tab == "gp" else ""
     gp_current = ' aria-current="page"' if active_tab == "gp" else ""
+    fund_tab = ""
+    if fund_directory.fund_directory_enabled():
+        fund_active = " active" if active_tab == "fund" else ""
+        fund_current = ' aria-current="page"' if active_tab == "fund" else ""
+        fund_tab = (f'\n        <a class="brief-section-tab{fund_active}" href="{fund_directory.FUND_PAGE}"'
+                    f'{fund_current}>FUND</a>')
     return f"""    <header class="app-header gp-app-header">
       <div class="service-bar">
         <strong class="service-title">GP</strong>
@@ -2188,7 +2240,7 @@ def _render_service_header(active_tab: str = "gp") -> str:
       </div>
       <nav class="brief-section-tabs gp-section-tabs" aria-label="GP 메뉴">
         <a class="brief-section-tab{market_active}" href="market.html"{market_current}>MARKET</a>
-        <a class="brief-section-tab{gp_active}" href="gps.html"{gp_current}>GP</a>
+        <a class="brief-section-tab{gp_active}" href="gps.html"{gp_current}>GP</a>{fund_tab}
       </nav>
     </header>"""
 
