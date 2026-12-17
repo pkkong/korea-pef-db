@@ -73,6 +73,19 @@ class DealLedgerReadTests(unittest.TestCase):
         self.assertEqual({k: [r["deal_candidate_id"] for r in v] for k, v in events.items()},
                          {"22": ["a-spa"], "12806": ["b"]})
 
+    def test_filings_only_from_their_official_hosts(self):
+        kind = "https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20240723000123"
+        events = self.read([("deal_candidates_mbk.csv", [
+            row(deal_candidate_id="kind", source_grade="KIND", source_url=kind),
+            row(deal_candidate_id="kind-wrong-host", source_grade="KIND", source_url="https://kind.example.com/x"),
+            row(deal_candidate_id="dart-wrong-host", source_url="https://dart.fss.or.kr.evil.example/x"),
+            row(deal_candidate_id="dart-on-kind", source_url=kind),
+            row(deal_candidate_id="gp-official", source_grade="GP_OFFICIAL", source_url="https://www.stic.co.kr/news/1"),
+        ])])
+        self.assertEqual([r["deal_candidate_id"] for r in events["22"]], ["kind", "gp-official"])
+        html = section(events["22"][:1])
+        self.assertIn(f'href="{kind.replace("&", "&amp;")}" target="_blank" rel="noreferrer">KIND 공시 원문 ↗</a>', html)
+
     def test_indirect_or_fund_level_rows_need_a_public_note(self):
         events = self.read([("deal_candidates_x.csv", [
             row(deal_candidate_id="fund-basis-no-note", public_note="", vehicle_named_in_source="X 주식회사"),
@@ -114,6 +127,18 @@ class DealAffiliationTests(unittest.TestCase):
         self.assertEqual({k: [r["deal_candidate_id"] for r in v] for k, v in kept.items()},
                          {"22": ["a-spa", "no-fund"], "12806": ["b"]})
         self.assertEqual(deals.keep_affiliated_funds({"22": [row()]}, set()), {})
+
+    def test_gp_official_source_must_be_on_that_gps_own_domain(self):
+        events = {"22": [
+            row(deal_candidate_id="own", source_grade="GP_OFFICIAL", source_url="https://ir.stic.co.kr/notice/1"),
+            row(deal_candidate_id="other-gp", source_grade="GP_OFFICIAL", source_url="https://www.mbkpartnerslp.com/x"),
+            row(deal_candidate_id="lookalike", source_grade="GP_OFFICIAL", source_url="https://notstic.co.kr/x"),
+            row(deal_candidate_id="dart"),
+        ]}
+        kept = deals.events_for_profile(events, "22", ["스틱인베스트먼트"], "https://www.stic.co.kr/main/")
+        self.assertEqual([r["deal_candidate_id"] for r in kept], ["own", "dart"])
+        no_home = deals.events_for_profile(events, "22", ["스틱인베스트먼트"], "")
+        self.assertEqual([r["deal_candidate_id"] for r in no_home], ["dart"])
 
     def test_profile_needs_matching_id_and_name(self):
         events = {"22": [row(), row(deal_candidate_id="x", gp_name="다른 운용사")]}

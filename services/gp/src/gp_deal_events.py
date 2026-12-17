@@ -2,9 +2,9 @@
 
 Reads the reviewed deal ledgers ``data/deal_candidates_*.csv`` (columns in
 ``data/deal_candidates.md``). Only rows the ledger marks
-``public_eligible=true`` and ``확정``, with an official source (DART or the
-GP's own document), reach a profile; press-only rows never do. A row is shown
-on a profile only when both its ``gp_id`` and its GP name match that profile,
+``public_eligible=true`` and ``확정``, with an official source (a DART or KIND
+filing, or the GP's own document on its own domain), reach a profile;
+press-only rows never do. A row is shown on a profile only when both its ``gp_id`` and its GP name match that profile,
 so an ID that drifted between runs cannot put a deal on the wrong GP.
 Free-text ``notes`` are reviewer notes and never shown; the optional
 ``public_note`` column is the one line written for readers.
@@ -24,7 +24,11 @@ REQUIRED_COLUMNS = {
     "target_name", "stic_side", "vehicle_named_in_source", "fss_fund_id", "amount_krw_100mn", "amount_meaning",
     "amount_is_calculated", "source_grade", "source_url", "verification_status", "public_eligible",
 }
-SOURCE_LABELS = {"DART": "DART 원문", "GP_OFFICIAL": "운용사 공식 원문"}
+SOURCE_LABELS = {"DART": "DART 원문", "KIND": "KIND 공시 원문", "GP_OFFICIAL": "운용사 공식 원문"}
+# Statutory filings are read only from their official hosts (KIND carries the
+# same filings as DART). GP_OFFICIAL is checked per profile, against the GP's
+# own homepage domain.
+FILING_HOSTS = {"DART": {"dart.fss.or.kr"}, "KIND": {"kind.krx.co.kr"}}
 SIDE_LABELS = {"매수": "매수", "매도": "매도"}
 
 
@@ -44,6 +48,19 @@ def _https(value: object) -> str:
     text = _clean(value)
     parsed = urlparse(text)
     return text if parsed.scheme == "https" and parsed.netloc else ""
+
+
+def _host(url: object) -> str:
+    return (urlparse(_clean(url)).hostname or "").lower()
+
+
+def _on_domain(host: str, domain: str) -> bool:
+    return bool(host and domain) and (host == domain or host.endswith("." + domain))
+
+
+def _source_host_ok(row: dict[str, str]) -> bool:
+    hosts = FILING_HOSTS.get(row["source_grade"])
+    return True if hosts is None else _host(row["source_url"]) in hosts
 
 
 def _amount(value: object) -> float | None:
@@ -69,6 +86,7 @@ def read_deal_events(data_dir: Path) -> dict[str, list[dict[str, str]]]:
                 row = {key: _clean(value) for key, value in row.items() if key}
                 if (row["public_eligible"].lower() != "true" or row["verification_status"] != "확정"
                         or row["source_grade"] not in SOURCE_LABELS or not _https(row["source_url"])
+                        or not _source_host_ok(row)
                         or not row["gp_id"].isdigit() or not row["target_name"] or not row["event_stage"]
                         or not row["deal_candidate_id"] or row["deal_candidate_id"] in seen
                         or _needs_public_note(row) and not row.get("public_note", "")):
@@ -103,9 +121,18 @@ def keep_affiliated_funds(
     return kept
 
 
-def events_for_profile(events: dict[str, list[dict[str, str]]], gp_id: str, gp_names: list[object]) -> list[dict[str, str]]:
+def events_for_profile(
+    events: dict[str, list[dict[str, str]]], gp_id: str, gp_names: list[object], homepage_url: object = ""
+) -> list[dict[str, str]]:
+    """Rows for one profile: matching ID and name; a GP-official source only on that GP's own domain."""
     names = {_name_key(name) for name in gp_names if _clean(name)}
-    return [row for row in events.get(gp_id, []) if _name_key(row["gp_name"]) in names]
+    home = _host(homepage_url)
+    home = home[4:] if home.startswith("www.") else home
+    return [
+        row for row in events.get(gp_id, [])
+        if _name_key(row["gp_name"]) in names
+        and (row["source_grade"] != "GP_OFFICIAL" or _on_domain(_host(row["source_url"]), home))
+    ]
 
 
 def _group(rows: list[dict[str, str]]) -> list[list[dict[str, str]]]:
@@ -212,7 +239,7 @@ def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str], 
       <div class="gp-profile-preview-section-head">
         <h2 id="gpDeals">투자·회수</h2>
       </div>
-      <p class="gp-deal-scope">DART·운용사 공식 원문으로 확인한 거래만 싣습니다. 보도로만 알려진 거래는 싣지 않습니다.</p>
+      <p class="gp-deal-scope">DART·KIND 공시나 운용사 공식 원문으로 확인한 거래만 싣습니다. 보도로만 알려진 거래는 싣지 않습니다.</p>
       <div class="gp-profile-preview-activity-list">
 {chr(10).join(articles)}
       </div>

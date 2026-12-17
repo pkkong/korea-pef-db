@@ -166,7 +166,8 @@ def write_gp_pages(site_dir: Path, db_path: Path, report_date: str) -> dict[str,
             gp["lp_signal_count"] = len(gp["lp_signals"])
             gp["period_metrics"] = period_metrics_by_gp.get(gp_id, {})
             gp["deal_events"] = deal_events.events_for_profile(
-                deal_events_by_gp, gp_id, [gp.get("standard_gp_name"), gp.get("display_name"), gp.get("house_name")]
+                deal_events_by_gp, gp_id, [gp.get("standard_gp_name"), gp.get("display_name"), gp.get("house_name")],
+                gp.get("homepage_url"),
             )
             gp["deal_fund_names"] = deal_fund_names
 
