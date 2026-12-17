@@ -26,6 +26,17 @@ class MaintenanceError(RuntimeError):
     pass
 
 
+# Shared state of the cleanup scripts. offload_lp_collection_reports.py runs as
+# __main__ and is imported a second time by offload_lp_evidence.py, so state
+# kept in that file would exist twice; this module is imported once by both.
+READONLY_RECOVERY = {'enabled': False}
+CLEANUP_STAGE = {'name': 'start'}
+
+
+def cleanup_stage(name):
+    CLEANUP_STAGE['name'] = name
+
+
 def connect(*, session=False, autocommit=False):
     import psycopg
     options = {}

@@ -35,7 +35,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scripts.archive_lp_collection_reports import (  # noqa: E402
-    LOCK, TABLE, MIN_REPORT_BYTES, MaintenanceError, connect, readonly, inspect, protected_runs, read_report)
+    LOCK, TABLE, MIN_REPORT_BYTES, MaintenanceError, connect, readonly, inspect, protected_runs, read_report,
+    READONLY_RECOVERY, CLEANUP_STAGE, cleanup_stage)
 from services.lp.src import lp_report_offload as off  # noqa: E402
 
 KEY_TABLE = 'lp_program_private.report_offload_keys'
@@ -118,13 +119,14 @@ def offloaded_rows():
 # cleanup session only. These cleanup modes may do that with --readonly-recovery;
 # collection and publication never do.
 RECOVERY_MODES = ('offload', 'evidence-purge', 'vacuum-full')
-_recovery = {'enabled': False}
+_recovery = READONLY_RECOVERY  # one shared dict, whichever copy of this file runs
 
 
 def enable_readonly_recovery(mode):
     if mode not in RECOVERY_MODES:
         raise MaintenanceError('Read-only recovery is limited to offload, evidence-purge and vacuum-full')
     _recovery['enabled'] = True
+    print(json.dumps({'readonly_recovery': 'enabled', 'mode': mode}), file=sys.stderr, flush=True)
 
 
 def recovery_write(conn):
@@ -134,12 +136,14 @@ def recovery_write(conn):
     transaction overrides read-only for itself.
     """
     if _recovery['enabled']:
+        cleanup_stage('set_transaction_read_write')
         conn.execute('SET TRANSACTION READ WRITE')
 
 
 def recovery_session(conn):
     """Override read-only for a dedicated session (session pooler, autocommit)."""
     if _recovery['enabled']:
+        cleanup_stage('set_session_read_write')
         conn.execute('SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE')
 
 
@@ -147,6 +151,7 @@ def replace_row(run_id, revision, new_report, keep=3, *, allow_protected=False):
     encoded = json.dumps(new_report, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
     with connect() as conn:
         recovery_write(conn)
+        cleanup_stage('report_row_update')
         conn.execute("SET LOCAL lock_timeout='5s'")
         conn.execute("SET LOCAL statement_timeout='120s'")
         conn.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
@@ -391,7 +396,10 @@ def main():
                 result = restore(store, args.run_id)
         output = {'mode': args.mode, 'status': 'ok', **result}
     except Exception as error:
-        output = {'mode': args.mode, 'status': 'error', 'error_type': type(error).__name__}
+        output = {'mode': args.mode, 'status': 'error', 'error_type': type(error).__name__,
+                  'stage': CLEANUP_STAGE['name'], 'readonly_recovery': READONLY_RECOVERY['enabled']}
+        if isinstance(getattr(error, 'sqlstate', None), str):
+            output['sqlstate'] = error.sqlstate
         if isinstance(error, (MaintenanceError, off.OffloadError)) or type(error).__name__ in ('ArchiveError', 'EvidenceError'):
             output['reason'] = str(error)
         if args.output:

@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.archive_lp_collection_reports import LOCK, MaintenanceError, connect, inspect  # noqa: E402
+from scripts.archive_lp_collection_reports import LOCK, MaintenanceError, cleanup_stage, connect, inspect  # noqa: E402
 from scripts import offload_lp_collection_reports as reports  # noqa: E402
 from services.lp.src import lp_evidence_offload as ev  # noqa: E402
 from services.lp.src import lp_report_offload as off  # noqa: E402
@@ -105,6 +105,7 @@ def replace_document(identity, revision, document, *, offloaded):
     guard = 'document ? %s' if offloaded else 'NOT (document ? %s)'
     with connect() as conn:
         reports.recovery_write(conn)
+        cleanup_stage('evidence_row_update')
         _session(conn, '60s', read_only=False)
         row = conn.execute(
             f'UPDATE {DOC_TABLE} SET document=%s::jsonb WHERE source_url=%s AND content_hash=%s '
@@ -249,10 +250,14 @@ def purge(store, *, limit=20, confirm=False):
         raise MaintenanceError('Evidence purge needs --confirm-purge; nothing changed')
     if type(limit) is not int or not 1 <= limit <= 100:
         raise MaintenanceError('Evidence purge batch must contain one to one hundred rows')
+    cleanup_stage('load_key')
     key = load_key()
+    cleanup_stage('archive_index')
     release_id = store.ensure_release()['id']
     index, invalid, _ = archive_index(store, release_id, key)
+    cleanup_stage('public_state_before')
     before = public_state()
+    cleanup_stage('read_candidates')
     purged, not_archived, changed, saved = [], 0, 0, 0
     for identity, revision, document, saving in _candidates():
         if len(purged) >= limit:
@@ -266,6 +271,7 @@ def purge(store, *, limit=20, confirm=False):
                                     descriptor=archived['meta'], repository=store.repository,
                                     bundle=archived['meta']['bundle_id'])
         written = replace_document(identity, revision, skeleton, offloaded=False)
+        cleanup_stage('readback_check')
         if written is None:
             changed += 1
             continue
@@ -280,6 +286,8 @@ def purge(store, *, limit=20, confirm=False):
             raise MaintenanceError('Skeleton check failed; original put back') from None
         purged.append({'source_url': identity[0], 'content_hash': identity[1], 'saved_bytes': saving})
         saved += saving
+        cleanup_stage('read_candidates')
+    cleanup_stage('public_state_after')
     after = public_state()
     if before != after:
         raise MaintenanceError('Public state or review decisions changed during purge')
@@ -460,6 +468,7 @@ def vacuum_full(table, *, confirm=False):
     before_state = public_state()
     with connect(session=True, autocommit=True) as conn:
         reports.recovery_session(conn)
+        cleanup_stage('vacuum_full')
         conn.execute("SET lock_timeout='5s'")
         conn.execute("SET statement_timeout='1200s'")
         if not conn.execute('SELECT pg_try_advisory_lock(%s)', (LOCK,)).fetchone()[0]:

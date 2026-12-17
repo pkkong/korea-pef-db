@@ -577,6 +577,64 @@ class ReadOnlyRecovery(unittest.TestCase):
         self.assertEqual(calls[0], 'SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE')
 
 
+class EntryScriptCopies(unittest.TestCase):
+    """The workflow runs offload_lp_collection_reports.py as __main__, a second copy
+    of the module offload_lp_evidence imports; the switch must reach both (12/18)."""
+
+    def setUp(self):
+        import runpy
+        from scripts import archive_lp_collection_reports as archive
+        self.archive = archive
+        self.addCleanup(lambda: (archive.READONLY_RECOVERY.update(enabled=False),
+                                 archive.CLEANUP_STAGE.update(name='start')))
+        path = Path(__file__).resolve().parents[3] / 'scripts' / 'offload_lp_collection_reports.py'
+        self.entry = runpy.run_path(str(path), run_name='entry_copy')
+
+    def test_switch_set_by_the_entry_copy_reaches_the_evidence_writes(self):
+        from scripts import offload_lp_collection_reports as imported
+        self.assertIsNot(self.entry['enable_readonly_recovery'], imported.enable_readonly_recovery)
+        self.entry['enable_readonly_recovery']('evidence-purge')
+        self.assertTrue(imported._recovery['enabled'])
+        calls = []
+
+        class Conn:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def execute(self, sql, params=None):
+                calls.append(sql)
+
+                class Result:
+                    def fetchone(self_inner):
+                        return ({'a': 1},)
+                return Result()
+        with patch.object(script, 'connect', lambda **kwargs: Conn()):
+            script.replace_document(('u', 'h'), '1', {'a': 1}, offloaded=False)
+        self.assertEqual(calls[0], 'SET TRANSACTION READ WRITE')
+
+    def test_failure_output_names_the_stage_and_sqlstate(self):
+        import io
+        from contextlib import redirect_stderr
+
+        class ReadOnlySqlTransaction(Exception):
+            sqlstate = '25006'
+
+        def failing(mode, **kwargs):
+            self.archive.cleanup_stage('evidence_row_update')
+            raise ReadOnlySqlTransaction('cannot execute UPDATE in a read-only transaction')
+        stderr = io.StringIO()
+        with patch.object(script, 'run', failing), \
+             patch.object(sys, 'argv', ['x', '--mode', 'evidence-purge', '--confirm-purge', '--readonly-recovery']), \
+             redirect_stderr(stderr), self.assertRaises(SystemExit):
+            self.entry['main']()
+        output = json.loads(stderr.getvalue().strip().splitlines()[-1])
+        self.assertEqual((output['error_type'], output['stage'], output['sqlstate'], output['readonly_recovery']),
+                         ('ReadOnlySqlTransaction', 'evidence_row_update', '25006', True))
+
+
 class WorkflowContract(unittest.TestCase):
     def test_every_database_job_using_a_reader_installs_the_cipher(self):
         from scripts import check_architecture_contracts as contracts
