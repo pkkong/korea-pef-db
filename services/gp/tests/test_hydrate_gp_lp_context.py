@@ -92,6 +92,48 @@ class GPLPContextTests(unittest.TestCase):
         self.assertEqual(signal["event_type"], "final_selection")
         self.assertEqual(signal["notice_url"], "https://example.test/notices/17")
 
+    def test_formation_follows_its_selection_and_is_not_a_fund_row(self) -> None:
+        from services.gp.src.gp_service_pages import _render_profile_preview_activity_section as activity
+
+        formed = {
+            "programUrl": "https://example.test/notices/17", "gpName": "엠비케이파트너스", "stage": "formed",
+            "fundName": "스케일업 리그 펀드", "fssFundId": "", "amountKrw": 1_000_000_000_000,
+            "asOf": "2026-11-30", "sourceUrl": "https://www.fsc.go.kr/po010101/88289",
+        }
+        payload = {
+            "schemaVersion": "lp-public-notice-context-v1",
+            "notices": [{"noticeId": "17", "lpCode": "kdb", "lpName": "한국산업은행", "title": "국민성장펀드",
+                         "selectedGpNames": ["MBK"], "noticeUrl": "https://example.test/notices/17"}],
+            "fundCommitments": [
+                formed,
+                {**formed, "fundName": "다른 운용사 펀드", "gpName": "알 수 없는 운용사"},  # GP not resolved
+                {**formed, "fundName": "다른 사업 펀드", "programUrl": "https://example.test/notices/99"},
+                {**formed, "fundName": "약정", "stage": "committed"},
+                {**formed, "fundName": "비보안 원문", "sourceUrl": "http://www.fsc.go.kr/x"},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "gp.db"
+            self._create_gp_db(db_path)
+            result = hydrate_context(db_path, payload)
+            with sqlite3.connect(db_path) as conn:
+                conn.row_factory = sqlite3.Row
+                signals = _read_lp_signals(conn)
+                fund_links = conn.execute("SELECT COUNT(*) FROM lp_fund_commitment_link").fetchone()[0]
+
+        self.assertEqual(result["selection_formations"], 1)
+        self.assertEqual(fund_links, 0)  # no FSS ID: never a fund-directory row
+        self.assertEqual([f["fund_name"] for f in signals["2"][0]["formations"]], ["스케일업 리그 펀드"])
+        html = activity({"lp_signals": signals["2"]})
+        self.assertIn('<p class="gp-lp-formation" title="스케일업 리그 펀드">결성 완료 2026.11.30 · 결성 총액 1조원 · ', html)
+        self.assertIn('href="https://www.fsc.go.kr/po010101/88289"', html)
+        self.assertEqual(html.count("gp-lp-formation"), 1)
+        self.assertNotIn("gp-profile-preview-fund", html)
+        self.assertIn('data-profile-activity="lp"', html)
+
+        without = activity({"lp_signals": [{**signals["2"][0], "formations": []}]})
+        self.assertNotIn("결성", without)
+
 
 class GPLPContextSourceTests(unittest.TestCase):
     """GP reads the LP Supabase contract; the retired static export is only a fallback."""

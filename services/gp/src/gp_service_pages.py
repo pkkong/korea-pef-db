@@ -693,7 +693,26 @@ def _read_lp_signals(conn: sqlite3.Connection) -> dict[str, list[dict[str, objec
             continue
         seen_by_gp[gp_id].add(notice_id)
         signals_by_gp[gp_id].append(dict(row))
+    formations = _read_lp_formations(conn)
+    for gp_id, signals in signals_by_gp.items():
+        for signal in signals:
+            signal["formations"] = formations.get((gp_id, str(signal["notice_id"])), [])
     return dict(signals_by_gp)
+
+
+def _read_lp_formations(conn: sqlite3.Connection) -> dict[tuple[str, str], list[dict[str, object]]]:
+    """(GP, selection notice) -> funds the LP service confirmed as formed from an official source."""
+    if not _db_object_exists(conn, "lp_notice_gp_formation"):
+        return {}
+    formations: dict[tuple[str, str], list[dict[str, object]]] = defaultdict(list)
+    for row in conn.execute(
+        "SELECT source_gp_id, notice_id, fund_name, amount_krw, as_of, source_url "
+        "FROM lp_notice_gp_formation ORDER BY as_of DESC, fund_name"
+    ).fetchall():
+        formations[(str(row[0]), str(row[1]))].append(
+            {"fund_name": _clean(row[2]), "amount_krw": row[3], "as_of": _clean(row[4]), "source_url": _clean(row[5])}
+        )
+    return dict(formations)
 
 
 def _read_gp_period_metrics(conn: sqlite3.Connection) -> dict[str, dict[str, dict[str, object]]]:
@@ -1582,6 +1601,7 @@ def _render_profile_preview_activity_section(gp: dict[str, object]) -> str:
                         _short_date(signal.get("event_date") or signal.get("announced_date")),
                     ]
                 ),
+                "".join(_render_lp_formation(item) for item in signal.get("formations") or []),
             )
         )
 
@@ -1625,14 +1645,14 @@ def _render_profile_preview_activity_section(gp: dict[str, object]) -> str:
     </section>"""
 
 
-def _render_profile_preview_activity_row(kind: str, title: str, url: str, meta: str) -> str:
+def _render_profile_preview_activity_row(kind: str, title: str, url: str, meta: str, extra_html: str = "") -> str:
     linked_title = f'<a href="{_e(url)}" target="_blank" rel="noreferrer">{_e(title)}</a>' if url else _e(title)
     activity = "news" if kind in {"관련 딜", "관련 기사"} else "lp"
     return f"""        <article class=\"gp-profile-preview-activity-row\" data-profile-activity=\"{activity}\">
           <span>{_e(kind)}</span>
           <div>
             <h3>{linked_title}</h3>
-            {f'<p>{_e(meta)}</p>' if meta else ''}
+            {f'<p>{_e(meta)}</p>' if meta else ''}{extra_html}
           </div>
         </article>"""
 
@@ -2078,6 +2098,29 @@ def _render_lp_signal_rows(signal_rows: list[dict[str, object]]) -> str:
           </article>"""
         )
     return '<div class="gp-lp-list">\n' + "\n".join(rows) + "\n        </div>"
+
+
+def _render_lp_formation(item: dict[str, object]) -> str:
+    """One line under a selection: the fund it led to, from the official source.
+
+    Not an FSS fund row: such funds often have no FSS record yet."""
+    url = _safe_url(item.get("source_url"))
+    if not url:
+        return ""
+    date = _short_date(item.get("as_of")).replace("-", ".")
+    amount = item.get("amount_krw")
+    amount_text = (
+        f"결성 총액 {fund_directory.amount_label(round(int(amount) / 100_000_000, 1))}"
+        if isinstance(amount, int) and amount > 0
+        else ""
+    )
+    text = _join_values(["결성 완료 " + date if date else "결성 완료", amount_text])
+    fund_name = _clean(item.get("fund_name"))
+    title_attr = f' title="{_e(fund_name)}"' if fund_name else ""
+    return (
+        f'\n            <p class="gp-lp-formation"{title_attr}>{_e(text)} · '
+        f'<a href="{_e(url)}" target="_blank" rel="noreferrer">결성 원문 ↗</a></p>'
+    )
 
 
 def _brief_issue_link(item: dict[str, object]) -> str:
@@ -4975,6 +5018,15 @@ def _base_styles() -> str:
       font-size: 12px;
       font-weight: 600;
       line-height: 1.4;
+    }
+    .gp-profile-preview-activity-row p.gp-lp-formation {
+      color: #4e5968;
+      font-weight: 700;
+    }
+    .gp-profile-preview-activity-row p.gp-lp-formation a {
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 2px;
     }
     .gp-profile-preview-person-row {
       display: flex;

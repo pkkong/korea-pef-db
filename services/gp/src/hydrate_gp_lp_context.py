@@ -129,6 +129,21 @@ def ensure_lp_context_schema(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    # Officially sourced formations that follow a selection shown on the GP
+    # profile. Kept apart from FSS funds: a row here is never a fund row.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS lp_notice_gp_formation (
+            notice_id INTEGER NOT NULL,
+            source_gp_id INTEGER NOT NULL,
+            fund_name TEXT,
+            amount_krw INTEGER,
+            as_of TEXT,
+            source_url TEXT NOT NULL,
+            PRIMARY KEY (notice_id, source_gp_id, fund_name)
+        )
+        """
+    )
 
 
 def _validate_payload(payload: object) -> dict[str, object]:
@@ -228,6 +243,48 @@ def _hydrate_fund_commitments(conn: sqlite3.Connection, payload: dict[str, objec
     return count
 
 
+def _positive_int(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+def _hydrate_notice_formations(
+    conn: sqlite3.Connection,
+    payload: dict[str, object],
+    aliases_by_name: dict[str, list[GpAlias]],
+    linked_notices: dict[str, tuple[int, set[int]]],
+) -> int:
+    """Attach a formed fund to the selection it follows, for the same GP.
+
+    The LP contract row names its program page (``programUrl``), the same page
+    the selection notice links to (``noticeUrl``). A formation is kept only when
+    that selection is already linked to the GP the row names, so nothing is
+    joined by fund name, date or FSS ID.
+    """
+    conn.execute("DELETE FROM lp_notice_gp_formation")
+    rows = payload.get("fundCommitments")
+    if not isinstance(rows, list):
+        return 0
+    count = 0
+    for row in rows:
+        if not isinstance(row, dict) or _clean(row.get("stage")) != "formed":
+            continue
+        source_url = _clean(row.get("sourceUrl"))
+        linked = linked_notices.get(_clean(row.get("programUrl")))
+        if not linked or not source_url.startswith("https://"):
+            continue
+        notice_id, notice_gp_ids = linked
+        matches = _selected_gp_matches([row.get("gpName")], aliases_by_name)
+        if len(matches) != 1 or matches[0].gp_id not in notice_gp_ids:
+            continue
+        cursor = conn.execute(
+            "INSERT OR IGNORE INTO lp_notice_gp_formation VALUES (?, ?, ?, ?, ?, ?)",
+            (notice_id, matches[0].gp_id, _clean(row.get("fundName")), _positive_int(row.get("amountKrw")),
+             _clean(row.get("asOf")), source_url),
+        )
+        count += cursor.rowcount
+    return count
+
+
 def hydrate_context(db_path: Path, payload: dict[str, object]) -> dict[str, int]:
     if not db_path.is_file():
         raise GPLPContextError(f"GP build database is missing: {db_path}")
@@ -239,6 +296,7 @@ def hydrate_context(db_path: Path, payload: dict[str, object]) -> dict[str, int]
     linked_notice_count = 0
     linked_gp_ids: set[int] = set()
     link_count = 0
+    linked_notices: dict[str, tuple[int, set[int]]] = {}
     with sqlite3.connect(db_path) as conn:
         ensure_lp_context_schema(conn)
         conn.execute("DELETE FROM lp_notice_gp_link WHERE link_source = ?", (CONTEXT_SOURCE,))
@@ -285,6 +343,9 @@ def hydrate_context(db_path: Path, payload: dict[str, object]) -> dict[str, int]
                 ),
             )
             linked_notice_count += 1
+            notice_url = _clean(row.get("noticeUrl"))
+            if notice_url:
+                linked_notices[notice_url] = (notice_id, {alias.gp_id for alias in gp_matches})
             for alias in gp_matches:
                 conn.execute(
                     """
@@ -306,8 +367,10 @@ def hydrate_context(db_path: Path, payload: dict[str, object]) -> dict[str, int]
                 link_count += 1
                 linked_gp_ids.add(alias.gp_id)
         fund_link_count = _hydrate_fund_commitments(conn, payload)
+        formation_count = _hydrate_notice_formations(conn, payload, aliases_by_name, linked_notices)
     return {
         "fund_commitment_links": fund_link_count,
+        "selection_formations": formation_count,
         "public_notices": len(rows),
         "linked_notices": linked_notice_count,
         "lp_gp_links": link_count,
