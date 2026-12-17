@@ -243,5 +243,39 @@ class RepositoryPages(unittest.TestCase):
         self.assertTrue(all((r['stage'], r['fssFundId']) == ('formed', '') for r in rows))
 
 
+class InstitutionRows(unittest.TestCase):
+    def test_kdb_institution_rows_link_each_program_to_its_formations(self):
+        programs = [kdb_2026_program(), kdb_2026_round1_program(), geps_program()]
+        commitments, holds = fc.load_fund_commitments(programs)
+        self.assertEqual(holds, [])
+        with tempfile.TemporaryDirectory() as folder:
+            build({'as_of': '2026-12-17', 'programs': programs, 'fund_commitments': commitments}, Path(folder))
+            kdb = (Path(folder) / 'institution-kdb.html').read_text()
+            geps = (Path(folder) / 'institution-geps.html').read_text()
+            detail = (Path(folder) / f'program-{KDB_2026_ID}.html').read_text()
+
+        def row(program_id):
+            return kdb.split(f'<tr data-program-id="{program_id}">', 1)[1].split('</tr>', 1)[0]
+        self.assertIn(f'<a class="history-formation" href="program-{KDB_2026_ID}.html#formation">'
+                      '결성 확인 4 / 선정 7곳</a>', row(KDB_2026_ID))
+        self.assertIn(f'<a class="history-formation" href="program-{KDB_2026_R1_ID}.html#formation">'
+                      '결성 확인 7 / 선정 11곳</a>', row(KDB_2026_R1_ID))
+        self.assertIn('id="formation"', detail)  # the link lands on the program's 결성·약정 table
+        # No record: nothing at all, never 결성 확인 0.
+        self.assertNotIn('class="history-formation"', geps)
+        self.assertNotIn('결성 확인', geps)
+
+    def test_row_counts_only_formed_managers_on_the_roster(self):
+        program = kdb_2026_program()
+        withdrawn = record(program_id=KDB_2026_ID, gp_name='우리벤처파트너스', stage='withdrawn',
+                           fund_name='', fss_fund_id='')
+        committed = record(program_id=KDB_2026_ID, gp_name='도미누스에쿼티파트너스')
+        records, _ = load([withdrawn, committed], [program])
+        self.assertEqual(fc.institution_row_html(program, records[KDB_2026_ID], 7), '')
+        self.assertEqual(fc.institution_row_html(program, None, 7), '')
+        formed = record(program_id=KDB_2026_ID, gp_name='도미누스 에쿼티파트너스', stage='formed')
+        records, _ = load([formed, committed], [program])
+        self.assertIn('결성 확인 1 / 선정 7곳', fc.institution_row_html(program, records[KDB_2026_ID], 7))
+
 if __name__ == '__main__':
     unittest.main()

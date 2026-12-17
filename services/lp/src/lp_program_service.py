@@ -313,6 +313,7 @@ CSS += """
 .lp-sample .history-gps li{line-height:1.7}.lp-sample .history-gps a{color:var(--text)}
 .lp-sample .history-reported{font-size:11px;color:var(--secondary);background:var(--surface-muted);border-radius:4px;padding:1px 6px;margin-left:6px;font-weight:500}
 .lp-sample .history-source{font-size:11.5px;margin-top:6px}.lp-sample .history-source a{color:var(--secondary)}
+.lp-sample .history-formation{display:inline-block;font-size:11.5px;margin-top:4px;color:var(--secondary)}
 .lp-sample .history-empty{color:var(--tertiary)}
 .lp-sample .history-caption{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .lp-sample details.institution-gps summary small{display:inline;margin-left:8px;font-size:12px;color:var(--tertiary)}
@@ -825,6 +826,8 @@ def build(data, out, gp_profiles=None):
                     origins = dict.fromkeys(g['source_url'] for g in p['selected_gps'])
                     selected_html += '<div class="history-source">' + ' · '.join(
                         source(origin, '선정 원문') for origin in origins) + '</div>'
+                    # Officially sourced formed funds (E-3 step 3) -> program #formation.
+                    selected_html += fund_commitments.institution_row_html(p, commitments.get(p['id']), len(links))
                 elif (p.get('reported_result') or {}).get('managers'):
                     # Press-reported roster: plain names (no GP history link), labelled and sourced.
                     reported = p['reported_result']

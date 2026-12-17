@@ -192,6 +192,21 @@ def formation_section_html(program, records):
             '원문에 없는 금액은 비워 둡니다. 모집 예정액과 선정 출자 예정액은 위 표 기준입니다.</p></section>')
 
 
+def institution_row_html(program, records, selected_count):
+    """Short line for a program row on the institution page: 결성 확인 n / 선정 m곳.
+
+    Shown only when at least one selected manager has an officially sourced
+    formed fund. Nothing is shown for 0: no record means not yet checked, not
+    that the fund failed to form, and the program page already says 확인 전.
+    """
+    roster = {_name_key(g['name']) for g in program.get('selected_gps') or []}
+    formed = {_name_key(r['gp_name']) for r in records or [] if r['stage'] == 'formed'} & roster
+    if not formed or not selected_count:
+        return ''
+    return (f'<a class="history-formation" href="program-{escape(program["id"], quote=True)}.html#formation">'
+            f'결성 확인 {len(formed)} / 선정 {selected_count}곳</a>')
+
+
 def context_rows(programs, records_by_program, lp_url):
     """LP -> GP contract rows: confirmed facts for FSS-identified funds."""
     rows = []
