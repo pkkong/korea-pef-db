@@ -277,5 +277,35 @@ class InstitutionRows(unittest.TestCase):
         records, _ = load([formed, committed], [program])
         self.assertIn('결성 확인 1 / 선정 7곳', fc.institution_row_html(program, records[KDB_2026_ID], 7))
 
+class ContractRows(unittest.TestCase):
+    V1_KEYS = {'lpCode', 'lpName', 'programId', 'programName', 'programUrl', 'gpName', 'stage', 'fundName',
+               'fssFundId', 'amountKrw', 'asOf', 'sourceUrl'}
+
+    def test_legal_name_flag_is_boolean_and_needs_a_name(self):
+        self.assertFalse(fc.validate_record(record())['fund_name_is_legal'])
+        self.assertTrue(fc.validate_record(record(fund_name_is_legal=True))['fund_name_is_legal'])
+        with self.assertRaises(ValueError):
+            fc.validate_record(record(fund_name_is_legal='false'))
+        with self.assertRaises(ValueError):
+            fc.validate_record(record(stage='withdrawn', fund_name='', fss_fund_id='', fund_name_is_legal=True))
+
+    def test_rows_add_source_kind_and_legal_name_flag_without_changing_v1_keys(self):
+        programs = [kdb_2026_program(), kdb_2026_round1_program()]
+        commitments, holds = fc.load_fund_commitments(programs)
+        self.assertEqual(holds, [])
+        rows = fc.context_rows(programs, commitments, 'https://kpef-lp.vercel.app')
+        self.assertEqual(len(rows), 11)
+        for row in rows:
+            self.assertEqual(set(row), self.V1_KEYS | {'sourceKind', 'fundNameIsLegal'})
+            self.assertIn(row['sourceKind'], fc.SOURCE_KINDS)
+        stic = next(r for r in rows if r['gpName'] == '스틱인베스트먼트')
+        self.assertEqual((stic['sourceKind'], stic['fundNameIsLegal'], stic['fundName']),
+                         ('government', False, '국민성장펀드 스케일업 리그 정책성(블라인드) 펀드'))
+        legal = record(stage='formed', fund_name_is_legal=True, source={**SOURCE, 'kind': 'fss_disclosure'})
+        program = geps_program()
+        loaded, _ = load([legal], [program])
+        [row] = fc.context_rows([program], loaded, 'https://kpef-lp.vercel.app')
+        self.assertEqual((row['sourceKind'], row['fundNameIsLegal']), ('fss_disclosure', True))
+
 if __name__ == '__main__':
     unittest.main()

@@ -17,6 +17,10 @@ Stages are kept apart and each needs its own source:
 The recruitment budget (모집 예정액) and per-manager planned amount (선정 출자
 예정) stay where they are on the program page; they are not commitments.
 
+``fund_name_is_legal`` is true only when the cited source states the fund's
+legal name; otherwise ``fund_name`` describes the fund (for example its
+league) and the flag stays false, which is the default.
+
 Allowed sources are official only: the LP itself, the manager itself, the
 FSS disclosure (formation facts only: it never names LPs) or a government
 release. Press reports are not accepted here. A record whose program or
@@ -85,8 +89,13 @@ def validate_record(record):
         raise ValueError('source needs an official kind, publisher, title, date and https URL')
     if source['kind'] == 'fss_disclosure' and stage != 'formed':
         raise ValueError('the FSS disclosure does not name LPs: formation facts only')
+    legal = record.get('fund_name_is_legal', False)
+    if not isinstance(legal, bool):
+        raise ValueError('fund_name_is_legal is true or false')
+    if legal and not fund_name:
+        raise ValueError('a legal fund name needs the fund name')
     cleaned = {'program_id': record['program_id'], 'gp_name': gp_name, 'stage': stage,
-               'fund_name': fund_name, 'fss_fund_id': fss_fund_id, 'amount_krw': amount,
+               'fund_name': fund_name, 'fund_name_is_legal': legal, 'fss_fund_id': fss_fund_id, 'amount_krw': amount,
                'as_of': record['as_of'],
                'source': {k: str(source[k]).strip() for k in ('kind', 'publisher', 'title', 'url', 'date')}}
     if str(record.get('note') or '').strip():
@@ -218,6 +227,10 @@ def context_rows(programs, records_by_program, lp_url):
                 'programUrl': f'{lp_url}/program-{p["id"]}.html', 'gpName': r['gp_name'],
                 'stage': r['stage'], 'fundName': r['fund_name'], 'fssFundId': r['fss_fund_id'],
                 'amountKrw': r['amount_krw'], 'asOf': r['as_of'], 'sourceUrl': r['source']['url'],
+                # Additive (still lp-public-notice-context-v1): the source class from
+                # SOURCE_KINDS, and whether fundName is the fund's legal name (false:
+                # the source gives none, so fundName is a description such as the league).
+                'sourceKind': r['source']['kind'], 'fundNameIsLegal': r['fund_name_is_legal'],
             })
     rows.sort(key=lambda row: (row['programId'], row['gpName'], STAGES.index(row['stage']), row['fundName']))
     return rows
