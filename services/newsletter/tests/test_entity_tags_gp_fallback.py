@@ -1,0 +1,75 @@
+"""Brief GP tags keep working while the REST read of the GP snapshot fails."""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from services.newsletter.src import newsletter_entity_tags as tags  # noqa: E402
+
+PAGE = '<article class="gp-card" data-url="gp-2.html" data-name="엠비케이파트너스"></article>'
+
+
+class Response:
+    def __init__(self, body: str, headers: dict[str, str]):
+        self.body, self.headers = body.encode("utf-8"), headers
+
+    def read(self) -> bytes:
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class GpDirectoryFallbackTests(unittest.TestCase):
+    def test_public_snapshot_page_is_used_when_rest_fails(self) -> None:
+        with mock.patch.object(tags, "_fetch_gp_directory_rest", side_effect=OSError("HTTP 402")), \
+             mock.patch.object(tags, "urlopen", return_value=Response(PAGE, {"X-GP-Snapshot-Id": "fss-x"})) as opened:
+            self.assertEqual(tags.fetch_gp_directory_html(), PAGE)
+        self.assertTrue(opened.call_args[0][0].full_url.endswith("/gps.html"))
+
+    def test_a_page_that_is_not_a_published_snapshot_keeps_the_rest_error(self) -> None:
+        with mock.patch.object(tags, "_fetch_gp_directory_rest", side_effect=OSError("HTTP 402")), \
+             mock.patch.object(tags, "urlopen", return_value=Response(PAGE, {})):
+            with self.assertRaisesRegex(OSError, "402"):
+                tags.fetch_gp_directory_html()
+
+    def test_rest_result_is_preferred(self) -> None:
+        with mock.patch.object(tags, "_fetch_gp_directory_rest", return_value="rest"), \
+             mock.patch.object(tags, "urlopen") as opened:
+            self.assertEqual(tags.fetch_gp_directory_html(), "rest")
+        opened.assert_not_called()
+
+    def test_builds_without_credentials_stay_offline(self) -> None:
+        env = {"SUPABASE_URL": "", "SUPABASE_PUBLISHABLE_KEY": "", "SUPABASE_ANON_KEY": ""}
+        with mock.patch.dict(tags.os.environ, env), mock.patch.object(tags, "urlopen") as opened:
+            with self.assertRaisesRegex(LookupError, "no_credentials"):
+                tags.fetch_gp_directory_html()
+            catalog = tags.load_catalog(fetch_lp_context=lambda: (_ for _ in ()).throw(LookupError("no_credentials")))
+        opened.assert_not_called()
+        self.assertEqual(catalog.status["GP"], "unavailable:no_credentials")
+
+    def test_rest_402_still_tags_gp_from_the_public_snapshot(self) -> None:
+        with mock.patch.object(tags, "_fetch_gp_directory_rest", side_effect=OSError("HTTP 402")), \
+             mock.patch.object(tags, "urlopen", return_value=Response(PAGE, {"X-GP-Snapshot-Id": "fss-x"})):
+            catalog = tags.load_catalog(fetch_lp_context=lambda: (_ for _ in ()).throw(OSError("HTTP 402")))
+        self.assertTrue(catalog.available("GP"))
+        entry = {"reportDate": "2026-12-12", "articles": [
+            {"url": "https://news.example/1", "title": "엠비케이파트너스, 사모펀드로 지분 인수", "summaryLines": []}]}
+        tagged, report = tags.tag_archive_entries([entry], catalog)
+        article = tagged[0]["articles"][0]
+        self.assertEqual(article["gpNames"], ["엠비케이파트너스"])
+        self.assertTrue(article["gpProfileLinks"][0]["url"].endswith("/gp-2.html"))
+        self.assertTrue(report["status"]["LP_LINKS"].startswith("unavailable"))
+
+
+if __name__ == "__main__":
+    unittest.main()

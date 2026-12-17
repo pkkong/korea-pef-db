@@ -85,7 +85,35 @@ def parse_gp_directory(page_html: str) -> list[tuple[str, str, bool, bool]]:
 
 
 def fetch_gp_directory_html(timeout: int = 30) -> str:
-    """Read gps.html of the published GP snapshot (read-only REST)."""
+    """gps.html of the published GP snapshot: REST first, else the public GP app.
+
+    The public page is the same verified snapshot (the GP app serves its last
+    published copy when its own read fails), so a REST outage no longer leaves
+    new Brief articles without GP tags.
+    """
+    try:
+        return _fetch_gp_directory_rest(timeout)
+    except Exception as rest_error:  # noqa: BLE001 - fall back to the public page
+        if isinstance(rest_error, LookupError) and str(rest_error) == "no_credentials":
+            raise  # Local and test builds stay offline.
+        try:
+            return fetch_public_gp_directory_html(timeout)
+        except Exception:
+            raise rest_error from None
+
+
+def fetch_public_gp_directory_html(timeout: int = 30) -> str:
+    request = Request(gp_public_url() + "/gps.html", headers={"User-Agent": "kpef-newsletter-tags/1.0"})
+    with urlopen(request, timeout=timeout) as response:
+        if not response.headers.get("X-GP-Snapshot-Id"):
+            raise LookupError("public_gp_directory_without_snapshot")
+        html = response.read().decode("utf-8")
+    if 'class="gp-card"' not in html:
+        raise LookupError("public_gp_directory_without_rows")
+    return html
+
+
+def _fetch_gp_directory_rest(timeout: int = 30) -> str:
     base_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
     key = os.environ.get("SUPABASE_PUBLISHABLE_KEY") or os.environ.get("SUPABASE_ANON_KEY")
     if not base_url or not key:
