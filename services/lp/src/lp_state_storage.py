@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import zlib
 from pathlib import Path
 
@@ -179,6 +180,43 @@ def _cached_payload(folder, cipher, meta):
     return payload if _payload_matches(payload, meta) else None
 
 
+DB_URL_ENV = 'SUPABASE_DB_URL'
+LAST_CACHE_EVENT = {}
+
+
+def _cache_event(cache, **fields):
+    """Record and log one cache outcome (no payload, key or path in it)."""
+    LAST_CACHE_EVENT.clear()
+    LAST_CACHE_EVENT.update({'cache': cache, **fields})
+    print(json.dumps({'lp_state_evidence_cache': LAST_CACHE_EVENT}, sort_keys=True), file=sys.stderr, flush=True)
+
+
+def last_cache_event():
+    """The last read/store outcome, for publication phases and receipts."""
+    return dict(LAST_CACHE_EVENT)
+
+
+def load_cache_cipher():
+    """(cipher, None) or (None, reason), from its own short read-only connection.
+
+    The key is never read on the caller's connection: a failed key query
+    would abort the caller's transaction. Any failure is only a cache miss.
+    """
+    url = os.environ.get(DB_URL_ENV, '')
+    if not url:
+        return None, 'no_database_url'
+    try:
+        import psycopg
+        with psycopg.connect(url, connect_timeout=10, prepare_threshold=None,
+                             application_name='lp-state-evidence-cache') as conn:
+            conn.execute('SET TRANSACTION READ ONLY')
+            conn.execute("SET LOCAL statement_timeout='15s'")
+            cipher = cache_cipher(conn)
+    except Exception as error:
+        return None, 'key_read_failed:' + type(error).__name__
+    return (cipher, None) if cipher is not None else (None, 'no_key')
+
+
 def remember_evidence(packed, conn=None, cipher=None):
     """Best effort: seal a packed state's evidence payload for the next reader.
 
@@ -212,14 +250,17 @@ def remember_evidence(packed, conn=None, cipher=None):
     return True
 
 
-def read_packed_state(conn, columns=()):
+def read_packed_state(conn, columns=(), *, verify_stored=False, cipher_loader=None):
     """Read program_state id=1 as (packed data, *columns), or None.
 
     Same result as ``SELECT data,<columns>``: the evidence payload comes from
-    the sealed local copy only when it matches the database descriptor.
+    the sealed local copy only when it matches the database descriptor. With
+    ``verify_stored`` a cache hit also has the database hash its own stored
+    payload (server side, no transfer) against the descriptor, for readbacks.
     """
     if not set(columns) <= _STATE_COLUMNS:
         raise ValueError('unsupported program_state column')
+    LAST_CACHE_EVENT.clear()
     extra = ''.join(f',{name}' for name in columns)
     row = conn.execute(f"SELECT data - %s,(data->%s) - 'payload'{extra} FROM {STATE_TABLE} WHERE id=1",
                        (MARKER, MARKER)).fetchone()
@@ -230,15 +271,26 @@ def read_packed_state(conn, columns=()):
         return (data, *rest)
     if type(data) is not dict or type(meta) is not dict:
         raise ValueError('invalid state evidence descriptor')
-    folder = _cache_dir()
-    cipher = cache_cipher(conn) if folder is not None else None
+    folder, cipher, reason = _cache_dir(), None, 'cache_off'
+    if folder is not None:
+        cipher, reason = (cipher_loader or load_cache_cipher)()
     payload = _cached_payload(folder, cipher, meta) if cipher is not None else None
-    if payload is None:
+    if payload is not None:
+        if verify_stored:
+            stored = conn.execute(
+                f"SELECT encode(sha256(decode(data->%s->>'payload','base64')),'hex') FROM {STATE_TABLE} WHERE id=1",
+                (MARKER,)).fetchone()
+            if stored is None or stored[0] != meta.get('gzip_sha256'):
+                raise ValueError('stored state evidence differs from its descriptor')
+        _cache_event('hit', payload_bytes=len(payload), verified_stored=verify_stored)
+    else:
+        if cipher is not None:
+            reason = 'no_matching_copy'
         found = conn.execute(f"SELECT data->%s->>'payload' FROM {STATE_TABLE} WHERE id=1 AND data->%s->>'gzip_sha256'=%s",
                              (MARKER, MARKER, meta.get('gzip_sha256'))).fetchone()
         if found is None:
             raise ValueError('state evidence changed while reading')
         payload = found[0]
-        if cipher is not None:
-            remember_evidence({MARKER: {**meta, 'payload': payload}}, cipher=cipher)
+        saved = cipher is not None and remember_evidence({MARKER: {**meta, 'payload': payload}}, cipher=cipher)
+        _cache_event('miss', reason=reason, payload_bytes=len(payload or ''), saved=saved)
     return ({**data, MARKER: {**meta, 'payload': payload}}, *rest)

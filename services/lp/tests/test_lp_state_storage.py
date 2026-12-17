@@ -128,6 +128,7 @@ class EvidenceCacheTests(unittest.TestCase):
         self.state = {'programs': [{'id': 'one'}], 'tracked_notices': [{'body': '원문' * 500}]}
         self.packed = s.pack_state(self.state)
         self.sql = []
+        self.stored_sha = None
 
     def conn(self, packed, *rest, key=None, source=None):
         keys = [(key or self.key,)] if key is not False else []
@@ -138,6 +139,8 @@ class EvidenceCacheTests(unittest.TestCase):
                 return Mock(**{'fetchone.return_value': (bool(keys),)})
             if 'key_material' in sql:
                 return Mock(**{'fetchall.return_value': keys})
+            if sql.startswith('SELECT encode(sha256('):
+                return Mock(**{'fetchone.return_value': (self.stored_sha or packed[s.MARKER]['gzip_sha256'],)})
             chosen = source(sql) if source else packed
             return Mock(**{'fetchone.return_value': self.answer(sql, params, chosen, *rest)})
         conn.execute.side_effect = execute
@@ -146,9 +149,14 @@ class EvidenceCacheTests(unittest.TestCase):
     def payload_reads(self):
         return sum(q.startswith("SELECT data->%s->>'payload'") for q in self.sql)
 
-    def read(self, packed=None, columns=(), *rest, key=None):
+    def loader(self, key=None):
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        return lambda: (None, 'no_key') if key is False else (AESGCM(key or self.key), None)
+
+    def read(self, packed=None, columns=(), *rest, key=None, verify_stored=False):
         with patch.dict('os.environ', {s.CACHE_ENV: str(self.folder)}):
-            return s.read_packed_state(self.conn(packed or self.packed, *rest, key=key), columns)
+            return s.read_packed_state(self.conn(packed or self.packed, *rest, key=key), columns,
+                                       verify_stored=verify_stored, cipher_loader=self.loader(key))
 
     def copy_path(self, packed=None):
         return self.folder / f"{(packed or self.packed)[s.MARKER]['gzip_sha256']}.bin"
@@ -212,6 +220,53 @@ class EvidenceCacheTests(unittest.TestCase):
             store_public_state(Mock(), self.state, {'index.html': 'x'}, 'r')
         self.assertEqual(self.read()[0], self.packed)
         self.assertEqual(self.payload_reads(), 0)
+
+    def test_key_is_never_read_on_the_callers_connection_and_failure_is_a_miss(self):
+        self.read()
+        self.assertFalse(any('key_material' in q or 'to_regclass' in q for q in self.sql))
+        self.sql.clear()
+        with patch.dict('os.environ', {s.CACHE_ENV: str(self.folder)}):
+            row = s.read_packed_state(self.conn(self.packed), cipher_loader=lambda: (None, 'key_read_failed:OperationalError'))
+        self.assertEqual(row, (self.packed,))
+        self.assertEqual(self.payload_reads(), 1)
+        self.assertEqual(s.last_cache_event(), {'cache': 'miss', 'reason': 'key_read_failed:OperationalError',
+                                                'payload_bytes': len(self.packed[s.MARKER]['payload']), 'saved': False})
+
+    def test_load_cache_cipher_turns_any_connection_failure_into_a_reason(self):
+        import sys, types
+        broken = types.ModuleType('psycopg')
+        def connect(*args, **kwargs):
+            raise ConnectionError('pooler down')
+        broken.connect = connect
+        with patch.dict('os.environ', {s.DB_URL_ENV: ''}):
+            self.assertEqual(s.load_cache_cipher(), (None, 'no_database_url'))
+        with patch.dict('os.environ', {s.DB_URL_ENV: 'postgresql://example'}), patch.dict(sys.modules, {'psycopg': broken}):
+            self.assertEqual(s.load_cache_cipher(), (None, 'key_read_failed:ConnectionError'))
+
+    def test_hit_and_miss_are_logged_without_payload_or_key(self):
+        import contextlib, io
+        log = io.StringIO()
+        with contextlib.redirect_stderr(log):
+            self.read()
+            self.read()
+        events = [json.loads(line)['lp_state_evidence_cache'] for line in log.getvalue().splitlines()]
+        self.assertEqual([e['cache'] for e in events], ['miss', 'hit'])
+        self.assertEqual(events[0]['reason'], 'no_matching_copy')
+        self.assertTrue(events[0]['saved'])
+        self.assertNotIn(self.packed[s.MARKER]['payload'][:32], log.getvalue())
+        self.assertEqual(s.last_cache_event()['cache'], 'hit')
+        s.read_packed_state(self.conn({'programs': []}))
+        self.assertEqual(s.last_cache_event(), {})  # no stale outcome for a state without evidence
+
+    def test_readback_hit_has_the_database_hash_its_stored_payload(self):
+        self.read()
+        self.sql.clear()
+        self.assertEqual(self.read(verify_stored=True)[0], self.packed)
+        self.assertEqual(self.payload_reads(), 0)
+        self.assertTrue(any(q.startswith('SELECT encode(sha256(') for q in self.sql))
+        self.stored_sha = '0' * 64
+        with self.assertRaises(ValueError):
+            self.read(verify_stored=True)
 
     def test_cache_keeps_only_the_latest_payloads(self):
         with patch.dict('os.environ', {s.CACHE_ENV: str(self.folder)}):

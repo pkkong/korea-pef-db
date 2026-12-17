@@ -10,7 +10,7 @@ from pathlib import Path
 from prepare_lp_history_publication import verified_documents, retained_documents, proposal
 from publish_lp_programs import connect, baseline, publication_revision, store_collection_report, store_public_state
 from lp_program_service import build
-from lp_state_storage import unpack_state
+from lp_state_storage import read_packed_state, unpack_state
 
 
 def prepare(history, bodies, attachments, provenance, checked_at):
@@ -66,7 +66,9 @@ def commit(prepared):
         retained_documents(conn, report['notices'])
         store_collection_report(conn, encoded, run_id, 'lp_history')
         store_public_state(conn, data, pages, run_id)
-        stored = conn.execute('SELECT data,pages,run_id FROM lp_program_private.program_state WHERE id=1').fetchone()
+        # The evidence payload just written may come from the sealed cache;
+        # the database then hashes its own stored payload (no 55MB transfer).
+        stored = read_packed_state(conn, ('pages', 'run_id'), verify_stored=True)
         if (not stored or unpack_state(stored[0]) != data or stored[1] != pages or stored[2] != run_id
                 or publication_revision(conn)[1] != revision[1]):
             raise ValueError('Historical publication readback or review preservation failed')

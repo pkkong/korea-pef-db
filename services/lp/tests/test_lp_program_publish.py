@@ -158,8 +158,11 @@ class PublishContracts(unittest.TestCase):
                 self.assertEqual(prepared, {**data, 'review_decisions': current_reviews})
                 self.assertEqual(revision, (current_state, current_reviews))
                 self.assertEqual(count_state_reads(conn), expected_reads)
-                self.assertEqual(phase.call_args_list[0].kwargs['source'],
+                phases = {c.args[0]: c.kwargs for c in phase.call_args_list}
+                self.assertEqual(phases['publication_baseline']['source'],
                                  'database' if expected_reads else 'runner_export')
+                # A database read logs its state-evidence cache outcome; a reused export reads nothing.
+                self.assertEqual('state_evidence_cache' in phases, bool(expected_reads))
 
             assert_prepare(state, reviews, previous, 0)
             assert_prepare(('new-run', state[1]), reviews, latest, 1)

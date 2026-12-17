@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import publish_lp_history as p
+from services.lp.tests import state_reads
 from services.lp.tests.test_prepare_lp_history_publication import evidence
 
 
@@ -75,12 +76,19 @@ class HistoryPublicationTests(unittest.TestCase):
         self.assertFalse(summary['published'])
         self.assertEqual(summary['reason'], 'no_new_verified_programs')
 
+    def test_readback_reads_state_through_the_cache_with_a_server_side_hash(self):
+        import inspect
+        source = inspect.getsource(p.commit)
+        self.assertIn("read_packed_state(conn, ('pages', 'run_id'), verify_stored=True)", source)
+        self.assertNotIn('SELECT data,pages,run_id', source)
+
     def transaction(self, prepared, *, changed=False, bad_source=False, bad_readback=False, write_failure=False):
         conn = MagicMock(); conn.__enter__.return_value = conn
         stored = {}
         def execute(sql, args=None):
-            if sql.startswith('SELECT data,pages,run_id'):
-                return MagicMock(fetchone=lambda: (stored['data'], stored['pages'], 'wrong' if bad_readback else stored['run_id']))
+            if state_reads.is_state_read(sql):
+                return MagicMock(fetchone=lambda: state_reads.answer(sql, args, stored['data'], stored['pages'],
+                                                                     'wrong' if bad_readback else stored['run_id']))
             return MagicMock()
         conn.execute.side_effect = execute
         def source_check(c, docs):
