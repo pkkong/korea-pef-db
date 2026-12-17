@@ -1,11 +1,13 @@
 """Verified investment and exit events for GP profiles (투자·회수).
 
 Reads the reviewed deal ledgers ``data/deal_candidates_*.csv`` (columns in
-``data/deal_candidates_stic.md``). Only rows the ledger marks
+``data/deal_candidates.md``). Only rows the ledger marks
 ``public_eligible=true`` and ``확정``, with an official source (DART or the
 GP's own document), reach a profile; press-only rows never do. A row is shown
 on a profile only when both its ``gp_id`` and its GP name match that profile,
 so an ID that drifted between runs cannot put a deal on the wrong GP.
+Free-text ``notes`` are reviewer notes and never shown; the optional
+``public_note`` column is the one line written for readers.
 """
 from __future__ import annotations
 
@@ -20,7 +22,7 @@ DEAL_FILE_GLOB = "deal_candidates_*.csv"
 REQUIRED_COLUMNS = {
     "deal_candidate_id", "deal_group_id", "gp_id", "gp_name", "event_stage", "stage_basis", "event_date",
     "target_name", "stic_side", "vehicle_named_in_source", "fss_fund_id", "amount_krw_100mn", "amount_meaning",
-    "amount_is_calculated", "source_grade", "source_url", "verification_status", "public_eligible", "notes",
+    "amount_is_calculated", "source_grade", "source_url", "verification_status", "public_eligible",
 }
 SOURCE_LABELS = {"DART": "DART 원문", "GP_OFFICIAL": "운용사 공식 원문"}
 SIDE_LABELS = {"매수": "매수", "매도": "매도"}
@@ -115,14 +117,16 @@ def _fund_html(row: dict[str, str], fund_names: dict[str, str]) -> str:
     return ""
 
 
-def _shared_deal_note(rows: list[dict[str, str]]) -> str:
-    """A co-acquisition must say so, so a row is not read as the GP buying alone.
+def _public_note(rows: list[dict[str, str]]) -> str:
+    """The ledger's reader-facing line for the deal (``public_note``), shown as written."""
+    return next((row.get("public_note", "") for row in rows if row.get("public_note", "")), "")
 
-    The ledger records the structure in the first sentence of ``notes``."""
-    for row in rows:
-        if "공동인수" in row["notes"]:
-            return row["notes"].split(". ")[0].rstrip(".")
-    return ""
+
+def _is_joint_purchase(rows: list[dict[str, str]]) -> bool:
+    """A fund/vehicle-level deal whose public note says it is shared with another buyer."""
+    return any(
+        "공동" in row.get("public_note", "") and row["stage_basis"].startswith("펀드·비히클 기준") for row in rows
+    )
 
 
 def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str], amount_label) -> str:
@@ -132,6 +136,8 @@ def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str], 
     for items in _group(rows):
         sides = {SIDE_LABELS.get(r["stic_side"], "") for r in items} - {""}
         kind = sides.pop() if len(sides) == 1 else "거래"
+        if kind == "매수" and _is_joint_purchase(items):
+            kind = "공동 매수"
         lines = []
         for row in items:
             date_basis = re.sub(r"일$", "", row.get("event_date_basis", "").split("(")[0].strip())
@@ -146,7 +152,7 @@ def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str], 
             parts.append(f'<a href="{_e(row["source_url"])}" target="_blank" rel="noreferrer">'
                          f'{_e(SOURCE_LABELS[row["source_grade"]])} ↗</a>')
             lines.append(f'            <p class="gp-deal-event">{" · ".join(parts)}</p>')
-        note = _shared_deal_note(items)
+        note = _public_note(items)
         note_html = f'\n            <p class="gp-deal-note">{_e(note)}</p>' if note else ""
         articles.append(
             f"""        <article class="gp-profile-preview-activity-row" data-profile-activity="deal">

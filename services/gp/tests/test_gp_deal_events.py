@@ -18,7 +18,7 @@ COLUMNS = [
     "deal_candidate_id", "deal_group_id", "gp_id", "gp_name", "event_stage", "stage_basis", "event_date",
     "event_date_basis", "target_name", "stic_side", "vehicle_named_in_source", "fss_fund_id", "amount_krw_100mn",
     "amount_meaning", "amount_is_calculated", "source_grade", "source_url", "verification_status",
-    "public_eligible", "notes",
+    "public_eligible", "notes", "public_note",
 ]
 
 
@@ -31,7 +31,8 @@ def row(**changes):
         "amount_krw_100mn": "1257.9", "amount_meaning": "지분 인수가(보통주 1주)", "amount_is_calculated": "false",
         "source_grade": "DART", "source_url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=1",
         "verification_status": "확정", "public_eligible": "true",
-        "notes": "공개매수자는 현재 다른 펀드 99.8%·스틱 SPV 0.2%, 스틱 SPV는 종결 전 최대주주 예정(공동인수). 거래종결 전.",
+        "notes": "공개매수자는 현재 다른 펀드 99.8%·스틱 SPV 0.2%(공동인수). 거래종결 전.",
+        "public_note": "",
     }
     base.update(changes)
     return base
@@ -81,6 +82,7 @@ class DealEventTests(unittest.TestCase):
     def test_section_groups_a_deal_and_states_basis_amount_fund_and_source(self):
         rows = [
             row(deal_candidate_id="a-tender", event_stage="단계 미확정", event_date="2026-12-14",
+                public_note="Miri 펀드와 공동인수: 스틱 SPV는 종결 전 최대주주 예정",
                 event_date_basis="공개매수신고서 제출일", amount_krw_100mn="1609.1",
                 amount_meaning="공개매수 예정 최대 금액 계산값(잔여 주식)", amount_is_calculated="true"),
             row(),
@@ -89,7 +91,8 @@ class DealEventTests(unittest.TestCase):
                 amount_krw_100mn="8141.4", amount_meaning="처분 수량 2주 × 처분 단가 3원 계산값(총액 없음)",
                 amount_is_calculated="true", notes="펀드 보유분은 0주."),
             row(deal_candidate_id="s", deal_group_id="s", target_name="에스케이멀티유틸리티(주)", fss_fund_id="", event_date="2026-04-03",
-                vehicle_named_in_source="스틱한투인프라 사모투자합자회사", stage_basis="GP 합계 기준", notes=""),
+                vehicle_named_in_source="스틱한투인프라 사모투자합자회사", stage_basis="GP 합계 기준",
+                public_note="한국투자PE와 공동"),
         ]
         html = deals.render_deal_section(rows, {"18899": "스틱오퍼튜니티제삼호사모투자합자회사",
                                                 "326": "스틱스페셜시츄에이션"}, amount_label)
@@ -107,10 +110,24 @@ class DealEventTests(unittest.TestCase):
         self.assertIn("펀드 스틱한투인프라 사모투자합자회사(금감원 공시 전)", html)
         self.assertIn("2026.04.03 주식매매계약 체결 · 계약 · ", html)  # GP-total basis: no fund-basis label
         self.assertIn('>DART 원문 ↗</a>', html)
-        self.assertEqual(html.count('class="gp-deal-note"'), 1)
-        self.assertIn("스틱 SPV는 종결 전 최대주주 예정(공동인수)</p>", html)
+        self.assertEqual(html.count('class="gp-deal-note"'), 2)
+        self.assertIn('<p class="gp-deal-note">Miri 펀드와 공동인수: 스틱 SPV는 종결 전 최대주주 예정</p>', html)
+        self.assertNotIn("99.8%", html)  # reviewer notes are never shown
         self.assertNotIn("거래종결 전", html)
+        self.assertEqual(html.count("<span>공동 매수</span>"), 1)  # fund-basis deal with a joint public note
+        self.assertEqual(html.count("<span>매수</span>"), 1)  # GP-total basis keeps the plain label
         self.assertIn("<span>매도</span>", html)
+
+    def test_without_public_note_nothing_is_inferred_from_notes(self):
+        html = deals.render_deal_section([row()], {}, amount_label)
+        self.assertNotIn("gp-deal-note", html)
+        self.assertIn("<span>매수</span>", html)
+        self.assertNotIn("공동", html)
+
+    def test_ledger_without_public_note_column_still_reads(self):
+        events = self.read([("deal_candidates_old.csv", [row()], [c for c in COLUMNS if c != "public_note"])])
+        self.assertEqual([r["deal_candidate_id"] for r in events["22"]], ["a-spa"])
+        self.assertNotIn("gp-deal-note", deals.render_deal_section(events["22"], {}, amount_label))
 
     def test_no_rows_no_section(self):
         self.assertEqual(deals.render_deal_section([], {}, amount_label), "")
