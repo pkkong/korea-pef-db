@@ -178,17 +178,22 @@ class FakeRelease:
     """In-memory release: upload, list, redirect download; failures can be injected."""
 
     def __init__(self):
-        self.assets, self.release, self.fail_uploads, self.next_id = {}, None, set(), 100
+        self.assets, self.releases, self.fail_uploads, self.next_id = {}, {}, set(), 100
+        self.owner = {}
 
     def __call__(self, method, url, headers, body, limit, timeout):
-        if url.endswith(f'/releases/tags/{ev.RELEASE_TAG}'):
-            return (200, {}, json.dumps(self.release).encode()) if self.release else (404, {}, b'{}')
+        if '/releases/tags/' in url:
+            release = self.releases.get(url.rsplit('/', 1)[1])
+            return (200, {}, json.dumps(release).encode()) if release else (404, {}, b'{}')
         if method == 'POST' and url.endswith('/releases'):
-            self.release = {'id': 9, 'tag_name': json.loads(body)['tag_name']}
-            return 201, {}, json.dumps(self.release).encode()
-        if '/releases/9/assets?per_page' in url:
+            tag = json.loads(body)['tag_name']
+            self.releases[tag] = {'id': 9 + len(self.releases), 'tag_name': tag}
+            return 201, {}, json.dumps(self.releases[tag]).encode()
+        if '/assets?per_page' in url:
+            release_id = int(url.split('/releases/')[1].split('/')[0])
             page = int(url.rsplit('page=', 1)[1])
-            listing = [{'id': i, 'name': n, 'size': len(b)} for i, (n, b) in sorted(self.assets.items())]
+            listing = [{'id': i, 'name': n, 'size': len(b)} for i, (n, b) in sorted(self.assets.items())
+                       if self.owner[i] == release_id]
             return 200, {}, json.dumps(listing[(page - 1) * 100:page * 100]).encode()
         if method == 'POST' and url.startswith(off.UPLOADS):
             name = url.split('name=')[1]
@@ -196,6 +201,7 @@ class FakeRelease:
                 return 500, {}, b'{}'
             self.next_id += 1
             self.assets[self.next_id] = (name, body)
+            self.owner[self.next_id] = int(url.split('/releases/')[1].split('/')[0])
             return 201, {}, json.dumps({'id': self.next_id, 'name': name, 'size': len(body)}).encode()
         if '/releases/assets/' in url:
             return 302, {'Location': f"https://objects.githubusercontent.com/blob/{url.rsplit('/', 1)[1]}"}, b''
@@ -348,6 +354,162 @@ class Stages(unittest.TestCase):
         plan = script.vacuum_plan(tables, 1000)
         self.assertEqual([s['table'] for s in plan['order']], ['a', 'c', 'b'])
         self.assertEqual(plan['database_bytes_after'], 1000 - 450 - 0 - 100)
+
+
+def big(n):
+    doc = document(n)
+    doc['detail_proof']['raw_base64'] = RAW * 3
+    return doc
+
+
+class PublishTime(unittest.TestCase):
+    """Publication seals new documents' raw evidence before its transaction."""
+
+    def setUp(self):
+        ev._bundles.clear()
+        src = str(Path(__file__).resolve().parents[1] / 'src')
+        if src not in sys.path:
+            sys.path.insert(0, src)
+        import publish_lp_programs
+        import lp_evidence_offload
+        self.pub, self.ev = publish_lp_programs, lp_evidence_offload
+        self.github = FakeRelease()
+        from datetime import datetime, timezone
+        self.now = datetime(2026, 12, 18, tzinfo=timezone.utc)
+        self.store = self.ev.release_store(REPO, 'token', self.ev.monthly_tag(self.now), transport=self.github)
+
+    def run_offload(self, report, existing=(), store=None, key=KEY):
+        with patch.object(self.pub, 'publication_phase') as phases:
+            stored = self.pub.offload_document_evidence(
+                report, {}, 'a' * 24, release_store=store or self.store, key_loader=lambda: key,
+                existing_keys=lambda keys: {k for k in keys if k[0] in existing}, now=self.now)
+        return stored, [c.args[0] for c in phases.call_args_list]
+
+    def test_new_documents_become_verified_skeletons_in_the_monthly_release(self):
+        report = {'notices': [big(1), big(2), document(3), big(4)]}
+        small = copy.deepcopy(report['notices'][2])
+        small.pop('detail_proof'); small.pop('attachment_proofs'); small.pop('attachment_bytes')
+        small.pop('discovery_provenance')
+        report['notices'][2] = small
+        stored, phases = self.run_offload(report, existing={big(4)['url']})
+        self.assertEqual(phases, ['document_evidence_offload'])
+        self.assertEqual(sorted(k[0] for k in stored), [big(1)['url'], big(2)['url']])
+        self.assertEqual(list(self.github.releases), ['lp-evidence-archive-202612'])
+        for (url, digest), skeleton in stored.items():
+            self.assertEqual(digest, self.pub.document_hash(next(d for d in report['notices'] if d['url'] == url)))
+            self.assertEqual(skeleton[self.ev.MARKER]['release_tag'], 'lp-evidence-archive-202612')
+            self.assertNotIn('raw_base64', skeleton['detail_proof'])
+        originals = self.ev.hydrate_documents(None, list(stored.values()), key_loader=lambda key_id: KEY,
+                                              download=lambda meta: self.store.download(
+                                                  next(i for i, (n, _) in self.github.assets.items()
+                                                       if n == meta['asset_name']), meta['blob_bytes']))
+        self.assertEqual(sorted(o['url'] for o in originals), [big(1)['url'], big(2)['url']])
+
+    def test_any_release_failure_keeps_every_original(self):
+        self.github.fail_uploads.add('.json')
+        stored, phases = self.run_offload({'notices': [big(1)]})
+        self.assertEqual((stored, phases), ({}, ['document_evidence_offload_fallback']))
+        stored, phases = self.run_offload({'notices': [big(1)]}, key=bytes(31))
+        self.assertEqual((stored, phases[-1]), ({}, 'document_evidence_offload_fallback'))
+
+    def test_missing_token_skips_release_and_key(self):
+        with patch.dict('os.environ', {'GITHUB_REPOSITORY': REPO}, clear=True), \
+             patch.object(self.pub, 'publication_phase') as phases, \
+             patch.object(self.pub, '_offload_key') as key:
+            self.assertEqual(self.pub.offload_document_evidence({'notices': [big(1)]}, {}, 'a' * 24), {})
+        key.assert_not_called()
+        self.assertEqual([c.args[0] for c in phases.call_args_list], ['document_evidence_offload_unavailable'])
+
+    def test_store_documents_writes_skeleton_under_the_original_hash(self):
+        report = {'notices': [big(1), big(2), big(1)]}
+        stored, _ = self.run_offload({'notices': [big(1)]})
+        written = []
+
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def execute(self, query, params):
+                written.extend(json.loads(params[0]))
+
+        class Conn:
+            def cursor(self):
+                return Cursor()
+        self.assertEqual(self.pub.store_documents(Conn(), report, {}, None, stored), 2)
+        by_url = {row['source_url']: row for row in written}
+        self.assertEqual(len(written), 2)
+        self.assertTrue(self.ev.is_offloaded(by_url[big(1)['url']]['document']))
+        self.assertEqual(by_url[big(1)['url']]['content_hash'], self.pub.document_hash(big(1)))
+        self.assertEqual(by_url[big(2)['url']]['document'], big(2))
+
+    def test_script_hydrator_reads_monthly_releases_without_creating_any(self):
+        stored, _ = self.run_offload({'notices': [big(1)]})
+        base = self.ev.release_store(REPO, 'token', transport=self.github)
+        download = script._hydrator(base, {}, KEY)
+        skeleton, = stored.values()
+        meta = skeleton[self.ev.MARKER]
+        self.assertTrue(download(meta).startswith(off.MAGIC))
+        missing = dict(meta, release_tag='lp-evidence-archive-202701')
+        with self.assertRaisesRegex(ev.EvidenceError, 'unavailable'):
+            download(missing)
+        self.assertEqual(sorted(self.github.releases), ['lp-evidence-archive-202612'])
+
+
+class VacuumFull(unittest.TestCase):
+    def test_guards(self):
+        with self.assertRaisesRegex(Exception, 'limited'):
+            script.vacuum_full('public.newsletter_articles', confirm=True)
+        with self.assertRaisesRegex(Exception, 'confirm-vacuum'):
+            script.vacuum_full('lp_program_private.documents')
+
+    def fake(self, rows_after, locked=True):
+        calls = []
+
+        class Result:
+            def __init__(self, value):
+                self.value = value
+
+            def fetchone(self):
+                return self.value
+
+        class Conn:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def execute(self, sql, params=None):
+                calls.append(sql)
+                if 'pg_try_advisory_lock' in sql:
+                    return Result((locked,))
+                if 'pg_total_relation_size' in sql:
+                    vacuumed = any(c.startswith('VACUUM') for c in calls)
+                    return Result((100 if vacuumed else 900, rows_after if vacuumed else 5))
+                if 'pg_database_size' in sql:
+                    return Result((400,))
+                return Result(None)
+        return calls, lambda **kwargs: Conn()
+
+    def test_vacuum_runs_under_the_publication_lock_and_checks_rows(self):
+        calls, connect = self.fake(5)
+        with patch.object(script, 'connect', connect), patch.object(script, 'public_state', lambda: {'same': 1}):
+            result = script.vacuum_full('lp_program_private.documents', confirm=True)
+        self.assertEqual((result['freed_bytes'], result['database_bytes_after']), (800, 400))
+        self.assertIn('VACUUM (FULL, ANALYZE) lp_program_private.documents', calls)
+        self.assertTrue(calls[-1].startswith('SELECT pg_advisory_unlock'))
+        calls, connect = self.fake(4)
+        with patch.object(script, 'connect', connect), patch.object(script, 'public_state', lambda: {'same': 1}):
+            with self.assertRaisesRegex(Exception, 'changed'):
+                script.vacuum_full('lp_program_private.documents', confirm=True)
+        calls, connect = self.fake(5, locked=False)
+        with patch.object(script, 'connect', connect), patch.object(script, 'public_state', lambda: {'same': 1}):
+            with self.assertRaisesRegex(Exception, 'active'):
+                script.vacuum_full('lp_program_private.documents', confirm=True)
+        self.assertFalse(any(c.startswith('VACUUM') for c in calls))
 
 
 class WorkflowContract(unittest.TestCase):

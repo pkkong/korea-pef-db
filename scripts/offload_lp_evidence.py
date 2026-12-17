@@ -16,9 +16,11 @@ Stages, each a separate mode:
                     skeleton in small batches, re-reading every written row
   evidence-verify   decrypt every bundle and every database skeleton
   evidence-restore  put originals back for offloaded rows (rollback)
+  vacuum-full       manual only, with --vacuum-table and --confirm-vacuum: rewrite one
+                    LP private table to return freed space to the disk
 
-No mode deletes a database row, a release asset or a published page, and none
-runs VACUUM: space is returned only by a separate, explicit VACUUM FULL.
+No mode deletes a database row, a release asset or a published page. Space is
+returned only by the separate, explicit vacuum-full mode.
 """
 from __future__ import annotations
 import json
@@ -31,7 +33,7 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.archive_lp_collection_reports import MaintenanceError, connect, inspect  # noqa: E402
+from scripts.archive_lp_collection_reports import LOCK, MaintenanceError, connect, inspect  # noqa: E402
 from scripts import offload_lp_collection_reports as reports  # noqa: E402
 from services.lp.src import lp_evidence_offload as ev  # noqa: E402
 from services.lp.src import lp_report_offload as off  # noqa: E402
@@ -41,17 +43,13 @@ VACUUM_TABLES = ('lp_program_private.documents', 'lp_program_private.collection_
                  'lp_program_private.program_state')
 FETCH_CHUNK = 8
 MAX_ROWS = 20000
-RELEASE_NAME = 'LP evidence archive (encrypted)'
-RELEASE_BODY = ('Encrypted raw evidence of private LP source documents (AES-256-GCM). '
-                'Not readable without the key held in the private LP database. '
-                'Do not delete: database skeletons point at these assets.')
+RELEASE_NAME, RELEASE_BODY = ev.RELEASE_NAME, ev.RELEASE_BODY
 _ASSET = re.compile(r'(evidence-[0-9a-f]{12}-[0-9a-f]{8})-([0-9a-f]{16})\.bin')
 _FIELDS_SQL = "ARRAY['attachment_proofs','detail_proof','discovery_provenance','attachment_bytes']"
 
 
-def release_store():
-    return off.ReleaseStore(os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_TOKEN'],
-                            release_tag=ev.RELEASE_TAG, release_name=RELEASE_NAME, release_body=RELEASE_BODY)
+def release_store(tag=ev.RELEASE_TAG):
+    return ev.release_store(os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_TOKEN'], tag)
 
 
 def _session(conn, timeout='300s', read_only=True):
@@ -142,8 +140,7 @@ def list_assets(store, release_id):
 
 
 
-def _descriptor_name(asset_name):
-    return asset_name[:-len('.bin')] + '.json'
+_descriptor_name = ev.descriptor_name
 
 
 def archive_index(store, release_id, key):
@@ -210,20 +207,10 @@ def _candidates(index=None):
 
 
 def _upload_bundle(store, release_id, key, entries):
-    bundle = ev.bundle_id(entries, os.urandom(4).hex())
-    blob, descriptor = ev.seal_bundle(bundle, entries, key)
-    asset_id = store.upload(release_id, descriptor['asset_name'], blob)
-    readback = store.download(asset_id, descriptor['blob_bytes'])
-    documents = ev.open_bundle(bundle, readback, descriptor, key)
-    for entry in entries:
-        restored = documents.get((entry['source_url'], entry['content_hash']))
-        if restored is None or ev.canonical(restored) != ev.canonical(entry['document']):
-            raise MaintenanceError('Read-back evidence differs from the database document; nothing purged')
-    side = dict(descriptor, documents=len(entries))
-    side_raw = json.dumps(side, sort_keys=True, separators=(',', ':')).encode()
-    side_id = store.upload(release_id, _descriptor_name(descriptor['asset_name']), side_raw)
-    if store.download(side_id, len(side_raw)) != side_raw:
-        raise MaintenanceError('Bundle descriptor read-back differs')
+    try:
+        descriptor = ev.upload_bundle(store, release_id, key, entries, os.urandom(4).hex())
+    except ev.EvidenceError as error:
+        raise MaintenanceError(f'{error}; nothing purged') from None
     return {'asset_name': descriptor['asset_name'], 'documents': len(entries), 'raw_bytes': descriptor['raw_bytes'],
             'asset_bytes': descriptor['blob_bytes']}
 
@@ -300,12 +287,41 @@ def purge(store, *, limit=20, confirm=False):
 
 
 def _hydrator(store, metas, key):
+    """Download by asset id from the verified base release, or from a monthly
+    publication release (listed once per tag) for skeletons written at publish."""
+    listings = {}
+
     def download(meta):
-        located = metas.get(meta['asset_name'])
-        if not located or meta['repository'] != store.repository:
-            raise ev.EvidenceError('evidence asset is not in the verified release')
-        return store.download(located['asset_id'], meta['blob_bytes'])
+        if meta['repository'] != store.repository:
+            raise ev.EvidenceError('evidence asset points at another repository')
+        if meta['release_tag'] == store.release_tag:
+            located = metas.get(meta['asset_name'])
+            if not located:
+                raise ev.EvidenceError('evidence asset is not in the verified release')
+            return store.download(located['asset_id'], meta['blob_bytes'])
+        tag = meta['release_tag']
+        if tag not in listings:
+            other = tag_store(store, tag)
+            listings[tag] = (other, {a['name']: a for a in list_assets(other, existing_release_id(other))})
+        other, assets = listings[tag]
+        asset = assets.get(meta['asset_name'])
+        if not asset:
+            raise ev.EvidenceError('evidence asset is missing from its monthly release')
+        return other.download(asset['id'], meta['blob_bytes'])
     return download
+
+
+def existing_release_id(store):
+    """Release id of an existing tag; never creates a release while reading."""
+    status, _, raw = store._call('GET', f'{off.API}/repos/{store.repository}/releases/tags/{store.release_tag}')
+    release = json.loads(raw) if status == 200 else None
+    if not isinstance(release, dict) or type(release.get('id')) is not int:
+        raise ev.EvidenceError(f'evidence release {store.release_tag} is unavailable (HTTP {status})')
+    return release['id']
+
+
+def tag_store(store, tag):
+    return ev.release_store(store.repository, store._token, tag, transport=store._transport)
 
 
 def verify(store):
@@ -423,12 +439,52 @@ def inspect_evidence(keep=3):
             'tables': tables, 'vacuum': vacuum_plan(tables, database_bytes)}
 
 
-MODES = ('evidence-inspect', 'evidence-offload', 'evidence-purge', 'evidence-verify', 'evidence-restore')
+def table_counts(conn, table):
+    total, rows = conn.execute(f'SELECT pg_total_relation_size(%s::regclass),(SELECT count(*) FROM {table})',
+                               (table,)).fetchone()
+    return int(total), int(rows)
 
 
-def run(mode, *, limit=None, confirm_purge=False, source_url=None, keep=3):
+def vacuum_full(table, *, confirm=False):
+    """VACUUM (FULL, ANALYZE) one allowed table under the publication lock.
+
+    It rewrites the table, so the disk must have room for what remains (see
+    evidence-inspect's vacuum order). Row counts and the public state must be
+    the same afterwards.
+    """
+    if table not in VACUUM_TABLES:
+        raise MaintenanceError('VACUUM FULL is limited to the LP private evidence tables')
+    if confirm is not True:
+        raise MaintenanceError('VACUUM FULL needs --confirm-vacuum; nothing changed')
+    before_state = public_state()
+    with connect(session=True, autocommit=True) as conn:
+        conn.execute("SET lock_timeout='5s'")
+        conn.execute("SET statement_timeout='1200s'")
+        if not conn.execute('SELECT pg_try_advisory_lock(%s)', (LOCK,)).fetchone()[0]:
+            raise MaintenanceError('LP publication or review is active; VACUUM FULL skipped')
+        try:
+            before_bytes, before_rows = table_counts(conn, table)
+            print(json.dumps({'maintenance_stage': 'vacuum_full', 'table': table, 'bytes': before_bytes}),
+                  file=sys.stderr, flush=True)
+            conn.execute(f'VACUUM (FULL, ANALYZE) {table}')
+            after_bytes, after_rows = table_counts(conn, table)
+            database_bytes = int(conn.execute('SELECT pg_database_size(current_database())').fetchone()[0])
+        finally:
+            conn.execute('SELECT pg_advisory_unlock(%s)', (LOCK,))
+    if after_rows != before_rows or public_state() != before_state:
+        raise MaintenanceError('Rows or public state changed around VACUUM FULL')
+    return {'table': table, 'rows': after_rows, 'bytes_before': before_bytes, 'bytes_after': after_bytes,
+            'freed_bytes': before_bytes - after_bytes, 'database_bytes_after': database_bytes}
+
+
+MODES = ('evidence-inspect', 'evidence-offload', 'evidence-purge', 'evidence-verify', 'evidence-restore', 'vacuum-full')
+
+
+def run(mode, *, limit=None, confirm_purge=False, source_url=None, keep=3, vacuum_table=None, confirm_vacuum=False):
     if mode == 'evidence-inspect':
         return inspect_evidence(keep)
+    if mode == 'vacuum-full':
+        return vacuum_full(vacuum_table, confirm=confirm_vacuum)
     store = release_store()
     if mode == 'evidence-offload':
         return offload(store, limit=limit or 5)

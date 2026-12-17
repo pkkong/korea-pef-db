@@ -63,10 +63,28 @@ def document_hash(document):
     return hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def store_documents(conn, report, data, wrap_json):
-    """Bound single statements; never enter executemany's pipeline mode."""
+def document_rows(report, data):
+    """Unique (url, content_hash, document) rows a publication retains."""
     docs = report['notices'] + data.get('priority_notices', []) + data.get('supporting_notices', []) + data.get('shared_notices', []) + data.get('institution_notices', []) + data.get('history_notices', [])
     docs += [original for notice in data.get('shared_notices', []) for original in notice.get('original_notices', [])]
+    rows, seen = [], set()
+    for doc in docs:
+        digest = document_hash(doc)
+        key = (doc['url'], digest)
+        if key not in seen:
+            seen.add(key)
+            rows.append((doc['url'], digest, doc))
+    return rows
+
+
+def store_documents(conn, report, data, wrap_json, stored=None):
+    """Bound single statements; never enter executemany's pipeline mode.
+
+    ``stored`` maps (url, content_hash) to the database form of a document
+    whose raw evidence was already sealed into a verified release bundle; the
+    content hash is always that of the original document.
+    """
+    stored = stored or {}
     query = ('INSERT INTO lp_program_private.documents(source_url,content_hash,document) '
              'SELECT r.source_url,r.content_hash,r.document FROM jsonb_to_recordset(%s::jsonb) '
              'AS r(source_url text,content_hash text,document jsonb) WHERE true ON CONFLICT DO NOTHING')
@@ -75,13 +93,9 @@ def store_documents(conn, report, data, wrap_json):
     pending = []
     pending_bytes = 2  # JSON array brackets; commas are counted as rows are added.
     with conn.cursor() as cursor:
-        for doc in docs:
-            digest = document_hash(doc)
-            key = (doc['url'], digest)
-            if key in seen:
-                continue
-            seen.add(key)
-            row = json.dumps({'source_url':doc['url'], 'content_hash':digest, 'document':doc},
+        for url, digest, doc in document_rows(report, data):
+            seen.add((url, digest))
+            row = json.dumps({'source_url':url, 'content_hash':digest, 'document':stored.get((url, digest), doc)},
                              ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
             row_bytes = len(row.encode('utf-8'))
             if pending and (len(pending) >= max_rows or pending_bytes + 1 + row_bytes > max_bytes):
@@ -236,6 +250,79 @@ def offload_collection_report(report, report_json, run_id, release_store=None, k
     publication_phase('collection_report_offload', started, report_bytes=len(raw),
                       asset_bytes=descriptor['blob_bytes'])
     return stub
+
+
+def _existing_document_keys(keys):
+    """Retained (url, content_hash) pairs among ``keys``; read only."""
+    if not keys:
+        return set()
+    with connect() as conn:
+        conn.execute('SET TRANSACTION READ ONLY')
+        conn.execute("SET LOCAL statement_timeout='60s'")
+        rows = conn.execute(
+            'SELECT d.source_url,d.content_hash FROM lp_program_private.documents d '
+            'JOIN unnest(%s::text[],%s::text[]) AS k(u,h) ON d.source_url=k.u AND d.content_hash=k.h',
+            ([k[0] for k in keys], [k[1] for k in keys])).fetchall()
+    return {(row[0], row[1]) for row in rows}
+
+
+def offload_document_evidence(report, data, run_id, release_store=None, key_loader=None, existing_keys=None, now=None):
+    """Seal the raw evidence of newly retained documents before publication.
+
+    Documents the database already holds are left alone (the insert keeps the
+    existing row). New documents whose raw copies are worth moving are sealed
+    into this month's evidence release, read back and compared; only then does
+    the publication store their skeleton. Any failure returns {} so every
+    document is stored whole, exactly as before: publication is never blocked
+    and no evidence is dropped.
+    """
+    started = time.monotonic()
+    repository, token = os.environ.get('GITHUB_REPOSITORY', ''), os.environ.get('LP_REPORT_RELEASE_TOKEN', '')
+    if release_store is None and not (repository and token):
+        publication_phase('document_evidence_offload_unavailable', started)
+        return {}
+    try:
+        import lp_evidence_offload as ev
+        rows = [(url, digest, doc) for url, digest, doc in document_rows(report, data)
+                if isinstance(doc, dict) and not ev.is_offloaded(doc) and ev.saving_bytes(doc) >= ev.MIN_SAVING_BYTES]
+        present = (existing_keys or _existing_document_keys)([(url, digest) for url, digest, _ in rows])
+        rows = [row for row in rows if (row[0], row[1]) not in present]
+        if not rows:
+            publication_phase('document_evidence_offload', started, documents=0)
+            return {}
+        store = release_store or ev.release_store(repository, token, ev.monthly_tag(now or datetime.now(timezone.utc)))
+        key = (key_loader or _offload_key)()
+        release_id = store.ensure_release()['id']
+        batches, batch, size = [], [], 0
+        for url, digest, doc in rows:
+            batch.append({'source_url': url, 'content_hash': digest, 'document': doc})
+            size += len(ev.canonical(doc))
+            if size >= ev.BUNDLE_RAW_LIMIT:
+                batches.append(batch)
+                batch, size = [], 0
+        if batch:
+            batches.append(batch)
+        stored, asset_bytes = {}, 0
+        for index, entries in enumerate(batches):
+            salt = hashlib.sha256(f'{run_id}:{index}'.encode()).hexdigest()[:8]
+            descriptor = ev.upload_bundle(store, release_id, key, entries, salt)
+            asset_bytes += descriptor['blob_bytes']
+            for entry in entries:
+                skeleton = ev.make_skeleton(entry['document'], source_url=entry['source_url'],
+                                            content_hash=entry['content_hash'], descriptor=descriptor,
+                                            repository=store.repository, bundle=descriptor['bundle_id'],
+                                            release_tag=store.release_tag)
+                if ev.restore_original(skeleton, {(entry['source_url'], entry['content_hash']): entry['document']}) \
+                        is not entry['document']:
+                    raise ValueError('skeleton check failed')
+                stored[(entry['source_url'], entry['content_hash'])] = skeleton
+    except Exception:
+        # Sanitized: tokens, keys and release responses never reach logs.
+        publication_phase('document_evidence_offload_fallback', started)
+        return {}
+    publication_phase('document_evidence_offload', started, documents=len(stored), bundles=len(batches),
+                      asset_bytes=asset_bytes)
+    return stored
 
 
 def store_report_locator(conn, stub, run_id, institution):
@@ -699,6 +786,7 @@ def publish_prepared(report, data, pages, revision, institution, wrap_json=None,
     stub = archive_collection_report(report, report_json, run_id)
     if stub is None:
         stub = offload_collection_report(report, report_json, run_id)
+    stored = offload_document_evidence(report, {} if source_only else data, run_id)
     with connect() as conn:
         # READ COMMITTED sees changes made while this lock was waiting.
         conn.execute('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
@@ -715,7 +803,7 @@ def publish_prepared(report, data, pages, revision, institution, wrap_json=None,
             store_report_locator(conn, stub, run_id, institution)
         else:
             store_collection_report(conn, report_json, run_id, institution)
-        documents = store_documents(conn, report, {} if source_only else data, wrap_json)
+        documents = store_documents(conn, report, {} if source_only else data, wrap_json, stored)
         publication_phase('evidence_storage', started, documents=documents)
         store_public_state(conn, data, pages, run_id)
         started = time.monotonic()

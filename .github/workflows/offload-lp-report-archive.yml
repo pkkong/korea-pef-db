@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: inspect, offload (DB reports), offload-storage (Storage archives), purge-storage (delete verified Storage copies), verify, restore; evidence-* for raw source evidence (evidence-purge also needs confirm_purge)
+        description: inspect, offload (DB reports), offload-storage (Storage archives), purge-storage (delete verified Storage copies), verify, restore; evidence-* for raw source evidence (evidence-purge also needs confirm_purge); vacuum-full (one table, needs confirm_vacuum)
         type: choice
-        options: [inspect, offload, offload-storage, purge-storage, verify, restore, evidence-inspect, evidence-offload, evidence-purge, evidence-verify, evidence-restore]
+        options: [inspect, offload, offload-storage, purge-storage, verify, restore, evidence-inspect, evidence-offload, evidence-purge, evidence-verify, evidence-restore, vacuum-full]
         default: inspect
       limit:
         description: Maximum reports per batch (1-50; purge-storage 1-200)
@@ -19,6 +19,15 @@ on:
         required: false
       confirm_purge:
         description: Required to let evidence-purge replace verified raw evidence by database skeletons
+        type: boolean
+        default: false
+      vacuum_table:
+        description: vacuum-full only; run one table at a time after checking free disk (evidence-inspect order)
+        type: choice
+        options: [none, lp_program_private.documents, lp_program_private.program_state, lp_program_private.collection_runs]
+        default: none
+      confirm_vacuum:
+        description: Required by vacuum-full
         type: boolean
         default: false
 permissions:
@@ -55,6 +64,8 @@ jobs:
           LP_OFFLOAD_LIMIT: ${{ inputs.limit }}
           LP_RESTORE_RUN_ID: ${{ inputs.run_id }}
           LP_CONFIRM_PURGE: ${{ inputs.confirm_purge }}
+          LP_VACUUM_TABLE: ${{ inputs.vacuum_table }}
+          LP_CONFIRM_VACUUM: ${{ inputs.confirm_vacuum }}
         run: |
           args=(--mode "$LP_OFFLOAD_MODE" --limit "$LP_OFFLOAD_LIMIT" --output /tmp/lp-report-offload/result.json)
           if [ -n "$LP_RESTORE_RUN_ID" ]; then
@@ -62,6 +73,12 @@ jobs:
           fi
           if [ "$LP_CONFIRM_PURGE" = "true" ] && [ "$LP_OFFLOAD_MODE" = "evidence-purge" ]; then
             args+=(--confirm-purge)
+          fi
+          if [ "$LP_OFFLOAD_MODE" = "vacuum-full" ]; then
+            args+=(--vacuum-table "$LP_VACUUM_TABLE")
+            if [ "$LP_CONFIRM_VACUUM" = "true" ]; then
+              args+=(--confirm-vacuum)
+            fi
           fi
           python3 scripts/offload_lp_collection_reports.py "${args[@]}"
       - uses: actions/upload-artifact@v4

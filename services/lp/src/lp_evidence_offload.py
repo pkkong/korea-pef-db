@@ -34,6 +34,13 @@ except ImportError:  # collectors run with services/lp/src as their import root
 
 MARKER = '_lp_evidence_offload'
 RELEASE_TAG = 'lp-evidence-archive'
+# Publication seals new documents into one release per month so no release
+# approaches GitHub's per-release asset limit: lp-evidence-archive-YYYYMM.
+_TAG = r'lp-evidence-archive(?:-20[0-9]{2}(?:0[1-9]|1[0-2]))?'
+RELEASE_NAME = 'LP evidence archive (encrypted)'
+RELEASE_BODY = ('Encrypted raw evidence of private LP source documents (AES-256-GCM). '
+                'Not readable without the key held in the private LP database. '
+                'Do not delete: database skeletons point at these assets.')
 BUNDLE_KIND = 'lp-evidence-bundle-v1'
 EVIDENCE_FIELDS = ('attachment_proofs', 'detail_proof', 'discovery_provenance', 'attachment_bytes')
 # Raw copies of official responses. Everything else (texts, hashes, URLs, times,
@@ -149,10 +156,49 @@ def open_bundle(bundle, blob, descriptor, key):
     return documents
 
 
-def make_skeleton(original, *, source_url, content_hash, descriptor, repository, bundle):
+def monthly_tag(when):
+    """Release tag for documents sealed at ``when`` (a datetime)."""
+    return f'{RELEASE_TAG}-{when.year:04d}{when.month:02d}'
+
+
+def release_store(repository, token, tag=RELEASE_TAG, transport=None):
+    if not re.fullmatch(_TAG, tag or ''):
+        raise EvidenceError('invalid evidence release tag')
+    return off.ReleaseStore(repository, token, transport=transport, release_tag=tag,
+                            release_name=RELEASE_NAME, release_body=RELEASE_BODY)
+
+
+def descriptor_name(asset_name):
+    return asset_name[:-len('.bin')] + '.json'
+
+
+def upload_bundle(store, release_id, key, entries, salt):
+    """Seal, upload, read back and compare one bundle, then its plain descriptor.
+
+    Returns the seal descriptor. Any mismatch raises before a caller writes a
+    skeleton, so a database row never points at an unverified copy.
+    """
+    bundle = bundle_id(entries, salt)
+    blob, descriptor = seal_bundle(bundle, entries, key)
+    asset_id = store.upload(release_id, descriptor['asset_name'], blob)
+    documents = open_bundle(bundle, store.download(asset_id, descriptor['blob_bytes']), descriptor, key)
+    for entry in entries:
+        restored = documents.get((entry['source_url'], entry['content_hash']))
+        if restored is None or canonical(restored) != canonical(entry['document']):
+            raise EvidenceError('read-back evidence differs from the source document')
+    side = json.dumps(dict(descriptor, documents=len(entries)), sort_keys=True, separators=(',', ':')).encode()
+    side_id = store.upload(release_id, descriptor_name(descriptor['asset_name']), side)
+    if store.download(side_id, len(side)) != side:
+        raise EvidenceError('bundle descriptor read-back differs')
+    return dict(descriptor, bundle_id=bundle)
+
+
+def make_skeleton(original, *, source_url, content_hash, descriptor, repository, bundle, release_tag=RELEASE_TAG):
+    if not re.fullmatch(_TAG, release_tag or ''):
+        raise EvidenceError('invalid evidence release tag')
     raw = canonical(original)
     meta = {'version': 1, 'codec': off.CODEC, 'key_id': descriptor['key_id'], 'repository': repository,
-            'release_tag': RELEASE_TAG, 'bundle_id': bundle, 'asset_name': descriptor['asset_name'],
+            'release_tag': release_tag, 'bundle_id': bundle, 'asset_name': descriptor['asset_name'],
             'blob_sha256': descriptor['blob_sha256'], 'blob_bytes': descriptor['blob_bytes'],
             'bundle_sha256': descriptor['raw_sha256'], 'bundle_bytes': descriptor['raw_bytes'],
             'source_url': source_url, 'content_hash': content_hash,
@@ -169,7 +215,7 @@ def validate_locator(document):
     meta = document[MARKER]
     if not isinstance(meta, dict) or set(meta) != _FIELDS:
         raise EvidenceError('invalid evidence locator schema')
-    if meta['version'] != 1 or meta['codec'] != off.CODEC or meta['release_tag'] != RELEASE_TAG:
+    if meta['version'] != 1 or meta['codec'] != off.CODEC or not re.fullmatch(_TAG, meta['release_tag'] if isinstance(meta['release_tag'], str) else ''):
         raise EvidenceError('unsupported evidence locator')
     for field in ('blob_sha256', 'bundle_sha256', 'document_sha256'):
         if not isinstance(meta[field], str) or not re.fullmatch('[0-9a-f]{64}', meta[field]):
@@ -255,7 +301,8 @@ def hydrate_documents(conn, documents, *, download=None, key_loader=None):
     documents = list(documents)
     if not any(is_offloaded(d) for d in documents):
         return documents
-    download = download or (lambda meta: public_download(meta['repository'], meta['asset_name'], meta['blob_bytes']))
+    download = download or (lambda meta: public_download(meta['repository'], meta['asset_name'], meta['blob_bytes'],
+                                                         tag=meta['release_tag']))
     key_loader = key_loader or (lambda key_id: load_key(conn, key_id))
     keys, result = {}, []
     for document in documents:

@@ -314,7 +314,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--mode', choices=['inspect', 'offload', 'offload-storage', 'purge-storage', 'verify', 'restore',
                                            'evidence-inspect', 'evidence-offload', 'evidence-purge', 'evidence-verify',
-                                           'evidence-restore'], default='inspect')
+                                           'evidence-restore', 'vacuum-full'], default='inspect')
     parser.add_argument('--keep', type=int, default=3)
     parser.add_argument('--limit', type=int, default=10)
     parser.add_argument('--run-id')
@@ -322,12 +322,15 @@ def main():
     parser.add_argument('--confirm-purge', action='store_true',
                         help='Required by evidence-purge; without it nothing is changed')
     parser.add_argument('--source-url', help='evidence-restore only: restore one source URL')
+    parser.add_argument('--vacuum-table', help='vacuum-full only: one LP private table')
+    parser.add_argument('--confirm-vacuum', action='store_true', help='Required by vacuum-full')
     args = parser.parse_args()
     try:
-        if args.mode.startswith('evidence-'):
+        if args.mode.startswith('evidence-') or args.mode == 'vacuum-full':
             from scripts import offload_lp_evidence as evidence
             result = evidence.run(args.mode, limit=args.limit, confirm_purge=args.confirm_purge,
-                                  source_url=args.source_url, keep=args.keep)
+                                  source_url=args.source_url, keep=args.keep, vacuum_table=args.vacuum_table,
+                                  confirm_vacuum=args.confirm_vacuum)
         elif args.mode == 'inspect':
             result = inspect(args.keep)
             result['offloaded_runs'] = [row[0] for row in offloaded_rows()]
