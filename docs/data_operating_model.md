@@ -191,6 +191,8 @@ Vercel archive 재구성은 두 층을 함께 읽어야 한다.
 - `archive.json`은 발행일 순서, 섹션 순서, issue 안 기사 row 순서의 canonical source다. Vercel은 이 순서를 Supabase에서 복원해야 하며 독자적으로 재정렬하지 않는다.
 - `section_order=0`은 정상적인 첫 섹션 값이다. `0`을 falsy 값으로 처리해 `999` 같은 fallback으로 바꾸면 Vercel과 GitHub Pages가 같은 기사라도 다른 순서로 보인다.
 
+미러 빌드의 정본 복원은 증분 방식이다(2026-12-18, egress 절감). 봉인된 직전 상태를 기준본으로 두고, 문서 `updated_at`과 태그·GP 링크의 `(id, news_id)` 짝이 달라진 문서만 다시 받는다. 따라서 정본 문서·태그·링크는 `publish_newsletter_sync` RPC나 문서 PATCH로만 고친다. 수동 SQL이나 마이그레이션으로 태그·링크만 고쳤다면 해당 문서의 `updated_at`도 갱신하거나, 한 번은 기준본 없이 전체 복원을 실행한다.
+
 ## GP Supabase public read model
 
 FSS GP는 raw workbook, SQLite 분석 결과, 정적 renderer 산출물을 차례로 검증한 뒤
