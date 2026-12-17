@@ -19,21 +19,36 @@ from services.lp.src.lp_program_service import build
 from services.lp.tests.test_lp_brief_links import GEPS_ID, geps_program
 
 KDB_2026_ID = 'kdb-2026-037f43770242d210'
+KDB_2026_R1_ID = 'kdb-2026-0a1fa5f5993d8c41'
 KDB_RESULT = 'https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087'
+FSC_RELEASE = 'https://www.fsc.go.kr/po010101/88289'
+
+
+def _kdb_program(program_id, title, date, roster):
+    return {
+        'id': program_id, 'institution_id': 'kdb', 'institution_name': '한국산업은행',
+        'title': title, 'asset_scope': 'PE·VC', 'status': '선정 완료',
+        'events': [{'date': date, 'type': '선정 결과', 'title': '선정 결과', 'url': KDB_RESULT}],
+        'selected_gps': [{'name': n, 'id': f'{program_id}-gp-{i}', 'league': league, 'asset_scope': 'PE·VC',
+                          'source_url': KDB_RESULT} for i, (n, league) in enumerate(roster)],
+    }
 
 
 def kdb_2026_program():
     """The published 국민성장펀드 2026년 2차 selection roster, as on the LP page."""
-    roster = [('도미누스에쿼티파트너스', '중형'), ('우리벤처파트너스', '중형'), ('한국투자파트너스', '중형'),
-              ('스틱인베스트먼트', '스케일업'), ('에스엘인베스트먼트', 'AI·반도체-소형'),
-              ('에스비아이인베스트먼트', '지역전용'), ('케이비증권/에코프로파트너스', '지역전용')]
-    return {
-        'id': KDB_2026_ID, 'institution_id': 'kdb', 'institution_name': '한국산업은행',
-        'title': '국민성장펀드(간접투자분야) 정책성펀드 2026년 2차', 'asset_scope': 'PE·VC', 'status': '선정 완료',
-        'events': [{'date': '2026-07-13', 'type': '선정 결과', 'title': '선정 결과', 'url': KDB_RESULT}],
-        'selected_gps': [{'name': n, 'id': f'kdb-2026-gp-{i}', 'league': league, 'asset_scope': 'PE·VC',
-                          'source_url': KDB_RESULT} for i, (n, league) in enumerate(roster)],
-    }
+    return _kdb_program(KDB_2026_ID, '국민성장펀드(간접투자분야) 정책성펀드 2026년 2차', '2026-07-13', [
+        ('도미누스에쿼티파트너스', '중형'), ('우리벤처파트너스', '중형'), ('한국투자파트너스', '중형'),
+        ('스틱인베스트먼트', '스케일업'), ('에스엘인베스트먼트', 'AI·반도체-소형'),
+        ('에스비아이인베스트먼트', '지역전용'), ('케이비증권/에코프로파트너스', '지역전용')])
+
+
+def kdb_2026_round1_program():
+    """The published 국민성장펀드 2026년 1차 selection roster, as on the LP page."""
+    return _kdb_program(KDB_2026_R1_ID, '국민성장펀드(간접투자분야) 정책성펀드 2026년 1차', '2026-05-29', [
+        ('삼호그린인베스트먼트', '도전'), ('에이스톤벤처스', '도전'), ('아주아이비투자', '소형'),
+        ('파라투스인베스트먼트', '소형'), ('스카이레이크에쿼티파트너스', '대형'), ('에이티넘인베스트먼트', '대형'),
+        ('미래에셋벤처투자/브레인자산운용', '코스닥'), ('웰투시인베스트먼트', 'M&A'),
+        ('대신프라이빗에쿼티', 'AI·반도체중형'), ('인터베스트', 'AI·반도체중형'), ('키움프라이빗에쿼티', '프로젝트(위탁)')])
 
 
 SOURCE = {'kind': 'gp_official', 'publisher': '운용사', 'title': '결성 안내', 'url': 'https://gp.example/news/1',
@@ -91,21 +106,43 @@ class Loading(unittest.TestCase):
         self.assertEqual(raw['schema'], fc.SCHEMA)
         for entry in raw['records']:
             fc.validate_record(entry)
-        records, holds = fc.load_fund_commitments([geps_program(), kdb_2026_program()])
+        records, holds = fc.load_fund_commitments([geps_program(), kdb_2026_program(), kdb_2026_round1_program()])
         self.assertEqual(holds, [])
         self.assertNotIn(GEPS_ID, records)
 
     def test_repository_stic_scaleup_formation_is_government_sourced(self):
-        records, holds = fc.load_fund_commitments([kdb_2026_program()])
+        records, holds = fc.load_fund_commitments([kdb_2026_program(), kdb_2026_round1_program()])
         self.assertEqual(holds, [])
-        [formed] = records[KDB_2026_ID]
-        self.assertEqual((formed['gp_name'], formed['stage'], formed['amount_krw']),
-                         ('스틱인베스트먼트', 'formed', 1_000_000_000_000))
+        [formed] = [r for r in records[KDB_2026_ID] if r['gp_name'] == '스틱인베스트먼트']
+        self.assertEqual((formed['stage'], formed['amount_krw']), ('formed', 1_000_000_000_000))
         self.assertEqual((formed['source']['kind'], formed['source']['url']),
                          ('government', 'https://www.fsc.go.kr/po010101/88289'))
         # The release does not name the legal fund, the FSS fund or the LP amount.
         self.assertEqual(formed['fss_fund_id'], '')
         self.assertFalse(any(r['stage'] in ('committed', 'paid_in') for r in records[KDB_2026_ID]))
+
+    def test_repository_national_growth_formations_match_the_completed_rows_only(self):
+        records, holds = fc.load_fund_commitments([kdb_2026_program(), kdb_2026_round1_program()])
+        self.assertEqual(holds, [])
+        formed = {(r['program_id'], r['gp_name']): r['amount_krw'] // 100_000_000
+                  for rows in records.values() for r in rows}
+        # 금융위원회 2026-12-02 결성실적 표 rows marked 완료 (결성금액, 억원).
+        self.assertEqual(formed, {
+            (KDB_2026_ID, '스틱인베스트먼트'): 10_000, (KDB_2026_ID, '도미누스에쿼티파트너스'): 5_800,
+            (KDB_2026_ID, '한국투자파트너스'): 5_800, (KDB_2026_ID, '에스비아이인베스트먼트'): 2_000,
+            (KDB_2026_R1_ID, '삼호그린인베스트먼트'): 1_500, (KDB_2026_R1_ID, '에이스톤벤처스'): 1_022,
+            (KDB_2026_R1_ID, '아주아이비투자'): 2_000, (KDB_2026_R1_ID, '파라투스인베스트먼트'): 2_000,
+            (KDB_2026_R1_ID, '스카이레이크에쿼티파트너스'): 9_875, (KDB_2026_R1_ID, '대신프라이빗에쿼티'): 4_000,
+            (KDB_2026_R1_ID, '웰투시인베스트먼트'): 6_000,
+        })
+        for rows in records.values():
+            for r in rows:
+                self.assertEqual((r['stage'], r['source']['kind'], r['source']['url'], r['fss_fund_id']),
+                                 ('formed', 'government', FSC_RELEASE, ''))
+        # First closes only (1차결성), joint managers written differently, and project funds stay out.
+        for name in ('우리벤처파트너스', '에이티넘인베스트먼트', '인터베스트', '에스엘인베스트먼트',
+                     '미래에셋벤처투자/브레인자산운용', '케이비증권/에코프로파트너스', '키움프라이빗에쿼티'):
+            self.assertFalse(any(gp == name for _, gp in formed), name)
 
     def test_manager_must_be_on_official_roster(self):
         records, holds = load([record(gp_name='한앤컴퍼니')])
@@ -188,8 +225,9 @@ if __name__ == '__main__':
 class RepositoryPages(unittest.TestCase):
     def test_stic_scaleup_program_page_shows_the_formed_fund(self):
         program = kdb_2026_program()
-        commitments, holds = fc.load_fund_commitments([program])
+        commitments, holds = fc.load_fund_commitments([program, kdb_2026_round1_program()])
         self.assertEqual(holds, [])
+        commitments = {KDB_2026_ID: commitments[KDB_2026_ID]}
         with tempfile.TemporaryDirectory() as folder:
             built = build({'as_of': '2026-12-17', 'programs': [program], 'fund_commitments': commitments}, Path(folder))
             page = (Path(folder) / f'program-{KDB_2026_ID}.html').read_text()
@@ -200,7 +238,10 @@ class RepositoryPages(unittest.TestCase):
         self.assertIn('2026.11.30 기준', stic)
         self.assertIn('https://www.fsc.go.kr/po010101/88289', stic)
         self.assertEqual(stic.count('확인 전'), 2)  # LP 약정, 납입
-        other = section.split('도미누스에쿼티파트너스', 1)[1].split('</tr>', 1)[0]
-        self.assertEqual(other.count('확인 전'), 3)
-        [row] = built['public_notice_context']['fundCommitments']
-        self.assertEqual((row['gpName'], row['stage'], row['fssFundId']), ('스틱인베스트먼트', 'formed', ''))
+        # 1차결성 only in the release: no record, all three stages unconfirmed.
+        first_close = section.split('우리벤처파트너스', 1)[1].split('</tr>', 1)[0]
+        self.assertEqual(first_close.count('확인 전'), 3)
+        rows = built['public_notice_context']['fundCommitments']
+        self.assertEqual(sorted(r['gpName'] for r in rows),
+                         ['도미누스에쿼티파트너스', '스틱인베스트먼트', '에스비아이인베스트먼트', '한국투자파트너스'])
+        self.assertTrue(all((r['stage'], r['fssFundId']) == ('formed', '') for r in rows))
