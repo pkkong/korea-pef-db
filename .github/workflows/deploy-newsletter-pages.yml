@@ -209,10 +209,21 @@ jobs:
             status=$?
           fi
           if [ "${status}" -eq 0 ]; then
+            # The verified sealed state is the base: only documents that differ
+            # from it are downloaded (egress). A missing, unreadable or
+            # mismatched copy falls back to the full restore inside the script.
+            baseline_args=()
+            if [ -n "${sealed_state}" ] && open_sealed "${runtime_dir}/baseline.sqlite"; then
+              baseline_args=(--baseline-db "${runtime_dir}/baseline.sqlite")
+            else
+              rm -f "${runtime_dir}/baseline.sqlite"
+            fi
             python3 services/newsletter/src/sync_newsletter_canonical_supabase.py \
               --restore \
-              --db "${runtime_dir}/daily_news.sqlite"
+              --db "${runtime_dir}/daily_news.sqlite" \
+              "${baseline_args[@]}"
             status=$?
+            rm -f "${runtime_dir}/baseline.sqlite"
           fi
           set -e
 

@@ -672,6 +672,159 @@ def write_canonical_db(db_path: Path, rows_by_table: dict[str, list[dict[str, ob
     }
 
 
+# --- Incremental restore from a verified local copy ---------------------------
+#
+# A full restore downloads every document body (3,318 documents, ~63 MB per run
+# in 12/2026) although a run changes about 60. Every canonical write either goes
+# through publish_newsletter_sync, which upserts each changed document and
+# replaces only that document's tags/links, or patches a document (raw HTML
+# purge); the BEFORE UPDATE trigger stamps updated_at on both. So listing
+# (news_id, updated_at) and the (id, news_id) pairs of tags/links tells exactly
+# which documents differ from a local copy Supabase was synced from; only those
+# are downloaded in full. Anything unexpected falls back to a full restore.
+INCREMENTAL_FETCH_CHUNK = 100
+
+
+class IncrementalRestoreMismatch(CanonicalNewsletterError):
+    """The local copy cannot be trusted as a base; use a full restore."""
+
+
+def _instant(value: object) -> str | None:
+    parsed = _parse_utc_timestamp(value)
+    return parsed.isoformat(timespec="microseconds") if parsed else None
+
+
+def _fetch_by_news_ids(spec: TableSpec, news_ids: set[int]) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    ordered = sorted(news_ids)
+    for start in range(0, len(ordered), INCREMENTAL_FETCH_CHUNK):
+        chunk = ",".join(str(news_id) for news_id in ordered[start:start + INCREMENTAL_FETCH_CHUNK])
+        rows.extend(_read_all(
+            spec.supabase_table,
+            filters={"news_id": f"in.({chunk})"},
+            order=f"{spec.conflict_columns[0]}.asc",
+        ))
+    return rows
+
+
+def _read_only_uri(path: Path) -> str:
+    return path.resolve().as_uri() + "?mode=ro"
+
+
+def _id_pairs(rows: list[dict[str, object]], id_column: str) -> dict[int, int]:
+    return {int(row[id_column]): int(row["news_id"]) for row in rows}
+
+
+def restore_canonical_db_from_baseline(db_path: Path, baseline_db: Path) -> dict[str, int | str]:
+    """Rebuild the adapter from a local copy plus only the rows that changed remotely.
+
+    The result equals a full restore: the same schema, the same remote row sets,
+    and a fresh sync baseline. Raises IncrementalRestoreMismatch (and leaves no
+    file) whenever the copy and Supabase disagree in a way the listing cannot
+    explain, e.g. a document removed remotely.
+    """
+    if db_path.exists():
+        raise CanonicalNewsletterError(f"Refusing to overwrite existing SQLite database: {db_path}")
+    try:
+        if not baseline_db.is_file() or read_baseline(baseline_db) is None:
+            raise IncrementalRestoreMismatch("local copy has no sync baseline")
+        with sqlite3.connect(_read_only_uri(baseline_db), uri=True) as base:
+            local_docs = {int(r[0]): _instant(r[1]) for r in base.execute("SELECT news_id, updated_at FROM news_document")}
+            local_tags = {int(r[0]): int(r[1]) for r in base.execute("SELECT tag_id, news_id FROM news_tag")}
+            local_links = {int(r[0]): int(r[1]) for r in base.execute("SELECT link_id, news_id FROM news_entity_link")}
+    except IncrementalRestoreMismatch:
+        raise
+    except (sqlite3.Error, CanonicalNewsletterError) as exc:
+        raise IncrementalRestoreMismatch(f"local copy unreadable: {type(exc).__name__}") from None
+
+    remote_docs = {
+        int(row["news_id"]): _instant(row.get("updated_at"))
+        for row in _read_all(DOCUMENT_SPEC.supabase_table, select="news_id,updated_at", order="news_id.asc")
+    }
+    remote_tags = _id_pairs(_read_all(TAG_SPEC.supabase_table, select="tag_id,news_id", order="tag_id.asc"), "tag_id")
+    remote_links = _id_pairs(
+        _read_all(ENTITY_SPEC.supabase_table, select="link_id,news_id", order="link_id.asc"), "link_id")
+    if local_docs.keys() - remote_docs.keys():
+        raise IncrementalRestoreMismatch("documents were removed remotely")
+
+    changed = {news_id for news_id, stamp in remote_docs.items() if stamp is None or local_docs.get(news_id) != stamp}
+    for local, remote in ((local_tags, remote_tags), (local_links, remote_links)):
+        for row_id in local.keys() | remote.keys():
+            if local.get(row_id) != remote.get(row_id):
+                changed.update(news_id for news_id in (local.get(row_id), remote.get(row_id)) if news_id is not None)
+    if changed - remote_docs.keys():
+        raise IncrementalRestoreMismatch("links reference a document missing remotely")
+
+    sources = _read_all(SOURCE_SPEC.supabase_table, order="source_code.asc")
+    runs = _read_all(RUN_SPEC.supabase_table, order="run_id.asc")
+    documents = _fetch_by_news_ids(DOCUMENT_SPEC, changed)
+    tags = _fetch_by_news_ids(TAG_SPEC, changed)
+    links = _fetch_by_news_ids(ENTITY_SPEC, changed)
+    if {int(row["news_id"]) for row in documents} != changed:
+        raise IncrementalRestoreMismatch("changed documents moved during restore")
+    if (_id_pairs(tags, "tag_id") != {k: v for k, v in remote_tags.items() if v in changed}
+            or _id_pairs(links, "link_id") != {k: v for k, v in remote_links.items() if v in changed}):
+        raise IncrementalRestoreMismatch("links moved during restore")
+
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with sqlite3.connect(db_path.resolve().as_uri(), uri=True) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.executescript(DEFAULT_SCHEMA.read_text(encoding="utf-8"))
+            conn.execute("ATTACH DATABASE ? AS base", (_read_only_uri(baseline_db),))
+            conn.execute("CREATE TEMP TABLE changed_ids (news_id INTEGER PRIMARY KEY)")
+            conn.executemany("INSERT INTO temp.changed_ids VALUES (?)", [(news_id,) for news_id in changed])
+            _restore_rows(conn, SOURCE_SPEC, sources)
+            _restore_rows(conn, RUN_SPEC, runs)
+            for spec, fetched in ((DOCUMENT_SPEC, documents), (TAG_SPEC, tags), (ENTITY_SPEC, links)):
+                columns = ", ".join(
+                    f'"{"raw_payload_json" if column == "raw_payload" else column}"' for column in spec.columns)
+                conn.execute(
+                    f'INSERT INTO main."{spec.sqlite_table}" ({columns}) SELECT {columns} FROM base."{spec.sqlite_table}" '
+                    "WHERE news_id NOT IN (SELECT news_id FROM temp.changed_ids)"
+                )
+                _restore_rows(conn, spec, fetched)
+            conn.commit()
+            conn.execute("DETACH DATABASE base")
+            actual = {
+                "documents": {int(r[0]) for r in conn.execute("SELECT news_id FROM news_document")},
+                "tags": _id_pairs([dict(r) for r in conn.execute("SELECT tag_id, news_id FROM news_tag")], "tag_id"),
+                "links": _id_pairs(
+                    [dict(r) for r in conn.execute("SELECT link_id, news_id FROM news_entity_link")], "link_id"),
+            }
+            if (actual["documents"] != remote_docs.keys() or actual["tags"] != remote_tags
+                    or actual["links"] != remote_links or conn.execute("PRAGMA foreign_key_check").fetchall()):
+                raise IncrementalRestoreMismatch("rebuilt copy does not match Supabase")
+            _save_baseline(conn)
+            conn.commit()
+    except (sqlite3.Error, IncrementalRestoreMismatch) as exc:
+        db_path.unlink(missing_ok=True)
+        if isinstance(exc, IncrementalRestoreMismatch):
+            raise
+        raise IncrementalRestoreMismatch(f"rebuild failed: {type(exc).__name__}") from None
+    return {
+        "mode": "incremental",
+        "sources": len(sources),
+        "runs": len(runs),
+        "documents": len(remote_docs),
+        "tags": len(remote_tags),
+        "entity_links": len(remote_links),
+        "refetched_documents": len(changed),
+    }
+
+
+def restore_canonical_db_preferring_baseline(db_path: Path, baseline_db: Path | None) -> dict[str, int | str]:
+    """Incremental restore when a verified local copy exists, else (or on mismatch) a full one."""
+    if baseline_db is not None:
+        try:
+            return restore_canonical_db_from_baseline(db_path, baseline_db)
+        except IncrementalRestoreMismatch as exc:
+            print(f"::warning::Incremental newsletter restore not used ({exc}); reading the full collection.", flush=True)
+            db_path.unlink(missing_ok=True)
+    return {"mode": "full", **restore_canonical_db(db_path)}
+
+
 def _string_list(value: object) -> list[str]:
     if isinstance(value, list):
         return [str(item).strip() for item in value if str(item).strip()]
@@ -849,6 +1002,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Copy maintained source definitions into the canonical collection.",
     )
     parser.add_argument("--db", type=Path)
+    parser.add_argument(
+        "--baseline-db",
+        type=Path,
+        help="With --restore: a verified local copy Supabase was synced from; only changed rows are read.",
+    )
     parser.add_argument("--sources", type=Path, default=DEFAULT_SOURCES)
     parser.add_argument("--payload-out", type=Path, default=DEFAULT_PAYLOAD_OUT)
     parser.add_argument("--apply", action="store_true", help="Apply a sync payload to Supabase")
@@ -859,7 +1017,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.restore:
             if args.db is None:
                 raise CanonicalNewsletterError("--db is required with --restore")
-            result = restore_canonical_db(args.db)
+            result = restore_canonical_db_preferring_baseline(args.db, args.baseline_db)
             print("canonical_newsletter_restore=" + json.dumps(result, ensure_ascii=False, sort_keys=True))
             print(io_stats_line())
             return 0
