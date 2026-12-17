@@ -86,7 +86,7 @@ jobs:
           github-token: ${{ github.token }}
           path: /tmp/lp-history-parent
       - name: Install private LP evidence database driver
-        run: python3 -m pip install 'psycopg[binary]==3.2.10'
+        run: python3 -m pip install 'psycopg[binary]==3.2.10' 'cryptography==44.0.0'
       - name: Test bounded queue, raw proof, reuse and publication preservation
         run: python3 -m unittest services.lp.tests.test_lp_history_body_queue services.lp.tests.test_collect_lp_history_bodies services.lp.tests.test_lp_history_sources
       - name: Reuse matching retained bodies before any official HTTP

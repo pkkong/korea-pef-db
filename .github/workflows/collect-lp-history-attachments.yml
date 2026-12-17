@@ -73,7 +73,7 @@ jobs:
           github-token: ${{ github.token }}
           path: /tmp/lp-history-parent
       - name: Install bounded file decoders and private evidence driver
-        run: python3 -m pip install 'psycopg[binary]==3.2.10' 'pypdf==6.10.0' 'olefile==0.47'
+        run: python3 -m pip install 'psycopg[binary]==3.2.10' 'cryptography==44.0.0' 'pypdf==6.10.0' 'olefile==0.47'
       - name: Verify queue, raw decoding, reuse and publication protection
         run: python3 -m unittest services.lp.tests.test_lp_history_attachment_queue services.lp.tests.test_collect_lp_history_attachments services.lp.tests.test_collect_lp_history_bodies services.lp.tests.test_lp_history_sources
       - name: Collect at most four source-discovered announcement files

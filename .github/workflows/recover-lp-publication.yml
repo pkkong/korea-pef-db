@@ -132,7 +132,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install publication readers
-        run: python3 -m pip install 'psycopg[binary]==3.2.10' 'pypdf==6.10.0' 'olefile==0.47' 'truststore==0.10.5'
+        run: python3 -m pip install 'psycopg[binary]==3.2.10' 'cryptography==44.0.0' 'pypdf==6.10.0' 'olefile==0.47' 'truststore==0.10.5'
       - name: Reuse completed institution recovery and preserve healthy source receipts
         if: inputs.institution_evidence_run != ''
         run: |

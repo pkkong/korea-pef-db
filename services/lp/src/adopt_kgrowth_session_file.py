@@ -17,12 +17,14 @@ try:
     from .lp_kgrowth_history_attachment_queue import plan
     from .collect_lp_history_bodies import retain_documents
     from .publish_lp_programs import document_hash
+    from .lp_evidence_offload import hydrate_documents
 except ImportError:
     import collect_kgrowth_history_attachments as files
     import diagnose_kgrowth_history_session as session
     from lp_kgrowth_history_attachment_queue import plan
     from collect_lp_history_bodies import retain_documents
     from publish_lp_programs import document_hash
+    from lp_evidence_offload import hydrate_documents
 
 KIND = 'kgrowth_session_file_adoption_v1'
 MAX_INPUT_BYTES = 150 * 1024 * 1024
@@ -125,7 +127,7 @@ def _stored(conn, bodies, row, record):
                         'ORDER BY source_url,content_hash LIMIT 101', ([row['source_url']],)).fetchall()
     if len(rows) > 100:
         raise ValueError('Retained adoption source version limit exceeded')
-    documents = [r[0] for r in rows]
+    documents = hydrate_documents(conn, [r[0] for r in rows])
     _json(documents)
     source = next(n for n in bodies['documents'] if n['source_id'] == row['source_id'])
     core = ('url', 'title', 'date', 'body', 'sha256', 'attachments')

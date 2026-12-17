@@ -20,6 +20,8 @@ Modes:
                    and chunks no remaining Storage archive references
   verify           download, decrypt and hash-check every offloaded report
   restore          put one offloaded report (exact --run-id) back into the database
+  evidence-*       raw evidence copies of source documents (scripts/offload_lp_evidence.py);
+                   evidence-purge changes rows only with --confirm-purge
 """
 from __future__ import annotations
 import argparse
@@ -310,14 +312,23 @@ def restore(release_store, run_id):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--mode', choices=['inspect', 'offload', 'offload-storage', 'purge-storage', 'verify', 'restore'], default='inspect')
+    parser.add_argument('--mode', choices=['inspect', 'offload', 'offload-storage', 'purge-storage', 'verify', 'restore',
+                                           'evidence-inspect', 'evidence-offload', 'evidence-purge', 'evidence-verify',
+                                           'evidence-restore'], default='inspect')
     parser.add_argument('--keep', type=int, default=3)
     parser.add_argument('--limit', type=int, default=10)
     parser.add_argument('--run-id')
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--confirm-purge', action='store_true',
+                        help='Required by evidence-purge; without it nothing is changed')
+    parser.add_argument('--source-url', help='evidence-restore only: restore one source URL')
     args = parser.parse_args()
     try:
-        if args.mode == 'inspect':
+        if args.mode.startswith('evidence-'):
+            from scripts import offload_lp_evidence as evidence
+            result = evidence.run(args.mode, limit=args.limit, confirm_purge=args.confirm_purge,
+                                  source_url=args.source_url, keep=args.keep)
+        elif args.mode == 'inspect':
             result = inspect(args.keep)
             result['offloaded_runs'] = [row[0] for row in offloaded_rows()]
         else:
@@ -342,7 +353,7 @@ def main():
         output = {'mode': args.mode, 'status': 'ok', **result}
     except Exception as error:
         output = {'mode': args.mode, 'status': 'error', 'error_type': type(error).__name__}
-        if isinstance(error, (MaintenanceError, off.OffloadError)) or type(error).__name__ == 'ArchiveError':
+        if isinstance(error, (MaintenanceError, off.OffloadError)) or type(error).__name__ in ('ArchiveError', 'EvidenceError'):
             output['reason'] = str(error)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)

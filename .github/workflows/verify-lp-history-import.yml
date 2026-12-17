@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install LP validation and read-only database dependencies
-        run: python3 -m pip install -r services/lp/web/requirements.txt 'psycopg[binary]==3.2.10' 'pypdf==6.10.0' 'olefile==0.47'
+        run: python3 -m pip install -r services/lp/web/requirements.txt 'psycopg[binary]==3.2.10' 'cryptography==44.0.0' 'pypdf==6.10.0' 'olefile==0.47'
       - name: Verify pinned official source bundle and request
         run: |
           python3 - <<'PY'

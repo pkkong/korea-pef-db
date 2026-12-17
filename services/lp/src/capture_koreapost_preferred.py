@@ -21,11 +21,13 @@ try:
     from .lp_notice_publication import _identity, _event
     from .lp_attachment_text import extract_attachment, MAX_FILE_BYTES
     from .koreapost_coinvestment_preferred import _safe_url, _download_url, _protected
+    from .lp_evidence_offload import hydrate_documents
 except ImportError:
     import collect_koreapost_program as k
     from lp_notice_publication import _identity, _event
     from lp_attachment_text import extract_attachment, MAX_FILE_BYTES
     from koreapost_coinvestment_preferred import _safe_url, _download_url, _protected
+    from lp_evidence_offload import hydrate_documents
 
 KIND = 'koreapost_preferred_capture_v1'
 MAX_BODY_BYTES = 12 * 1024 * 1024
@@ -131,7 +133,7 @@ def lookup(conn, source):
     notices=validate_target(target);urls=[n['url'] for n in notices]
     rows=conn.execute('SELECT document FROM lp_program_private.documents WHERE source_url=ANY(%s) '
                       'ORDER BY source_url,content_hash LIMIT 101',(urls,)).fetchall()
-    docs=[r[0] for r in rows]
+    docs=hydrate_documents(conn,[r[0] for r in rows])
     if len(docs)>100 or len(json.dumps(docs,ensure_ascii=False).encode())>MAX_INPUT_BYTES:
         raise ValueError('Retained source version lookup limit exceeded')
     for stored in docs:

@@ -303,6 +303,68 @@ def check_workflow_references_exist() -> list[str]:
     return errors
 
 
+EVIDENCE_MODULE = "lp_evidence_offload"
+EVIDENCE_CIPHER = "cryptography=="
+
+
+def _lp_src_imports() -> dict[str, set[str]]:
+    """Module stem -> stems of services/lp/src modules it imports."""
+    src = REPO_ROOT / "services" / "lp" / "src"
+    stems = {path.stem for path in src.glob("*.py")}
+    graph: dict[str, set[str]] = {}
+    for path in src.glob("*.py"):
+        names: set[str] = set()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                if node.module:
+                    names.add(node.module.rsplit(".", 1)[-1])
+                names.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.Import):
+                names.update(alias.name.rsplit(".", 1)[-1] for alias in node.names)
+        graph[path.stem] = names & stems
+    return graph
+
+
+def evidence_hydrating_modules() -> set[str]:
+    """LP modules that may hydrate offloaded evidence, directly or through an import."""
+    graph = _lp_src_imports()
+    found = {EVIDENCE_MODULE}
+    changed = True
+    while changed:
+        changed = False
+        for stem, imports in graph.items():
+            if stem not in found and imports & found:
+                found.add(stem)
+                changed = True
+    return found - {EVIDENCE_MODULE, "lp_report_offload"}
+
+
+def _workflow_jobs(text: str) -> dict[str, str]:
+    match = re.search(r"^jobs:\n", text, re.M)
+    if not match:
+        return {}
+    body = text[match.end():]
+    starts = list(re.finditer(r"^  ([A-Za-z0-9_-]+):\s*$", body, re.M))
+    return {m.group(1): body[m.start():(starts[i + 1].start() if i + 1 < len(starts) else len(body))]
+            for i, m in enumerate(starts)}
+
+
+def check_evidence_cipher_installed() -> list[str]:
+    """A job that reaches the LP database through an evidence-hydrating module
+    must install the cipher; otherwise reading an offloaded row fails at runtime.
+    """
+    modules = evidence_hydrating_modules()
+    errors: list[str] = []
+    for path in sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml")):
+        for job, text in _workflow_jobs(path.read_text(encoding="utf-8")).items():
+            if "psycopg" not in text or EVIDENCE_CIPHER in text:
+                continue
+            used = sorted(m for m in modules if re.search(rf"(?<![A-Za-z0-9_]){re.escape(m)}(?![A-Za-z0-9_])", text))
+            if used:
+                errors.append(f"{path.name} job {job}: uses {', '.join(used[:3])} without installing cryptography")
+    return errors
+
+
 # Start-of-work documents that both agents read before every task. Keep them
 # short; dated entries move to docs/history/<doc>/YYYY-MM.md.
 START_DOCS = (
@@ -344,6 +406,7 @@ def main() -> int:
         "generated_outputs_untracked": check_generated_outputs_untracked(),
         "start_docs_size": check_start_docs_size(),
         "workflow_references_exist": check_workflow_references_exist(),
+        "evidence_cipher_installed": check_evidence_cipher_installed(),
     }
     failures = {name: values for name, values in sections.items() if values}
     if args.json:

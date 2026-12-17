@@ -21,12 +21,14 @@ try:
     from .collect_lp_history_bodies import read_body, retain_documents
     from .lp_kgrowth_history_attachment_queue import plan, file_labels
     from .lp_history_sources import listing_digest
+    from .lp_evidence_offload import hydrate_documents
 except ImportError:
     import collect_kgrowth_history_attachments as files
     import diagnose_kgrowth_history_session as control
     from collect_lp_history_bodies import read_body, retain_documents
     from lp_kgrowth_history_attachment_queue import plan, file_labels
     from lp_history_sources import listing_digest
+    from lp_evidence_offload import hydrate_documents
 
 KIND = 'kgrowth_history_sessions_v2'
 SESSION_KIND = 'kgrowth_history_file_session_v2'
@@ -332,7 +334,7 @@ def lookup(conn, history, bodies, previous=None):
     conn.execute("SET LOCAL statement_timeout='120s'")
     rows = conn.execute('SELECT document FROM lp_program_private.documents WHERE source_url=ANY(%s) '
                         'ORDER BY source_url,content_hash LIMIT 101', ([r['source_url'] for r in q['rows']],)).fetchall()
-    cached = [row[0] for row in rows]
+    cached = hydrate_documents(conn, [row[0] for row in rows])
     _cache(bodies, q['rows'], cached)
     return cached
 

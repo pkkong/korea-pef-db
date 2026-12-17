@@ -179,7 +179,12 @@ def _transport(method, url, headers, body, max_bytes, timeout):
 class ReleaseStore:
     """Upload/download sealed assets on one release of one repository."""
 
-    def __init__(self, repository, token, transport=None):
+    def __init__(self, repository, token, transport=None, release_tag=RELEASE_TAG, release_name=None, release_body=None):
+        if not isinstance(release_tag, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', release_tag):
+            raise OffloadError('invalid release tag')
+        self.release_tag = release_tag
+        self._release_name = release_name or 'LP report archive (encrypted)'
+        self._release_body = release_body or RELEASE_BODY
         if not isinstance(repository, str) or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
             raise OffloadError('invalid repository')
         if not isinstance(token, str) or not token or re.search(r'[\x00-\x20\x7f]', token):
@@ -212,17 +217,17 @@ class ReleaseStore:
         return json.loads(raw) if raw else None
 
     def ensure_release(self):
-        path = f'/repos/{self.repository}/releases/tags/{RELEASE_TAG}'
+        path = f'/repos/{self.repository}/releases/tags/{self.release_tag}'
         status, _, raw = self._call('GET', API + path)
         if status == 200:
             release = json.loads(raw)
         elif status == 404:
             release = self._json('POST', f'/repos/{self.repository}/releases', {
-                'tag_name': RELEASE_TAG, 'name': 'LP report archive (encrypted)', 'body': RELEASE_BODY,
+                'tag_name': self.release_tag, 'name': self._release_name, 'body': self._release_body,
                 'prerelease': True, 'make_latest': 'false'}, ok=(201,))
         else:
             raise OffloadError(f'release lookup failed (HTTP {status})')
-        if not isinstance(release, dict) or type(release.get('id')) is not int or release.get('tag_name') != RELEASE_TAG:
+        if not isinstance(release, dict) or type(release.get('id')) is not int or release.get('tag_name') != self.release_tag:
             raise OffloadError('unexpected release payload')
         return release
 

@@ -76,7 +76,7 @@ jobs:
           github-token: ${{ github.token }}
           path: /tmp/lp-history-attachments
       - name: Install source decoders and database driver
-        run: python3 -m pip install 'psycopg[binary]==3.2.10' 'pypdf==6.10.0' 'olefile==0.47'
+        run: python3 -m pip install 'psycopg[binary]==3.2.10' 'cryptography==44.0.0' 'pypdf==6.10.0' 'olefile==0.47'
       - name: Verify historical proof and preservation rules
         run: python3 -m unittest services.lp.tests.test_prepare_lp_history_publication services.lp.tests.test_publish_lp_history services.lp.tests.test_verify_lp_history_publication
       - name: Revalidate retained history and publish additions atomically

@@ -16,12 +16,14 @@ try:
     from .collect_lp_history_attachments import validate_report, document, MAX_REPORT_BYTES
     from .lp_ktcu_history_terms import extract_offering
     from .lp_notice_publication import publish_basic_notices
+    from .lp_evidence_offload import hydrate_documents
 except ImportError:
     from lp_history_sources import listing_summary
     from collect_lp_history_bodies import validate_report as validate_bodies
     from collect_lp_history_attachments import validate_report, document, MAX_REPORT_BYTES
     from lp_ktcu_history_terms import extract_offering
     from lp_notice_publication import publish_basic_notices
+    from lp_evidence_offload import hydrate_documents
 
 
 def verified_documents(history, bodies, attachments):
@@ -45,6 +47,8 @@ def retained_documents(conn, documents):
         ([n['url'] for n in documents],)).fetchall()
     if len(rows) > 100:
         raise ValueError('Historical source version comparison exceeds bound')
+    stored_documents = hydrate_documents(conn, [row[2] for row in rows])
+    rows = [(url, key, stored) for (url, key, _), stored in zip(rows, stored_documents)]
     for n in documents:
         digest = document_hash(n)
         matches = [stored for url, key, stored in rows if url == n['url'] and key == digest]

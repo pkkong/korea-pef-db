@@ -21,11 +21,13 @@ try:
     from .lp_history_sources import listing_digest, canonical_url
     from .collect_lp_history_attachments import read_attachment, MAX_FILE_BYTES
     from .collect_lp_history_bodies import retain_documents
+    from .lp_evidence_offload import hydrate_documents
 except ImportError:
     from lp_kgrowth_history_attachment_queue import IDENTITY, plan, validate_url
     from lp_history_sources import listing_digest, canonical_url
     from collect_lp_history_attachments import read_attachment, MAX_FILE_BYTES
     from collect_lp_history_bodies import retain_documents
+    from lp_evidence_offload import hydrate_documents
 
 KIND = 'kgrowth_history_attachments_v1'
 MAX_REPORT_BYTES = 150 * 1024 * 1024
@@ -164,7 +166,7 @@ def lookup(conn, history, bodies, previous=None):
                         ([r['source_url'] for r in q['rows']],)).fetchall()
     if len(rows) > 100:
         raise ValueError('Retained historical file version lookup limit exceeded')
-    cached = [row[0] for row in rows]
+    cached = hydrate_documents(conn, [row[0] for row in rows])
     if any(not isinstance(n, dict) for n in cached) or len(json.dumps(cached, ensure_ascii=False).encode()) > MAX_REPORT_BYTES:
         raise ValueError('Retained historical file lookup size/type limit exceeded')
     if any(_protected(n) for n in cached):

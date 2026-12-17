@@ -119,7 +119,7 @@ jobs:
           python3 services/lp/src/diagnose_lp_inventory_failures.py --inventory /tmp/lp-inventory-source/lp-official-inventory.json "${resume_args[@]}" "${mode_args[@]}" --output /tmp/lp-inventory-diagnostic/result.json
       - name: Install read-only DB comparison driver
         if: inputs.compare_saved_inventory
-        run: python3 -m pip install 'psycopg[binary]==3.2.10'
+        run: python3 -m pip install 'psycopg[binary]==3.2.10' 'cryptography==44.0.0'
       - name: Compare retained identities and preserve unaffected inventory
         if: inputs.compare_saved_inventory
         env:

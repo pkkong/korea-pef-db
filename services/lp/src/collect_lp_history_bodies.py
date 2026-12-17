@@ -16,9 +16,11 @@ from pathlib import Path
 try:
     from .lp_history_body_queue import plan
     from .lp_history_sources import institution,listing_digest,effective_history,parse_detail,transport
+    from .lp_evidence_offload import hydrate_documents
 except ImportError:
     from lp_history_body_queue import plan
     from lp_history_sources import institution,listing_digest,effective_history,parse_detail,transport
+    from lp_evidence_offload import hydrate_documents
 
 KIND = 'lp_history_bodies_v1'
 MAX_BYTES = 32 * 1024 * 1024
@@ -140,7 +142,7 @@ def lookup(conn, history, previous):
                            'ORDER BY source_url,content_hash LIMIT 101',([r['url'] for r in rows],)).fetchall()
     if len(results)>100:
         raise ValueError('Retained body version lookup limit exceeded')
-    cached = [r[0] for r in results]
+    cached = hydrate_documents(conn, [r[0] for r in results])
     if len(json.dumps(cached,ensure_ascii=False).encode())>MAX_BYTES:
         raise ValueError('Retained body lookup size limit exceeded')
     return cached
