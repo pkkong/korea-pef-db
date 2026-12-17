@@ -4,6 +4,10 @@ Reference case: 공무원연금공단 2024 국내 PEF (geps notice 34573, four m
 No official public record links that selection to a formed fund or an actual
 commitment, so the repository file holds no record for it and the page shows
 no 결성·약정 section; the records below are test fixtures only.
+
+First real record: 산업은행 국민성장펀드 2026년 2차 스케일업 리그, 스틱인베스트먼트.
+The 금융위원회 release of 2026-12-02 lists that league's fund (운용사 스틱인베) as
+formed on 11.30 at 10,000억원. The release gives no legal fund name or LP amount.
 """
 import json
 import tempfile
@@ -13,6 +17,24 @@ from pathlib import Path
 from services.lp.src import lp_fund_commitments as fc
 from services.lp.src.lp_program_service import build
 from services.lp.tests.test_lp_brief_links import GEPS_ID, geps_program
+
+KDB_2026_ID = 'kdb-2026-037f43770242d210'
+KDB_RESULT = 'https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087'
+
+
+def kdb_2026_program():
+    """The published 국민성장펀드 2026년 2차 selection roster, as on the LP page."""
+    roster = [('도미누스에쿼티파트너스', '중형'), ('우리벤처파트너스', '중형'), ('한국투자파트너스', '중형'),
+              ('스틱인베스트먼트', '스케일업'), ('에스엘인베스트먼트', 'AI·반도체-소형'),
+              ('에스비아이인베스트먼트', '지역전용'), ('케이비증권/에코프로파트너스', '지역전용')]
+    return {
+        'id': KDB_2026_ID, 'institution_id': 'kdb', 'institution_name': '한국산업은행',
+        'title': '국민성장펀드(간접투자분야) 정책성펀드 2026년 2차', 'asset_scope': 'PE·VC', 'status': '선정 완료',
+        'events': [{'date': '2026-07-13', 'type': '선정 결과', 'title': '선정 결과', 'url': KDB_RESULT}],
+        'selected_gps': [{'name': n, 'id': f'kdb-2026-gp-{i}', 'league': league, 'asset_scope': 'PE·VC',
+                          'source_url': KDB_RESULT} for i, (n, league) in enumerate(roster)],
+    }
+
 
 SOURCE = {'kind': 'gp_official', 'publisher': '운용사', 'title': '결성 안내', 'url': 'https://gp.example/news/1',
           'date': '2025-01-10'}
@@ -69,9 +91,21 @@ class Loading(unittest.TestCase):
         self.assertEqual(raw['schema'], fc.SCHEMA)
         for entry in raw['records']:
             fc.validate_record(entry)
-        records, holds = fc.load_fund_commitments([geps_program()])
+        records, holds = fc.load_fund_commitments([geps_program(), kdb_2026_program()])
         self.assertEqual(holds, [])
         self.assertNotIn(GEPS_ID, records)
+
+    def test_repository_stic_scaleup_formation_is_government_sourced(self):
+        records, holds = fc.load_fund_commitments([kdb_2026_program()])
+        self.assertEqual(holds, [])
+        [formed] = records[KDB_2026_ID]
+        self.assertEqual((formed['gp_name'], formed['stage'], formed['amount_krw']),
+                         ('스틱인베스트먼트', 'formed', 1_000_000_000_000))
+        self.assertEqual((formed['source']['kind'], formed['source']['url']),
+                         ('government', 'https://www.fsc.go.kr/po010101/88289'))
+        # The release does not name the legal fund, the FSS fund or the LP amount.
+        self.assertEqual(formed['fss_fund_id'], '')
+        self.assertFalse(any(r['stage'] in ('committed', 'paid_in') for r in records[KDB_2026_ID]))
 
     def test_manager_must_be_on_official_roster(self):
         records, holds = load([record(gp_name='한앤컴퍼니')])
@@ -149,3 +183,24 @@ class Pages(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RepositoryPages(unittest.TestCase):
+    def test_stic_scaleup_program_page_shows_the_formed_fund(self):
+        program = kdb_2026_program()
+        commitments, holds = fc.load_fund_commitments([program])
+        self.assertEqual(holds, [])
+        with tempfile.TemporaryDirectory() as folder:
+            built = build({'as_of': '2026-12-17', 'programs': [program], 'fund_commitments': commitments}, Path(folder))
+            page = (Path(folder) / f'program-{KDB_2026_ID}.html').read_text()
+        section = page.split('id="formation"', 1)[1].split('</section>', 1)[0]
+        stic = section.split('스틱인베스트먼트', 1)[1].split('</tr>', 1)[0]
+        self.assertIn('국민성장펀드 스케일업 리그 정책성(블라인드) 펀드', stic)
+        self.assertIn('결성 총액 10,000억원', stic)
+        self.assertIn('2026.11.30 기준', stic)
+        self.assertIn('https://www.fsc.go.kr/po010101/88289', stic)
+        self.assertEqual(stic.count('확인 전'), 2)  # LP 약정, 납입
+        other = section.split('도미누스에쿼티파트너스', 1)[1].split('</tr>', 1)[0]
+        self.assertEqual(other.count('확인 전'), 3)
+        [row] = built['public_notice_context']['fundCommitments']
+        self.assertEqual((row['gpName'], row['stage'], row['fssFundId']), ('스틱인베스트먼트', 'formed', ''))
