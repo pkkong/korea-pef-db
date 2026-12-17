@@ -12,7 +12,17 @@ if str(ROOT) not in sys.path:
 
 from services.newsletter.src import newsletter_entity_tags as tags  # noqa: E402
 
-PAGE = '<article class="gp-card" data-url="gp-2.html" data-name="엠비케이파트너스"></article>'
+MBK_CARD = '<article class="gp-card" data-url="gp-2.html" data-name="엠비케이파트너스"></article>'
+
+
+def directory(cards: int) -> str:
+    """A gps.html with ``cards`` cards; the first is MBK when there is any."""
+    filler = (f'<article class="gp-card" data-url="gp-{9000 + i}.html" data-name="시험운용사{i:04d}"></article>'
+              for i in range(1, cards))
+    return "".join([MBK_CARD, *filler]) if cards else "<main></main>"
+
+
+PAGE = directory(712)  # the published 2025Q4 snapshot size
 
 
 class Response:
@@ -43,9 +53,10 @@ class GpDirectoryFallbackTests(unittest.TestCase):
                 tags.fetch_gp_directory_html()
 
     def test_rest_result_is_preferred(self) -> None:
-        with mock.patch.object(tags, "_fetch_gp_directory_rest", return_value="rest"), \
+        rest_page = directory(712) + "<!-- rest -->"
+        with mock.patch.object(tags, "_fetch_gp_directory_rest", return_value=rest_page), \
              mock.patch.object(tags, "urlopen") as opened:
-            self.assertEqual(tags.fetch_gp_directory_html(), "rest")
+            self.assertEqual(tags.fetch_gp_directory_html(), rest_page)
         opened.assert_not_called()
 
     def test_builds_without_credentials_stay_offline(self) -> None:
@@ -69,6 +80,35 @@ class GpDirectoryFallbackTests(unittest.TestCase):
         self.assertEqual(article["gpNames"], ["엠비케이파트너스"])
         self.assertTrue(article["gpProfileLinks"][0]["url"].endswith("/gp-2.html"))
         self.assertTrue(report["status"]["LP_LINKS"].startswith("unavailable"))
+
+    def test_full_short_and_empty_directories(self) -> None:
+        for cards, usable in ((712, True), (300, False), (0, False)):
+            with self.subTest(cards=cards):
+                page = directory(cards)
+                with mock.patch.object(tags, "_fetch_gp_directory_rest", side_effect=OSError("HTTP 402")), \
+                     mock.patch.object(tags, "urlopen", return_value=Response(page, {"X-GP-Snapshot-Id": "fss-x"})):
+                    catalog = tags.load_catalog(fetch_lp_context=lambda: {})
+                self.assertEqual(catalog.available("GP"), usable)
+                if not usable:  # REST failed and the public page is too short
+                    self.assertEqual(catalog.status["GP"], "unavailable:OSError")
+
+    def test_short_rest_directory_falls_back_to_the_full_public_page(self) -> None:
+        with mock.patch.object(tags, "_fetch_gp_directory_rest", return_value=directory(300)), \
+             mock.patch.object(tags, "urlopen", return_value=Response(PAGE, {"X-GP-Snapshot-Id": "fss-x"})):
+            self.assertEqual(tags.fetch_gp_directory_html(), PAGE)
+
+    def test_short_rest_and_short_public_keep_previous_tags(self) -> None:
+        with mock.patch.object(tags, "_fetch_gp_directory_rest", return_value=directory(300)), \
+             mock.patch.object(tags, "urlopen", return_value=Response(directory(0), {"X-GP-Snapshot-Id": "fss-x"})):
+            catalog = tags.load_catalog(fetch_lp_context=lambda: {})
+        self.assertEqual(catalog.status["GP"], "unavailable:rest_gp_directory_too_small:300")
+        previous = [{"reportDate": "2026-12-04", "articles": [{
+            "url": "https://news.example/1", "title": "엠비케이파트너스, 지분 인수", "summaryLines": [],
+            "gpNames": ["엠비케이파트너스"],
+            "gpProfileLinks": [{"id": "2", "name": "엠비케이파트너스", "url": "https://kpef-gp.vercel.app/gp-2.html"}]}]}]
+        tagged, _ = tags.tag_archive_entries(previous, catalog, previous)
+        self.assertEqual(tagged[0]["articles"][0]["gpProfileLinks"], previous[0]["articles"][0]["gpProfileLinks"])
+        self.assertEqual(tagged[0]["articles"][0]["gpNames"], ["엠비케이파트너스"])
 
 
 if __name__ == "__main__":

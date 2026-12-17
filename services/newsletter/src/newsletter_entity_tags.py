@@ -84,20 +84,39 @@ def parse_gp_directory(page_html: str) -> list[tuple[str, str, bool, bool]]:
     return list(entries.values())
 
 
+# A directory with fewer cards than this is treated as broken, not as the GP
+# market shrinking: the published 2025Q4 snapshot
+# (fss-2025q4-ec864d1a2f16-db2a4b2451c4) lists 712 cards, and registered GPs
+# change by tens per quarter, not hundreds. Below the floor the catalog reports
+# GP unavailable, so every article keeps its previous GP tags and links instead
+# of losing them to a truncated or placeholder page. A relative check against
+# the last good catalog is not used because the build keeps no catalog state.
+GP_DIRECTORY_MIN_CARDS = 500
+
+
+def require_full_gp_directory(page_html: str, source: str) -> str:
+    cards = len(GP_DIRECTORY_CARD_RE.findall(page_html or ""))
+    if cards < GP_DIRECTORY_MIN_CARDS:
+        raise LookupError(f"{source}_gp_directory_too_small:{cards}")
+    return page_html
+
+
 def fetch_gp_directory_html(timeout: int = 30) -> str:
     """gps.html of the published GP snapshot: REST first, else the public GP app.
 
     The public page is the same verified snapshot (the GP app serves its last
     published copy when its own read fails), so a REST outage no longer leaves
-    new Brief articles without GP tags.
+    new Brief articles without GP tags. Either copy must hold at least
+    ``GP_DIRECTORY_MIN_CARDS`` cards; a short REST copy falls back to the
+    public page, and a short public copy leaves GP unavailable.
     """
     try:
-        return _fetch_gp_directory_rest(timeout)
+        return require_full_gp_directory(_fetch_gp_directory_rest(timeout), "rest")
     except Exception as rest_error:  # noqa: BLE001 - fall back to the public page
         if isinstance(rest_error, LookupError) and str(rest_error) == "no_credentials":
             raise  # Local and test builds stay offline.
         try:
-            return fetch_public_gp_directory_html(timeout)
+            return require_full_gp_directory(fetch_public_gp_directory_html(timeout), "public")
         except Exception:
             raise rest_error from None
 
