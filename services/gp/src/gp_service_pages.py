@@ -24,6 +24,7 @@ from services.shared.src.brand_assets import (
 from services.shared.web.identity_marks import logo_is_symbol, mark_css, mark_label, mark_tone
 from services.shared.src.daily_news_common import normalize_url
 from services.gp.src import gp_fund_directory as fund_directory
+from services.gp.src import gp_deal_events as deal_events
 
 
 MARKET_REQUIRED_TABLES = ("v_period_summary", "source_document")
@@ -62,6 +63,7 @@ DEAL_KEYWORDS = (
 APP_ICON_FILE = "apple-touch-icon.png"
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FSS_SOURCE_REGISTRY = REPO_ROOT / "data" / "source_registry_fss_pef.csv"
+DEAL_DATA_DIR = REPO_ROOT / "data"
 OFFICIAL_PEOPLE_SOURCE_GRADES = (
     "official",
     "official_exchange_disclosure",
@@ -145,6 +147,10 @@ def write_gp_pages(site_dir: Path, db_path: Path, report_date: str) -> dict[str,
         people_by_gp = _read_gp_people(conn) if _db_objects_exist(conn, PEOPLE_REQUIRED_TABLES) else {}
         lp_signals_by_gp = _read_lp_signals(conn)
         period_metrics_by_gp = _read_gp_period_metrics(conn)
+        deal_events_by_gp = deal_events.read_deal_events(DEAL_DATA_DIR)
+        deal_fund_names = _read_fund_names(
+            conn, {row["fss_fund_id"] for rows in deal_events_by_gp.values() for row in rows}
+        )
         for gp in gps:
             gp_id = str(gp["source_gp_id"])
             gp["news"] = news_by_gp.get(gp_id, [])
@@ -157,6 +163,10 @@ def write_gp_pages(site_dir: Path, db_path: Path, report_date: str) -> dict[str,
             gp["lp_signals"] = lp_signals_by_gp.get(gp_id, [])
             gp["lp_signal_count"] = len(gp["lp_signals"])
             gp["period_metrics"] = period_metrics_by_gp.get(gp_id, {})
+            gp["deal_events"] = deal_events.events_for_profile(
+                deal_events_by_gp, gp_id, [gp.get("standard_gp_name"), gp.get("display_name"), gp.get("house_name")]
+            )
+            gp["deal_fund_names"] = deal_fund_names
 
         ranked_gps = sorted(gps, key=_gp_sort_key)
         # FSS-only names can appear in the directory, but they do not receive a
@@ -714,6 +724,18 @@ def _read_lp_formations(conn: sqlite3.Connection) -> dict[tuple[str, str], list[
              "source_kind": _clean(row[6]), "fund_name_is_legal": None if row[7] is None else bool(row[7])}
         )
     return dict(formations)
+
+
+def _read_fund_names(conn: sqlite3.Connection, fund_ids: set[str]) -> dict[str, str]:
+    """FSS fund ID -> fund name, for funds a verified deal row names by ID."""
+    ids = sorted(fund_id for fund_id in fund_ids if fund_id.isdigit())
+    if not ids or not _db_object_exists(conn, "fund_master"):
+        return {}
+    placeholders = ",".join("?" for _ in ids)
+    rows = conn.execute(
+        f"SELECT fund_id, fund_name FROM fund_master WHERE CAST(fund_id AS TEXT) IN ({placeholders})", ids
+    ).fetchall()
+    return {str(row[0]): _clean(row[1]) for row in rows if _clean(row[1])}
 
 
 def _read_gp_period_metrics(conn: sqlite3.Connection) -> dict[str, dict[str, dict[str, object]]]:
@@ -1456,6 +1478,9 @@ def _render_gp_profile_page(report_date: str, gp: dict[str, object]) -> str:
     people_section = _render_profile_preview_people_section(people)
     fund_rows = _render_profile_preview_fund_rows(funds)
     activity_section = _render_profile_preview_activity_section(gp)
+    deal_section = deal_events.render_deal_section(
+        list(gp.get("deal_events", [])), dict(gp.get("deal_fund_names") or {}), fund_directory.amount_label
+    )
     description = _profile_summary(gp)
     description_html = f'<p class="gp-profile-preview-description">{_e(description)}</p>' if description else ""
     source_note = f"금감원 PEF 운용현황 {period_label} 기준"
@@ -1541,6 +1566,8 @@ def _render_gp_profile_page(report_date: str, gp: dict[str, object]) -> str:
       </div>
       <p class="gp-profile-preview-empty" id="gpFundEmpty" hidden>해당 상태의 펀드가 없습니다.</p>
     </section>
+
+{deal_section}
 
 {activity_section}
 
@@ -5080,6 +5107,26 @@ def _base_styles() -> str:
       font-size: 12px;
       font-weight: 600;
       line-height: 1.4;
+    }
+    .gp-profile-deals .gp-deal-scope {
+      margin: 0 0 4px;
+      color: #8b95a1;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+    .gp-profile-preview-activity-row p.gp-deal-event {
+      color: #4e5968;
+      font-weight: 600;
+      line-height: 1.5;
+    }
+    .gp-profile-preview-activity-row p.gp-deal-event a {
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .gp-profile-preview-activity-row p.gp-deal-note {
+      color: #8b95a1;
     }
     .gp-profile-preview-activity-row p.gp-lp-formation {
       color: #4e5968;
