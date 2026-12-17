@@ -382,6 +382,8 @@ class PublicationOffloadTests(unittest.TestCase):
                 self.assertNotIn('LP_REPORT_RELEASE_TOKEN', block, name)
         collect = blocks['collect']
         self.assertEqual(collect.count('contents: write'), 1)
+        # Sealing needs AES-GCM; without it every offload silently falls back to the database.
+        self.assertIn("'cryptography==44.0.0'", collect.split('- name: Apply LP schema', 1)[0])
         self.assertIn('persist-credentials: false', collect.split('- uses: actions/setup-python', 1)[0])
         steps = re.split(r'\n      - ', collect)
         with_token = [step for step in steps if 'LP_REPORT_RELEASE_TOKEN' in step]

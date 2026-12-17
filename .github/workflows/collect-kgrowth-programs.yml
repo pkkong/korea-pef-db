@@ -228,7 +228,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install collection dependencies
-        run: python3 -m pip install 'psycopg[binary]>=3.2,<4' beautifulsoup4 requests 'pypdf==6.10.0' 'olefile==0.47'
+        run: python3 -m pip install 'psycopg[binary]>=3.2,<4' beautifulsoup4 requests 'pypdf==6.10.0' 'olefile==0.47' 'cryptography==44.0.0'
       - name: Apply LP schema
         run: |
           if ! command -v psql >/dev/null; then
