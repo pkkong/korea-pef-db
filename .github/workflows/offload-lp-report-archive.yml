@@ -30,6 +30,10 @@ on:
         description: Required by vacuum-full
         type: boolean
         default: false
+      readonly_recovery:
+        description: offload, evidence-purge and vacuum-full only - override Supabase read-only mode for this cleanup session
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -66,6 +70,7 @@ jobs:
           LP_CONFIRM_PURGE: ${{ inputs.confirm_purge }}
           LP_VACUUM_TABLE: ${{ inputs.vacuum_table }}
           LP_CONFIRM_VACUUM: ${{ inputs.confirm_vacuum }}
+          LP_READONLY_RECOVERY: ${{ inputs.readonly_recovery }}
         run: |
           args=(--mode "$LP_OFFLOAD_MODE" --limit "$LP_OFFLOAD_LIMIT" --output /tmp/lp-report-offload/result.json)
           if [ -n "$LP_RESTORE_RUN_ID" ]; then
@@ -73,6 +78,9 @@ jobs:
           fi
           if [ "$LP_CONFIRM_PURGE" = "true" ] && [ "$LP_OFFLOAD_MODE" = "evidence-purge" ]; then
             args+=(--confirm-purge)
+          fi
+          if [ "$LP_READONLY_RECOVERY" = "true" ]; then
+            args+=(--readonly-recovery)
           fi
           if [ "$LP_OFFLOAD_MODE" = "vacuum-full" ]; then
             args+=(--vacuum-table "$LP_VACUUM_TABLE")

@@ -113,9 +113,40 @@ def offloaded_rows():
     return rows
 
 
+# Supabase switches a Free Plan database to read-only (default_transaction_read_only=on)
+# once it exceeds 500 MB. Its documented way out is to override read-only for the
+# cleanup session only. These cleanup modes may do that with --readonly-recovery;
+# collection and publication never do.
+RECOVERY_MODES = ('offload', 'evidence-purge', 'vacuum-full')
+_recovery = {'enabled': False}
+
+
+def enable_readonly_recovery(mode):
+    if mode not in RECOVERY_MODES:
+        raise MaintenanceError('Read-only recovery is limited to offload, evidence-purge and vacuum-full')
+    _recovery['enabled'] = True
+
+
+def recovery_write(conn):
+    """First statement of a cleanup write transaction on the transaction pooler.
+
+    Session settings do not survive a transaction-mode pooler, so each write
+    transaction overrides read-only for itself.
+    """
+    if _recovery['enabled']:
+        conn.execute('SET TRANSACTION READ WRITE')
+
+
+def recovery_session(conn):
+    """Override read-only for a dedicated session (session pooler, autocommit)."""
+    if _recovery['enabled']:
+        conn.execute('SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE')
+
+
 def replace_row(run_id, revision, new_report, keep=3, *, allow_protected=False):
     encoded = json.dumps(new_report, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
     with connect() as conn:
+        recovery_write(conn)
         conn.execute("SET LOCAL lock_timeout='5s'")
         conn.execute("SET LOCAL statement_timeout='120s'")
         conn.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
@@ -324,8 +355,13 @@ def main():
     parser.add_argument('--source-url', help='evidence-restore only: restore one source URL')
     parser.add_argument('--vacuum-table', help='vacuum-full only: one LP private table')
     parser.add_argument('--confirm-vacuum', action='store_true', help='Required by vacuum-full')
+    parser.add_argument('--readonly-recovery', action='store_true',
+                        help='offload, evidence-purge and vacuum-full only: override Supabase read-only mode '
+                             'for this cleanup session')
     args = parser.parse_args()
     try:
+        if args.readonly_recovery:
+            enable_readonly_recovery(args.mode)
         if args.mode.startswith('evidence-') or args.mode == 'vacuum-full':
             from scripts import offload_lp_evidence as evidence
             result = evidence.run(args.mode, limit=args.limit, confirm_purge=args.confirm_purge,

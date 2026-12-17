@@ -512,6 +512,71 @@ class VacuumFull(unittest.TestCase):
         self.assertFalse(any(c.startswith('VACUUM') for c in calls))
 
 
+class ReadOnlyRecovery(unittest.TestCase):
+    """Supabase read-only override: only for the three cleanup modes, first in each write."""
+
+    def setUp(self):
+        from scripts import offload_lp_collection_reports as reports
+        self.reports = reports
+        self.addCleanup(lambda: reports._recovery.update(enabled=False))
+
+    def recorder(self, result=None):
+        calls = []
+
+        class Result:
+            def fetchone(self_inner):
+                return result
+
+            def fetchall(self_inner):
+                return []
+
+        class Conn:
+            def __enter__(self_inner):
+                return self_inner
+
+            def __exit__(self_inner, *args):
+                return False
+
+            def execute(self_inner, sql, params=None):
+                calls.append(sql)
+                return Result()
+        return calls, lambda **kwargs: Conn()
+
+    def test_only_cleanup_modes_may_override(self):
+        for mode in ('evidence-offload', 'evidence-restore', 'purge-storage', 'inspect'):
+            with self.assertRaisesRegex(Exception, 'limited'):
+                self.reports.enable_readonly_recovery(mode)
+        self.assertFalse(self.reports._recovery['enabled'])
+        self.reports.enable_readonly_recovery('evidence-purge')
+        self.assertTrue(self.reports._recovery['enabled'])
+
+    def test_evidence_write_overrides_first_only_when_enabled(self):
+        calls, connect = self.recorder(({'a': 1},))
+        with patch.object(script, 'connect', connect):
+            script.replace_document(('u', 'h'), '1', {'a': 1}, offloaded=False)
+        self.assertNotIn('SET TRANSACTION READ WRITE', calls)
+        self.reports.enable_readonly_recovery('evidence-purge')
+        calls, connect = self.recorder(({'a': 1},))
+        with patch.object(script, 'connect', connect):
+            script.replace_document(('u', 'h'), '1', {'a': 1}, offloaded=False)
+        self.assertEqual(calls[0], 'SET TRANSACTION READ WRITE')
+
+    def test_report_offload_write_overrides_first(self):
+        self.reports.enable_readonly_recovery('offload')
+        calls, connect = self.recorder(('run',))
+        with patch.object(self.reports, 'connect', connect), \
+             patch.object(self.reports, 'protected_runs', lambda conn, keep: set()):
+            self.assertEqual(self.reports.replace_row('run', '1', {'x': 1}), 'offloaded')
+        self.assertEqual(calls[0], 'SET TRANSACTION READ WRITE')
+
+    def test_vacuum_session_overrides_before_anything_else(self):
+        self.reports.enable_readonly_recovery('vacuum-full')
+        calls, connect = VacuumFull.fake(VacuumFull(), 5)
+        with patch.object(script, 'connect', connect), patch.object(script, 'public_state', lambda: {'same': 1}):
+            script.vacuum_full('lp_program_private.documents', confirm=True)
+        self.assertEqual(calls[0], 'SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE')
+
+
 class WorkflowContract(unittest.TestCase):
     def test_every_database_job_using_a_reader_installs_the_cipher(self):
         from scripts import check_architecture_contracts as contracts

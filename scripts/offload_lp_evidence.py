@@ -104,6 +104,7 @@ def replace_document(identity, revision, document, *, offloaded):
     encoded = json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
     guard = 'document ? %s' if offloaded else 'NOT (document ? %s)'
     with connect() as conn:
+        reports.recovery_write(conn)
         _session(conn, '60s', read_only=False)
         row = conn.execute(
             f'UPDATE {DOC_TABLE} SET document=%s::jsonb WHERE source_url=%s AND content_hash=%s '
@@ -458,6 +459,7 @@ def vacuum_full(table, *, confirm=False):
         raise MaintenanceError('VACUUM FULL needs --confirm-vacuum; nothing changed')
     before_state = public_state()
     with connect(session=True, autocommit=True) as conn:
+        reports.recovery_session(conn)
         conn.execute("SET lock_timeout='5s'")
         conn.execute("SET statement_timeout='1200s'")
         if not conn.execute('SELECT pg_try_advisory_lock(%s)', (LOCK,)).fetchone()[0]:
