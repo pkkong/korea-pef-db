@@ -1,6 +1,7 @@
 import copy
 import importlib.util
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -167,6 +168,55 @@ class PublishContracts(unittest.TestCase):
             assert_prepare(state, reviews, latest, 1)
             revision_path.unlink()
             assert_prepare(state, reviews, latest, 1)
+
+    def test_regular_publication_brief_context_is_enrichment_after_the_baseline(self):
+        from unittest.mock import MagicMock
+        from lp_brief_links import CONTEXT_VERSION
+        from publish_lp_programs import prepare_publication
+
+        def context(program_id):
+            return {'schemaVersion': CONTEXT_VERSION, 'readAt': 'stored',
+                    'programs': {program_id: [{'url': 'https://news.example/a'}]}, 'institutions': {}}
+
+        stored = {'programs': [{'id': 'p'}], 'brief_context': context('stored')}
+        article = {'url': 'https://news.example/b', 'title': '기사', 'source': '언론',
+                   'programLinks': [{'id': 'fresh', 'url': 'https://kpef-lp.vercel.app/program-fresh.html',
+                                     'stage': '선정'}]}
+        archive = [{'reportDate': '2026-12-16', 'articles': [article]}]
+        url = 'https://brief.example/archive.json'
+
+        def run(env, fetch):
+            conn = MagicMock()
+            conn.__enter__.return_value = conn
+            with patch('publish_lp_programs.connect', return_value=conn), \
+                 patch('publish_lp_programs.publication_revision', return_value=(('run', 'time'), [])), \
+                 patch('publish_lp_programs.baseline', return_value=copy.deepcopy(stored)), \
+                 patch('publish_lp_programs.load_gp_profiles', return_value={}), \
+                 patch('publish_lp_programs.prepare', side_effect=lambda model, report, gp_profiles: (model, {})), \
+                 patch('publish_lp_programs.publication_phase') as phase, \
+                 patch('lp_brief_links.fetch_archive', **fetch) as fetched, \
+                 patch.dict('os.environ', env):
+                prepared, _, revision = prepare_publication({})
+            self.assertEqual(revision, (('run', 'time'), []))
+            # The Brief read never changes the baseline, its revision or the programs.
+            self.assertEqual(prepared['programs'], stored['programs'])
+            return prepared['brief_context'], fetched, [c.args[0] for c in phase.call_args_list]
+
+        kept, fetched, phases = run({}, {'side_effect': AssertionError('no Brief read without the setting')})
+        self.assertEqual(kept, stored['brief_context'])
+        fetched.assert_not_called()
+        self.assertNotIn('brief_context', phases)
+
+        fresh, fetched, phases = run({'LP_BRIEF_ARCHIVE_URL': url}, {'return_value': archive})
+        fetched.assert_called_once_with(url)
+        self.assertEqual(list(fresh['programs']), ['fresh'])
+        self.assertTrue(fresh['programs']['fresh'][0]['briefUrl'].endswith('/?date=2026-12-16'))
+        self.assertIn('brief_context', phases)
+
+        kept, fetched, phases = run({'LP_BRIEF_ARCHIVE_URL': url}, {'side_effect': OSError('Brief down')})
+        fetched.assert_called_once_with(url)
+        self.assertEqual(kept, stored['brief_context'])
+        self.assertIn('brief_context_unavailable', phases)
 
     def test_history_addition_preserves_existing_details_and_adds_official_gp_context(self):
         import tempfile
@@ -444,6 +494,12 @@ class PublishContracts(unittest.TestCase):
         self.assertNotEqual(document_hash(doc), document_hash(later))
 
     def setUp(self):
+        # The publication workflow sets LP_BRIEF_ARCHIVE_URL for the whole job, so
+        # contract tests must not inherit it and read the live Brief archive.
+        environ = patch.dict('os.environ')
+        environ.start()
+        self.addCleanup(environ.stop)
+        os.environ.pop('LP_BRIEF_ARCHIVE_URL', None)
         self.data=json.loads((SRC.parents[2]/'data/lp_programs_pilot.json').read_text())
         self.p=next(p for p in self.data['programs'] if p['institution_id']=='kgrowth')
         self.report={'checked_at':'2026-09-21','notices':[{'source_id':'1047','title':'공고','date':'2026-09-21','body':'본문','url':'https://www.kgrowth.or.kr/notice_view.asp?idx=1047'}],'programs':[copy.deepcopy(self.p)]}
