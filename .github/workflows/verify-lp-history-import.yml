@@ -22,6 +22,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+      - name: Restore the last LP state evidence copy
+        # Egress saver: readers use it only when its checksum matches the database.
+        uses: actions/cache/restore@v4
+        with:
+          path: .lp-state-evidence
+          key: lp-state-evidence-${{ github.run_id }}
+          restore-keys: lp-state-evidence-
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -56,6 +63,7 @@ jobs:
         run: python3 -m unittest services.lp.tests.test_lp_history_import_preflight
       - name: Rebuild the pinned candidate and compare a read-only operating snapshot
         env:
+          LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           NEWSLETTER_SKIP_BRAND_ASSET_DOWNLOADS: '1'
         run: |
@@ -78,3 +86,9 @@ jobs:
           path: /tmp/lp-history-import-check
           retention-days: 30
           if-no-files-found: error
+      - name: Keep the LP state evidence copy for the next run
+        if: always() && hashFiles('.lp-state-evidence.updated') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .lp-state-evidence
+          key: lp-state-evidence-${{ github.run_id }}-${{ github.run_attempt }}

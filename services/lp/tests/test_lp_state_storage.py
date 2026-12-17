@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import json
 import unittest
+from pathlib import Path
 from unittest.mock import patch, Mock
 from services.lp.src import lp_state_storage as s
 
@@ -80,8 +81,11 @@ class StateStorageTests(unittest.TestCase):
         packed = json.loads(''.join(data_parts))
         self.assertIn(s.MARKER, packed)
         self.assertEqual(self.state, before)
-        conn.execute.return_value.fetchone.return_value = (packed,)
-        conn.execute.return_value.fetchall.return_value = []
+        from services.lp.tests import state_reads
+        conn = Mock()
+        conn.execute.side_effect = lambda sql, params=None: Mock(**{
+            'fetchone.return_value': state_reads.answer(sql, params, packed) if state_reads.is_state_read(sql) else None,
+            'fetchall.return_value': []})
         hydrated = baseline(conn)
         self.assertEqual(hydrated, {**before, 'review_decisions': []})
 
@@ -109,6 +113,134 @@ class StateStorageTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(actual_pages, pages)
         self.assertIn(notice['url'], [n['url'] for n in actual['priority_notices']])
+
+
+class EvidenceCacheTests(unittest.TestCase):
+    """read_packed_state returns exactly ``SELECT data`` while the ~55MB payload
+    comes from the sealed Actions-cache copy only when its checksum matches."""
+
+    def setUp(self):
+        import tempfile
+        from services.lp.tests import state_reads
+        self.answer, self.is_state_read = state_reads.answer, state_reads.is_state_read
+        self.folder = Path(tempfile.mkdtemp()) / 'cache'
+        self.key = bytes(range(32))
+        self.state = {'programs': [{'id': 'one'}], 'tracked_notices': [{'body': '원문' * 500}]}
+        self.packed = s.pack_state(self.state)
+        self.sql = []
+
+    def conn(self, packed, *rest, key=None, source=None):
+        keys = [(key or self.key,)] if key is not False else []
+        conn = Mock()
+        def execute(sql, params=None):
+            self.sql.append(sql)
+            if sql.startswith('SELECT to_regclass'):
+                return Mock(**{'fetchone.return_value': (bool(keys),)})
+            if 'key_material' in sql:
+                return Mock(**{'fetchall.return_value': keys})
+            chosen = source(sql) if source else packed
+            return Mock(**{'fetchone.return_value': self.answer(sql, params, chosen, *rest)})
+        conn.execute.side_effect = execute
+        return conn
+
+    def payload_reads(self):
+        return sum(q.startswith("SELECT data->%s->>'payload'") for q in self.sql)
+
+    def read(self, packed=None, columns=(), *rest, key=None):
+        with patch.dict('os.environ', {s.CACHE_ENV: str(self.folder)}):
+            return s.read_packed_state(self.conn(packed or self.packed, *rest, key=key), columns)
+
+    def copy_path(self, packed=None):
+        return self.folder / f"{(packed or self.packed)[s.MARKER]['gzip_sha256']}.bin"
+
+    def test_miss_reads_the_database_once_then_the_sealed_copy_serves_the_same_state(self):
+        first = self.read(None, ('run_id',), 'run-1')
+        self.assertEqual(first, (self.packed, 'run-1'))
+        self.assertEqual(self.payload_reads(), 1)
+        sealed = self.copy_path().read_bytes()
+        self.assertTrue(sealed.startswith(s.SEAL_MAGIC))
+        self.assertNotIn(self.packed[s.MARKER]['payload'][:64].encode(), sealed)
+        self.assertEqual(s.updated_mark(self.folder).read_text(), self.packed[s.MARKER]['gzip_sha256'])
+        s.updated_mark(self.folder).unlink()
+        second = self.read(None, ('run_id',), 'run-1')
+        self.assertEqual(second, first)
+        self.assertEqual(self.payload_reads(), 1)
+        self.assertFalse(s.updated_mark(self.folder).exists())
+        self.assertEqual(s.unpack_state(second[0]), self.state)
+
+    def test_tampered_foreign_key_or_stale_copies_are_never_used(self):
+        self.read()
+        path = self.copy_path()
+        sealed = bytearray(path.read_bytes()); sealed[-1] ^= 1
+        path.write_bytes(bytes(sealed))
+        self.assertEqual(self.read()[0], self.packed)
+        self.assertEqual(self.payload_reads(), 2)
+        path.unlink()
+        self.read(key=bytes(32))  # sealed under another key
+        self.assertEqual(self.read()[0], self.packed)
+        self.assertEqual(self.payload_reads(), 4)
+        newer = s.pack_state({**self.state, 'tracked_notices': [{'body': '새 원문'}]})
+        self.assertEqual(self.read(newer)[0], newer)
+        self.assertEqual(self.payload_reads(), 5)
+
+    def test_without_key_or_folder_nothing_is_cached_and_the_result_is_unchanged(self):
+        self.assertEqual(self.read(key=False), (self.packed,))
+        self.assertFalse(self.folder.exists())
+        with patch.dict('os.environ', {s.CACHE_ENV: ''}):
+            self.assertEqual(s.read_packed_state(self.conn(self.packed)), (self.packed,))
+            self.assertFalse(s.remember_evidence(self.packed, conn=self.conn(self.packed)))
+        self.assertFalse(any('key_material' in q for q in self.sql[-3:]))
+        self.sql.clear()
+        plain = {'programs': []}
+        self.assertEqual(self.read(plain, ('pages',), {'index.html': 'x'}), (plain, {'index.html': 'x'}))
+        self.assertEqual(self.payload_reads(), 0)
+        with self.assertRaises(ValueError):
+            s.read_packed_state(self.conn(self.packed), ('data; DROP',))
+
+    def test_payload_replaced_between_the_two_reads_fails_closed(self):
+        newer = s.pack_state({**self.state, 'tracked_notices': [{'body': '새 원문'}]})
+        conn = self.conn(None, source=lambda sql: self.packed if sql.startswith('SELECT data - %s') else newer)
+        with patch.dict('os.environ', {s.CACHE_ENV: str(self.folder)}), self.assertRaises(ValueError):
+            s.read_packed_state(conn)
+
+    def test_publication_leaves_its_new_evidence_for_the_next_reader(self):
+        from services.lp.tests.test_lp_program_publish import store_public_state
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        with patch.dict('os.environ', {s.CACHE_ENV: str(self.folder)}), \
+             patch('publish_lp_programs.publication_phase'), \
+             patch('publish_lp_programs._state_cache_cipher', return_value=AESGCM(self.key)):
+            store_public_state(Mock(), self.state, {'index.html': 'x'}, 'r')
+        self.assertEqual(self.read()[0], self.packed)
+        self.assertEqual(self.payload_reads(), 0)
+
+    def test_cache_keeps_only_the_latest_payloads(self):
+        with patch.dict('os.environ', {s.CACHE_ENV: str(self.folder)}):
+            for n in range(s.CACHE_KEEP + 2):
+                self.assertTrue(s.remember_evidence(s.pack_state({'tracked_notices': [n]}), conn=self.conn(None)))
+        self.assertEqual(len(list(self.folder.glob('*.bin'))), s.CACHE_KEEP)
+
+
+class EvidenceCacheWorkflowContract(unittest.TestCase):
+    """Each state-reading job restores the sealed copy first, gives the cache
+    path only to its reading steps, has the cipher and saves only new copies."""
+    ROOT = Path(__file__).resolve().parents[3] / '.github' / 'workflows'
+    JOBS = {'collect-kgrowth-programs.yml': 2, 'verify-lp-history-import.yml': 1,
+            'publish-lp-history-import.yml': 1}
+
+    def test_restore_env_cipher_and_conditional_save(self):
+        for name, readers in self.JOBS.items():
+            with self.subTest(workflow=name):
+                text = (self.ROOT / name).read_text()
+                restore = text.index('uses: actions/cache/restore@v4\n        with:\n          path: .lp-state-evidence')
+                env = [i for i in range(len(text)) if text.startswith('          LP_STATE_EVIDENCE_CACHE: ', i)]
+                self.assertEqual(len(env), readers)
+                self.assertNotIn('\n      LP_STATE_EVIDENCE_CACHE', text)
+                self.assertTrue(all(restore < i for i in env))
+                self.assertIn("'cryptography==44.0.0'", text)
+                save = text.index('uses: actions/cache/save@v4')
+                self.assertGreater(save, max(env))
+                self.assertIn("if: always() && hashFiles('.lp-state-evidence.updated') != ''", text[save - 200:save])
+                self.assertIn('key: lp-state-evidence-${{ github.run_id }}-${{ github.run_attempt }}', text[save:])
 
 
 if __name__ == '__main__': unittest.main()

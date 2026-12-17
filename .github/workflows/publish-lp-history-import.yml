@@ -23,6 +23,13 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
+      - name: Restore the last LP state evidence copy
+        # Egress saver: readers use it only when its checksum matches the database.
+        uses: actions/cache/restore@v4
+        with:
+          path: .lp-state-evidence
+          key: lp-state-evidence-${{ github.run_id }}
+          restore-keys: lp-state-evidence-
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -99,9 +106,10 @@ jobs:
                   (root / f'previous-{program}.html').write_bytes(response.read())
           PY
       - name: Install LP source replay and database dependencies
-        run: python3 -m pip install -r services/lp/web/requirements.txt 'psycopg[binary]==3.2.10' 'pypdf==6.10.0' 'olefile==0.47'
+        run: python3 -m pip install -r services/lp/web/requirements.txt 'psycopg[binary]==3.2.10' 'pypdf==6.10.0' 'olefile==0.47' 'cryptography==44.0.0'
       - name: Publish the exact historical addition in one transaction
         env:
+          LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
           NEWSLETTER_SKIP_BRAND_ASSET_DOWNLOADS: '1'
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -176,3 +184,9 @@ jobs:
           path: /tmp/lp-history-import-publication
           retention-days: 30
           if-no-files-found: warn
+      - name: Keep the LP state evidence copy for the next run
+        if: always() && hashFiles('.lp-state-evidence.updated') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .lp-state-evidence
+          key: lp-state-evidence-${{ github.run_id }}-${{ github.run_attempt }}

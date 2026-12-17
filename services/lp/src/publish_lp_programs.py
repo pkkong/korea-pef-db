@@ -29,7 +29,7 @@ from lp_history_notices import update_catalog as update_history_catalog
 from lp_program_aliases import update_aliases, alias_pages, load_seeds as load_alias_seeds
 import lp_program_withdrawals as withdrawals
 import lp_credit_programs as credit_programs
-from lp_state_storage import pack_state, unpack_state
+from lp_state_storage import CACHE_ENV, cache_cipher, pack_state, read_packed_state, remember_evidence, unpack_state
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -335,6 +335,20 @@ def store_report_locator(conn, stub, run_id, institution):
     publication_phase('collection_report_storage', started)
 
 
+def _state_cache_cipher():
+    """Cache key from its own short read-only connection, so no key-read
+    failure can touch the publication transaction. None means no cache."""
+    if not os.environ.get(CACHE_ENV):
+        return None
+    try:
+        with connect() as conn:
+            conn.execute('SET TRANSACTION READ ONLY')
+            conn.execute("SET LOCAL statement_timeout='15s'")
+            return cache_cipher(conn)
+    except Exception:
+        return None
+
+
 def store_public_state(conn, data, pages, run_id):
     """Store pages and their evidence together inside the caller's transaction."""
     started = time.monotonic()
@@ -342,6 +356,7 @@ def store_public_state(conn, data, pages, run_id):
     packed = pack_state(data)
     if unpack_state(packed) != data:
         raise ValueError('Compressed state differs from the prepared evidence')
+    remember_evidence(packed, cipher=_state_cache_cipher())
     data_json = json.dumps(packed, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
     pages_json = json.dumps(pages, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
     publication_phase('public_payload_serialization', started,
@@ -380,7 +395,7 @@ def read_review_decisions(conn):
 
 
 def baseline(conn, *, review_decisions=None):
-    row = conn.execute('SELECT data FROM lp_program_private.program_state WHERE id=1').fetchone()
+    row = read_packed_state(conn)
     data = unpack_state(row[0] if row else json.loads((ROOT/'data/lp_programs_pilot.json').read_text()))
     data['review_decisions'] = read_review_decisions(conn) if review_decisions is None else review_decisions
     return data
@@ -711,7 +726,7 @@ def prepare_historical_addition(payload, expected_run, checked_at):
         revision = publication_revision(conn)
         if not revision[0] or revision[0][0] != expected_run:
             raise ValueError('Public model changed since history-import preflight')
-        row = conn.execute('SELECT data,pages FROM lp_program_private.program_state WHERE id=1').fetchone()
+        row = read_packed_state(conn, ('pages',))
     current, old_pages = unpack_state(row[0]), row[1]
     current['review_decisions'] = revision[1]
     publication_phase('publication_baseline', started)

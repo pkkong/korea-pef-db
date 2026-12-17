@@ -15,6 +15,7 @@ from services.lp.src import collect_lp_institution_history as history
 from services.lp.src import collect_lp_institution_boards as boards
 from services.lp.src.lp_history_notices import KIND
 from services.lp.src.lp_state_storage import pack_state
+from services.lp.tests import state_reads
 from services.lp.tests.test_lp_kbiz_notice_terms import historical_notice
 from services.lp.tests.test_lp_board_adapter_kbiz import HTML, DETAIL
 
@@ -75,13 +76,14 @@ class Rows:
 class ReadConnection:
     def __init__(self, current, readonly=True, present=True):
         self.current, self.readonly, self.present, self.sql = current, readonly, present, []
-    def execute(self, sql):
+    def execute(self, sql, params=None):
         self.sql.append(sql)
         if sql.startswith('SET '): return Rows([])
         if sql == 'SHOW transaction_read_only': return Rows([('on' if self.readonly else 'off',)])
-        if sql.startswith('SELECT data,run_id,updated_at'):
-            return Rows([(pack_state(self.current), 'baseline-run', datetime(2026, 11, 17, tzinfo=timezone.utc))]
-                        if self.present else [])
+        if state_reads.is_state_read(sql):
+            row = state_reads.answer(sql, params, pack_state(self.current), 'baseline-run',
+                                     datetime(2026, 11, 17, tzinfo=timezone.utc)) if self.present else None
+            return Rows([row] if row else [])
         if sql.startswith('SELECT to_jsonb(d)'): return Rows([(d,) for d in self.current['review_decisions']])
         raise AssertionError('Write or unexpected query: ' + sql)
 

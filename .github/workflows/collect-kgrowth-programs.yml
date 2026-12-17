@@ -224,6 +224,13 @@ jobs:
         with:
           # The write token is handed only to the publication step below.
           persist-credentials: false
+      - name: Restore the last LP state evidence copy
+        # Egress saver: readers use it only when its checksum matches the database.
+        uses: actions/cache/restore@v4
+        with:
+          path: .lp-state-evidence
+          key: lp-state-evidence-${{ github.run_id }}
+          restore-keys: lp-state-evidence-
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -281,6 +288,8 @@ jobs:
           name: lp-institution-collection
           path: /tmp
       - name: Load last published data
+        env:
+          LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
         run: |
           umask 077
           python3 services/lp/src/publish_lp_programs.py \
@@ -304,6 +313,7 @@ jobs:
         # The release token is the sealed-asset fallback; both failing keeps the
         # complete report in the database and the publication still proceeds.
         env:
+          LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
@@ -416,3 +426,9 @@ jobs:
             /tmp/lp-collection-health.md
           if-no-files-found: ignore
           retention-days: 30
+      - name: Keep the LP state evidence copy for the next run
+        if: always() && hashFiles('.lp-state-evidence.updated') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .lp-state-evidence
+          key: lp-state-evidence-${{ github.run_id }}-${{ github.run_attempt }}

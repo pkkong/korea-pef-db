@@ -77,3 +77,5 @@ node_modules/
 # Generated LP sample pages for Vercel deployment
 services/lp/web/lp_samples/
 services/newsletter/web/lp_samples/
+.lp-state-evidence/
+.lp-state-evidence.updated

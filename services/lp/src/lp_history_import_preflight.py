@@ -20,7 +20,7 @@ try:
     from .lp_notice_publication import publish_basic_notices
     from .lp_program_service import validate, assert_selected_gp_history, build
     from .lp_program_aliases import alias_pages, missing_published_ids
-    from .lp_state_storage import pack_state, unpack_state, MARKER, EVIDENCE_KEYS
+    from .lp_state_storage import pack_state, read_packed_state, unpack_state, MARKER, EVIDENCE_KEYS
     from . import lp_kdb_semiconductor_2025 as kdb_semiconductor_2025
     from . import lp_kdb_materials_history_import as materials
     from . import lp_enterprise_newdeal_2022 as enterprise_2022
@@ -36,7 +36,7 @@ except ImportError:
     from lp_notice_publication import publish_basic_notices
     from lp_program_service import validate, assert_selected_gp_history, build
     from lp_program_aliases import alias_pages, missing_published_ids
-    from lp_state_storage import pack_state, unpack_state, MARKER, EVIDENCE_KEYS
+    from lp_state_storage import pack_state, read_packed_state, unpack_state, MARKER, EVIDENCE_KEYS
     import lp_kdb_semiconductor_2025 as kdb_semiconductor_2025
     import lp_kdb_materials_history_import as materials
     import lp_enterprise_newdeal_2022 as enterprise_2022
@@ -354,7 +354,7 @@ def preflight(conn, payload, checked_at, *, source_bundle=None, candidate_checke
     conn.execute("SET LOCAL statement_timeout='120s'")
     if conn.execute('SHOW transaction_read_only').fetchone()[0] != 'on':
         raise ValueError('데이터베이스 읽기 전용 거래 확인 실패')
-    row = conn.execute('SELECT data,run_id,updated_at FROM lp_program_private.program_state WHERE id=1').fetchone()
+    row = read_packed_state(conn, ('run_id', 'updated_at'))
     if row is None or not isinstance(row[1], str) or not row[1]:
         raise ValueError('실제 운영 상태가 있어야 사전 검증 가능')
     current = unpack_state(row[0])

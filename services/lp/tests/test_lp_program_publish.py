@@ -5,10 +5,12 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 SRC = Path(__file__).resolve().parents[1]/'src'
 sys.path.insert(0,str(SRC))
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import state_reads
 from publish_lp_programs import prepare, document_hash, clean_database_text, source_index, store_documents, store_public_state, store_collection_report
 
 class PublishContracts(unittest.TestCase):
@@ -117,20 +119,20 @@ class PublishContracts(unittest.TestCase):
             conn = MagicMock()
             conn.__enter__.return_value = conn
 
-            def execute(sql):
+            def execute(sql, params=None):
                 if sql.startswith('SELECT run_id, updated_at'):
                     return Mock(**{'fetchone.return_value': current_state})
                 if 'review_decisions' in sql:
                     return Mock(**{'fetchall.return_value': [(row,) for row in current_reviews]})
-                if sql.startswith('SELECT data FROM'):
-                    return Mock(**{'fetchone.return_value': (pack_state(data),)})
+                if state_reads.is_state_read(sql):
+                    return Mock(**{'fetchone.return_value': state_reads.answer(sql, params, pack_state(data))})
                 self.assertTrue(sql.startswith('SET '))
 
             conn.execute.side_effect = execute
             return conn
 
-        def state_reads(conn):
-            return sum(call.args[0].startswith('SELECT data FROM') for call in conn.execute.call_args_list)
+        def count_state_reads(conn):
+            return sum(call.args[0].startswith(state_reads.PROJECTION) for call in conn.execute.call_args_list)
 
         with tempfile.TemporaryDirectory() as directory:
             baseline_path = Path(directory) / 'baseline.json'
@@ -141,7 +143,7 @@ class PublishContracts(unittest.TestCase):
                  patch.object(sys, 'argv', ['publish', '--export-baseline', str(baseline_path),
                                            '--export-baseline-revision', str(revision_path)]):
                 main()
-            self.assertEqual(state_reads(export_conn), 1)
+            self.assertEqual(count_state_reads(export_conn), 1)
             self.assertIn('REPEATABLE READ READ ONLY', export_conn.execute.call_args_list[0].args[0])
             self.assertEqual(json.loads(baseline_path.read_bytes()), {**previous, 'review_decisions': reviews})
 
@@ -155,7 +157,7 @@ class PublishContracts(unittest.TestCase):
                     prepared, _, revision = prepare_publication({}, exported_baseline=exported)
                 self.assertEqual(prepared, {**data, 'review_decisions': current_reviews})
                 self.assertEqual(revision, (current_state, current_reviews))
-                self.assertEqual(state_reads(conn), expected_reads)
+                self.assertEqual(count_state_reads(conn), expected_reads)
                 self.assertEqual(phase.call_args_list[0].kwargs['source'],
                                  'database' if expected_reads else 'runner_export')
 
@@ -251,7 +253,9 @@ class PublishContracts(unittest.TestCase):
         revision = (('baseline', 'stamp'), current['review_decisions'])
         conn = MagicMock()
         conn.__enter__.return_value = conn
-        conn.execute.return_value.fetchone.return_value = (pack_state(current), saved)
+        packed = pack_state(current)
+        conn.execute.side_effect = lambda sql, params=None: Mock(**{
+            'fetchone.return_value': state_reads.answer(sql, params, packed, saved) if state_reads.is_state_read(sql) else None})
         with patch('publish_lp_programs.connect', return_value=conn), \
              patch('publish_lp_programs.publication_revision', return_value=revision), \
              patch('lp_history_import_preflight.proposal', return_value=(data, summary)), \
@@ -301,7 +305,9 @@ class PublishContracts(unittest.TestCase):
         revision = (('baseline', 'stamp'), current['review_decisions'])
         conn = MagicMock()
         conn.__enter__.return_value = conn
-        conn.execute.return_value.fetchone.return_value = (pack_state(current), saved)
+        packed = pack_state(current)
+        conn.execute.side_effect = lambda sql, params=None: Mock(**{
+            'fetchone.return_value': state_reads.answer(sql, params, packed, saved) if state_reads.is_state_read(sql) else None})
         with patch('publish_lp_programs.connect', return_value=conn), \
              patch('publish_lp_programs.publication_revision', return_value=revision), \
              patch('lp_history_import_preflight.proposal', return_value=(data, summary)), \

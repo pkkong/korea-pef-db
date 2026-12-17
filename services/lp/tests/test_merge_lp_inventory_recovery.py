@@ -66,7 +66,8 @@ class InventoryMergeTests(unittest.TestCase):
         class Connection:
             def __init__(self, urls): self.urls = urls; self.statements = []
             def execute(self, sql, params=None): self.statements.append(sql); return self
-            def fetchone(self): return ({'programs': []}, 'current-run')
+            # read_packed_state's projection of a state without packed evidence.
+            def fetchone(self): return ({'programs': []}, None, 'current-run')
             def fetchall(self): return [(u,) for u in self.urls]
         valid = 'https://www.nonghyup.com/ecenter/bid/bidView.do?intgBsnBlbdGrpC=BBSMSTR_000000000019&blbdSqno=123'
         association = 'https://www.kofia.or.kr/brd/m_212/view.do?seq=42&srchWord='

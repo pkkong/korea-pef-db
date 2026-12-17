@@ -12,18 +12,18 @@ from urllib.parse import parse_qs, urlsplit
 try:
     from . import audit_lp_official_inventory as inventory
     from .diagnose_lp_inventory_failures import recover_boundaries
-    from .lp_state_storage import unpack_state
+    from .lp_state_storage import read_packed_state, unpack_state
 except ImportError:
     import audit_lp_official_inventory as inventory
     from diagnose_lp_inventory_failures import recover_boundaries
-    from lp_state_storage import unpack_state
+    from lp_state_storage import read_packed_state, unpack_state
 
 
 def read_identity_index(conn):
     # This must be the first statement of a fresh transaction.
     conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
     conn.execute("SET LOCAL statement_timeout='120s'")
-    row = conn.execute('SELECT data,run_id FROM lp_program_private.program_state WHERE id=1').fetchone()
+    row = read_packed_state(conn, ("run_id",))
     if row is None:
         raise ValueError('published state required for identity comparison')
     data = unpack_state(row[0])
