@@ -304,8 +304,8 @@ class PublicationOffloadTests(unittest.TestCase):
         full.assert_not_called()
         locator.assert_called_once_with(conn, stub, run_id, 'multi_lp')
 
-    def test_publication_tiers_storage_then_release_then_full_database_report(self):
-        """Fixed data, real tier functions: Storage, budget -> release asset, both failing."""
+    def test_publication_tiers_release_then_storage_then_full_database_report(self):
+        """Fixed data, real tier functions: release asset, release failing -> Storage, both failing."""
         import lp_report_archive
         real_release_store = off.ReleaseStore
         env = {'SUPABASE_URL': 'https://db.example', 'SUPABASE_SERVICE_ROLE_KEY': 'service',
@@ -339,25 +339,26 @@ class PublicationOffloadTests(unittest.TestCase):
             state.assert_called_once()  # every tier still publishes the verified pages
             return run_id, archive, full, locator, [c.args[0] for c in phases.call_args_list]
 
-        # 1. Storage has room: Storage locator, no release asset, no full report.
+        # 1. Release works: sealed release asset first; Storage is never touched,
+        #    so no Supabase Storage egress (existing-chunk checks, readback).
         github = FakeGitHub(release_exists=True)
         run_id, archive, full, locator, phases = publish(0, github)
-        archive.put_verified.assert_called_once()
-        self.assertTrue(lp_report_archive.is_archive_stub(locator.call_args.args[1]))
-        self.assertEqual(github.assets, {})
-        full.assert_not_called()
-        self.assertNotIn('collection_report_offload', phases)
-
-        # 2. Storage over budget: sealed release asset, read back, small locator.
-        github = FakeGitHub(release_exists=True)
-        run_id, archive, full, locator, phases = publish(self.pub.REPORT_ARCHIVE_BUDGET, github)
         archive.put_verified.assert_not_called()
         meta = off.validate_stub(locator.call_args.args[1], run_id)
         self.assertIn(meta['asset_id'], github.assets)
         full.assert_not_called()
         self.assertEqual([p for p in phases if p.startswith('collection_report_')],
-                         ['collection_report_serialization', 'collection_report_archive_fallback',
-                          'collection_report_offload'])
+                         ['collection_report_serialization', 'collection_report_offload'])
+
+        # 2. Release fails, Storage has room: Storage locator, no full report.
+        github = FakeGitHub(release_exists=True, redirect_host='evil.example')
+        run_id, archive, full, locator, phases = publish(0, github)
+        archive.put_verified.assert_called_once()
+        self.assertTrue(lp_report_archive.is_archive_stub(locator.call_args.args[1]))
+        full.assert_not_called()
+        self.assertEqual([p for p in phases if p.startswith('collection_report_')],
+                         ['collection_report_serialization', 'collection_report_offload_fallback',
+                          'collection_report_archive'])
 
         # 3. Both fail: the complete report stays in the database; publication is not blocked.
         github = FakeGitHub(release_exists=True, redirect_host='evil.example')

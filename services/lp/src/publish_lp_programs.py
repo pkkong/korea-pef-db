@@ -160,7 +160,7 @@ _STORAGE_USED_SQL = ("SELECT COALESCE(sum(CASE WHEN metadata->>'size' ~ '^[0-9]+
 
 
 def archive_collection_report(report, report_json, run_id):
-    """Keep the full report in private Storage before any database write lock.
+    """Second tier: keep the full report in private Storage before any database write lock.
 
     Returns a verified archive locator for a small database row. Any missing
     credential, budget, upload, readback, privacy or checksum failure returns
@@ -218,9 +218,9 @@ def _offload_key():
 
 
 def offload_collection_report(report, report_json, run_id, release_store=None, key_loader=None):
-    """Second tier after Storage (S-2, 2026-12-05): seal the full report into an
-    encrypted release asset, read it back and verify it before the publication
-    transaction. Returns a locator stub, or None so the caller keeps the full
+    """First tier (S-2, 2026-12-05; first since the 12/2026 egress limit): seal
+    the full report into an encrypted release asset, read it back and verify it
+    before the publication transaction. Returns a locator stub, or None so the caller keeps the full
     JSONB path. Large reports written whole into the database preceded both
     12/4 database outages, so this path is tried before that last resort.
     """
@@ -798,9 +798,12 @@ def publish_prepared(report, data, pages, revision, institution, wrap_json=None,
     stamp = datetime.now(timezone.utc).isoformat()
     run_id = hashlib.sha256((stamp+report_json).encode()).hexdigest()[:24]
     publication_phase('collection_report_serialization', started, report_bytes=len(report_json.encode('utf-8')))
-    stub = archive_collection_report(report, report_json, run_id)
+    # Egress (12/2026): the free sealed release asset comes first. The Storage
+    # tier downloads existing chunks and reads every upload back, which is
+    # Supabase egress on each collection; it stays as the second tier.
+    stub = offload_collection_report(report, report_json, run_id)
     if stub is None:
-        stub = offload_collection_report(report, report_json, run_id)
+        stub = archive_collection_report(report, report_json, run_id)
     stored = offload_document_evidence(report, {} if source_only else data, run_id)
     with connect() as conn:
         # READ COMMITTED sees changes made while this lock was waiting.
