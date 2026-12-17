@@ -210,12 +210,20 @@ jobs:
     # Reproduce bounded Vision extraction from raw scan bytes during publication.
     runs-on: macos-latest
     timeout-minutes: 25
+    # Only this job may write: when private Storage is unavailable or over budget,
+    # the publication seals the full collection report into an encrypted release
+    # asset instead of writing it whole into the database (S-2, 12/5 recurrence).
+    permissions:
+      contents: write
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       # Brief -> LP related articles (E-3). A read failure keeps the stored ones.
       LP_BRIEF_ARCHIVE_URL: https://pkkong.github.io/kpef-newsletter/archive.json
     steps:
       - uses: actions/checkout@v6
+        with:
+          # The write token is handed only to the publication step below.
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -293,10 +301,13 @@ jobs:
           fi
       - name: Store evidence and publish verified pages
         # Storage keys only for the full private report archive in this step.
+        # The release token is the sealed-asset fallback; both failing keeps the
+        # complete report in the database and the publication still proceeds.
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          LP_REPORT_RELEASE_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           python3 services/lp/src/lp_publication_runner.py \

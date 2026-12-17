@@ -304,6 +304,91 @@ class PublicationOffloadTests(unittest.TestCase):
         full.assert_not_called()
         locator.assert_called_once_with(conn, stub, run_id, 'multi_lp')
 
+    def test_publication_tiers_storage_then_release_then_full_database_report(self):
+        """Fixed data, real tier functions: Storage, budget -> release asset, both failing."""
+        import lp_report_archive
+        real_release_store = off.ReleaseStore
+        env = {'SUPABASE_URL': 'https://db.example', 'SUPABASE_SERVICE_ROLE_KEY': 'service',
+               'SUPABASE_PUBLISHABLE_KEY': 'public', 'GITHUB_REPOSITORY': 'pkkong/korea-pef-db',
+               'LP_REPORT_RELEASE_TOKEN': 'token'}
+
+        def storage_stub(run_id, report):
+            _, metadata, _ = lp_report_archive._prepare_chunks(report)
+            return lp_report_archive.make_stub(run_id, metadata)
+
+        def publish(storage_used, github):
+            conn = MagicMock()
+            conn.__enter__.return_value = conn
+            conn.execute.return_value.fetchone.return_value = (storage_used,)
+            archive = MagicMock()
+            archive.put_verified.side_effect = storage_stub
+            archive.assert_private = MagicMock()  # privacy probe passes
+            with patch.dict('os.environ', env, clear=True), \
+                 patch('lp_report_archive.ArchiveStore', return_value=archive), \
+                 patch('lp_report_offload.ReleaseStore',
+                       side_effect=lambda repo, token: real_release_store(repo, token, transport=github)), \
+                 patch.object(self.pub, '_offload_key', return_value=KEY), \
+                 patch.object(self.pub, 'connect', return_value=conn), \
+                 patch.object(self.pub, 'publication_revision', return_value='same'), \
+                 patch.object(self.pub, 'store_documents', return_value=0), \
+                 patch.object(self.pub, 'store_public_state') as state, \
+                 patch.object(self.pub, 'store_collection_report') as full, \
+                 patch.object(self.pub, 'store_report_locator') as locator, \
+                 patch.object(self.pub, 'publication_phase') as phases:
+                run_id = self.pub.publish_prepared(REPORT, {}, {}, 'same', 'multi_lp', wrap_json=lambda x: x)
+            state.assert_called_once()  # every tier still publishes the verified pages
+            return run_id, archive, full, locator, [c.args[0] for c in phases.call_args_list]
+
+        # 1. Storage has room: Storage locator, no release asset, no full report.
+        github = FakeGitHub(release_exists=True)
+        run_id, archive, full, locator, phases = publish(0, github)
+        archive.put_verified.assert_called_once()
+        self.assertTrue(lp_report_archive.is_archive_stub(locator.call_args.args[1]))
+        self.assertEqual(github.assets, {})
+        full.assert_not_called()
+        self.assertNotIn('collection_report_offload', phases)
+
+        # 2. Storage over budget: sealed release asset, read back, small locator.
+        github = FakeGitHub(release_exists=True)
+        run_id, archive, full, locator, phases = publish(self.pub.REPORT_ARCHIVE_BUDGET, github)
+        archive.put_verified.assert_not_called()
+        meta = off.validate_stub(locator.call_args.args[1], run_id)
+        self.assertIn(meta['asset_id'], github.assets)
+        full.assert_not_called()
+        self.assertEqual([p for p in phases if p.startswith('collection_report_')],
+                         ['collection_report_serialization', 'collection_report_archive_fallback',
+                          'collection_report_offload'])
+
+        # 3. Both fail: the complete report stays in the database; publication is not blocked.
+        github = FakeGitHub(release_exists=True, redirect_host='evil.example')
+        run_id, archive, full, locator, phases = publish(self.pub.REPORT_ARCHIVE_BUDGET, github)
+        locator.assert_not_called()
+        self.assertEqual(json.loads(full.call_args.args[1]), REPORT)
+        self.assertIn('collection_report_archive_fallback', phases)
+        self.assertIn('collection_report_offload_fallback', phases)
+
+    def test_only_the_publication_job_gets_release_write(self):
+        from pathlib import Path
+        import re
+        text = (Path(__file__).resolve().parents[3] / '.github/workflows/collect-kgrowth-programs.yml').read_text()
+        head, jobs = text.split('\njobs:\n', 1)
+        self.assertIn('permissions:\n  contents: read', head)
+        blocks = dict(re.findall(r'^  ([a-z0-9-]+):\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)', jobs, re.S | re.M))
+        self.assertIn('collect', blocks)
+        for name, block in blocks.items():
+            writes = 'contents: write' in block
+            self.assertEqual(writes, name == 'collect', name)
+            if name != 'collect':
+                self.assertNotIn('LP_REPORT_RELEASE_TOKEN', block, name)
+        collect = blocks['collect']
+        self.assertEqual(collect.count('contents: write'), 1)
+        self.assertIn('persist-credentials: false', collect.split('- uses: actions/setup-python', 1)[0])
+        steps = re.split(r'\n      - ', collect)
+        with_token = [step for step in steps if 'LP_REPORT_RELEASE_TOKEN' in step]
+        self.assertEqual(len(with_token), 1)
+        self.assertTrue(with_token[0].startswith('name: Store evidence and publish verified pages'))
+        self.assertIn('LP_REPORT_RELEASE_TOKEN: ${{ github.token }}', with_token[0])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -218,10 +218,6 @@ class Pages(unittest.TestCase):
         self.assertEqual(context['programs'][0]['id'], GEPS_ID)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class RepositoryPages(unittest.TestCase):
     def test_stic_scaleup_program_page_shows_the_formed_fund(self):
         program = kdb_2026_program()
@@ -245,3 +241,7 @@ class RepositoryPages(unittest.TestCase):
         self.assertEqual(sorted(r['gpName'] for r in rows),
                          ['도미누스에쿼티파트너스', '스틱인베스트먼트', '에스비아이인베스트먼트', '한국투자파트너스'])
         self.assertTrue(all((r['stage'], r['fssFundId']) == ('formed', '') for r in rows))
+
+
+if __name__ == '__main__':
+    unittest.main()
