@@ -140,10 +140,16 @@ def ensure_lp_context_schema(conn: sqlite3.Connection) -> None:
             amount_krw INTEGER,
             as_of TEXT,
             source_url TEXT NOT NULL,
+            source_kind TEXT,
+            fund_name_is_legal INTEGER,
             PRIMARY KEY (notice_id, source_gp_id, fund_name)
         )
         """
     )
+    formation_columns = _table_columns(conn, "lp_notice_gp_formation")
+    for column, column_type in (("source_kind", "TEXT"), ("fund_name_is_legal", "INTEGER")):
+        if column not in formation_columns:
+            conn.execute(f"ALTER TABLE lp_notice_gp_formation ADD COLUMN {column} {column_type}")
 
 
 def _validate_payload(payload: object) -> dict[str, object]:
@@ -276,10 +282,13 @@ def _hydrate_notice_formations(
         matches = _selected_gp_matches([row.get("gpName")], aliases_by_name)
         if len(matches) != 1 or matches[0].gp_id not in notice_gp_ids:
             continue
+        legal = row.get("fundNameIsLegal")
         cursor = conn.execute(
-            "INSERT OR IGNORE INTO lp_notice_gp_formation VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO lp_notice_gp_formation (notice_id, source_gp_id, fund_name, amount_krw, as_of, "
+            "source_url, source_kind, fund_name_is_legal) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (notice_id, matches[0].gp_id, _clean(row.get("fundName")), _positive_int(row.get("amountKrw")),
-             _clean(row.get("asOf")), source_url),
+             _clean(row.get("asOf")), source_url, _clean(row.get("sourceKind")),
+             int(legal) if isinstance(legal, bool) else None),
         )
         count += cursor.rowcount
     return count

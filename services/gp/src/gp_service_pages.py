@@ -706,11 +706,12 @@ def _read_lp_formations(conn: sqlite3.Connection) -> dict[tuple[str, str], list[
         return {}
     formations: dict[tuple[str, str], list[dict[str, object]]] = defaultdict(list)
     for row in conn.execute(
-        "SELECT source_gp_id, notice_id, fund_name, amount_krw, as_of, source_url "
+        "SELECT source_gp_id, notice_id, fund_name, amount_krw, as_of, source_url, source_kind, fund_name_is_legal "
         "FROM lp_notice_gp_formation ORDER BY as_of DESC, fund_name"
     ).fetchall():
         formations[(str(row[0]), str(row[1]))].append(
-            {"fund_name": _clean(row[2]), "amount_krw": row[3], "as_of": _clean(row[4]), "source_url": _clean(row[5])}
+            {"fund_name": _clean(row[2]), "amount_krw": row[3], "as_of": _clean(row[4]), "source_url": _clean(row[5]),
+             "source_kind": _clean(row[6]), "fund_name_is_legal": None if row[7] is None else bool(row[7])}
         )
     return dict(formations)
 
@@ -2101,6 +2102,14 @@ def _render_lp_signal_rows(signal_rows: list[dict[str, object]]) -> str:
     return '<div class="gp-lp-list">\n' + "\n".join(rows) + "\n        </div>"
 
 
+LP_FORMATION_SOURCE_LABELS = {
+    "government": "정부 발표 원문",
+    "lp_official": "기관 공식 원문",
+    "gp_official": "운용사 공식 원문",
+    "fss_disclosure": "금감원 공시",
+}
+
+
 def _render_lp_formation(item: dict[str, object]) -> str:
     """One line under a selection: the fund it led to, from the official source.
 
@@ -2117,10 +2126,13 @@ def _render_lp_formation(item: dict[str, object]) -> str:
     )
     text = _join_values(["결성 완료 " + date if date else "결성 완료", amount_text])
     fund_name = _clean(item.get("fund_name"))
+    if fund_name and item.get("fund_name_is_legal") is False:
+        fund_name += " (원문에 법적 펀드명 없음 — 리그 이름)"
     title_attr = f' title="{_e(fund_name)}"' if fund_name else ""
+    source_label = LP_FORMATION_SOURCE_LABELS.get(_clean(item.get("source_kind")), "결성 원문")
     return (
         f'\n            <p class="gp-lp-formation"{title_attr}>{_e(text)} · '
-        f'<a href="{_e(url)}" target="_blank" rel="noreferrer">결성 원문 ↗</a></p>'
+        f'<a href="{_e(url)}" target="_blank" rel="noreferrer">{_e(source_label)} ↗</a></p>'
     )
 
 

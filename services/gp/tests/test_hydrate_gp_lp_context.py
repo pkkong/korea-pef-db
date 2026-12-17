@@ -99,6 +99,7 @@ class GPLPContextTests(unittest.TestCase):
             "programUrl": "https://example.test/notices/17", "gpName": "엠비케이파트너스", "stage": "formed",
             "fundName": "스케일업 리그 펀드", "fssFundId": "", "amountKrw": 1_000_000_000_000,
             "asOf": "2026-11-30", "sourceUrl": "https://www.fsc.go.kr/po010101/88289",
+            "sourceKind": "government", "fundNameIsLegal": False,
         }
         payload = {
             "schemaVersion": "lp-public-notice-context-v1",
@@ -125,7 +126,10 @@ class GPLPContextTests(unittest.TestCase):
         self.assertEqual(fund_links, 0)  # no FSS ID: never a fund-directory row
         self.assertEqual([f["fund_name"] for f in signals["2"][0]["formations"]], ["스케일업 리그 펀드"])
         html = activity({"lp_signals": signals["2"]})
-        self.assertIn('<p class="gp-lp-formation" title="스케일업 리그 펀드">결성 완료 2026.11.30 · 결성 총액 1조원 · ', html)
+        self.assertIn('<p class="gp-lp-formation" title="스케일업 리그 펀드 (원문에 법적 펀드명 없음 — 리그 이름)">'
+                      '결성 완료 2026.11.30 · 결성 총액 1조원 · ', html)
+        self.assertIn('rel="noreferrer">정부 발표 원문 ↗</a>', html)
+        self.assertNotIn("스케일업 리그 펀드</", html)  # the name stays out of the visible text
         self.assertIn('href="https://www.fsc.go.kr/po010101/88289"', html)
         self.assertEqual(html.count("gp-lp-formation"), 1)
         self.assertNotIn("gp-profile-preview-fund", html)
@@ -133,6 +137,25 @@ class GPLPContextTests(unittest.TestCase):
 
         without = activity({"lp_signals": [{**signals["2"][0], "formations": []}]})
         self.assertNotIn("결성", without)
+
+
+class GPLPFormationLineTests(unittest.TestCase):
+    """The link names the kind of official source; an unknown kind keeps the plain label."""
+
+    def test_source_kind_labels_and_legal_name(self) -> None:
+        from services.gp.src.gp_service_pages import _render_lp_formation
+
+        base = {"as_of": "2026-11-30", "amount_krw": 580_000_000_000, "source_url": "https://example.test/src",
+                "fund_name": "중형 리그 펀드"}
+        labels = {"government": "정부 발표 원문 ↗", "lp_official": "기관 공식 원문 ↗",
+                  "gp_official": "운용사 공식 원문 ↗", "fss_disclosure": "금감원 공시 ↗",
+                  "press": "결성 원문 ↗", "": "결성 원문 ↗"}
+        for kind, label in labels.items():
+            self.assertIn(f">{label}</a>", _render_lp_formation({**base, "source_kind": kind}), kind)
+        self.assertIn('title="중형 리그 펀드"', _render_lp_formation({**base, "fund_name_is_legal": True}))
+        self.assertIn('title="중형 리그 펀드"', _render_lp_formation({**base, "fund_name_is_legal": None}))
+        self.assertIn("결성 총액 5,800억원", _render_lp_formation(base))
+        self.assertEqual(_render_lp_formation({**base, "source_url": "javascript:x"}), "")
 
 
 class GPLPContextSourceTests(unittest.TestCase):
