@@ -248,6 +248,15 @@ class LpFundCommitmentTests(unittest.TestCase):
         self.assertIn(f'href="{PROGRAM_URL}"', body)
         self.assertIn('href="https://gp.example/news"', body)
 
+    def test_rows_carry_fund_id_for_exact_profile_links(self):
+        funds = fd.read_fund_directory(fund_db(ROWS), {})
+        body = fd.render_fund_directory_body(funds, "2025Q4")
+        for fund in funds:
+            self.assertEqual(body.count(f'data-fund-id="{fund["fund_id"]}"'), 1)
+        script = fd.fund_directory_script()
+        self.assertIn('if (fundId) return row.dataset.fundId === fundId;', script)
+        self.assertIn('/^[0-9]+$/.test(params.get("fund")', script)
+
     def test_no_lp_table_means_no_lp_links(self):
         funds = fd.read_fund_directory(fund_db(ROWS), {})
         self.assertTrue(all(f["lp_links"] == [] for f in funds))

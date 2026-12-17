@@ -147,7 +147,9 @@ def write_gp_pages(site_dir: Path, db_path: Path, report_date: str) -> dict[str,
         people_by_gp = _read_gp_people(conn) if _db_objects_exist(conn, PEOPLE_REQUIRED_TABLES) else {}
         lp_signals_by_gp = _read_lp_signals(conn)
         period_metrics_by_gp = _read_gp_period_metrics(conn)
-        deal_events_by_gp = deal_events.read_deal_events(DEAL_DATA_DIR)
+        deal_events_by_gp = deal_events.keep_affiliated_funds(
+            deal_events.read_deal_events(DEAL_DATA_DIR), _read_fund_gp_pairs(conn)
+        )
         deal_fund_names = _read_fund_names(
             conn, {row["fss_fund_id"] for rows in deal_events_by_gp.values() for row in rows}
         )
@@ -724,6 +726,13 @@ def _read_lp_formations(conn: sqlite3.Connection) -> dict[tuple[str, str], list[
              "source_kind": _clean(row[6]), "fund_name_is_legal": None if row[7] is None else bool(row[7])}
         )
     return dict(formations)
+
+
+def _read_fund_gp_pairs(conn: sqlite3.Connection) -> set[tuple[str, str]]:
+    """(FSS fund ID, GP ID) pairs the FSS ledger records; empty when the table is absent."""
+    if not _db_object_exists(conn, "fund_gp_affiliation"):
+        return set()
+    return {(str(row[0]), str(row[1])) for row in conn.execute("SELECT fund_id, gp_id FROM fund_gp_affiliation")}
 
 
 def _read_fund_names(conn: sqlite3.Connection, fund_ids: set[str]) -> dict[str, str]:

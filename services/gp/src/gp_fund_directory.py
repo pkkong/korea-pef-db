@@ -172,7 +172,7 @@ def _row_html(fund: dict[str, object], sources: dict[str, str]) -> str:
     source = (f'<a class="fund-source" data-src="{_e(fund["period"])}" target="_blank" rel="noreferrer">공시 원문</a>'
               if fund["period"] in sources else "")
     return (
-        f'<article class="fund-row" data-year="{_e(year)}" '
+        f'<article class="fund-row" data-fund-id="{_e(fund["fund_id"])}" data-year="{_e(year)}" '
         f'data-active="{1 if fund["active"] else 0}" data-amount="{amount or 0}" '
         f'data-established="{_e(fund["established"])}">'
         f'<div class="fund-main"><h3>{_e(fund["name"])}</h3>'
@@ -317,6 +317,8 @@ def fund_directory_script() -> str:
       const text = new Map(rows.map((row) => [row, (row.querySelector(".fund-main")?.textContent || "").toLowerCase()]));
       const name = (row) => row.querySelector("h3")?.textContent || "";
       const params = new URLSearchParams(location.search);
+      // ?fund=<FSS fund ID>: exactly that fund (a link from a GP profile); any filter change clears it.
+      let fundId = /^[0-9]+$/.test(params.get("fund") || "") ? params.get("fund") : "";
       if (params.get("q")) search.value = params.get("q");
       if (params.get("year")) year.value = params.get("year");
       if (params.has("state")) state.value = params.get("state");
@@ -332,6 +334,7 @@ def fund_directory_script() -> str:
         const q = search.value.trim().toLowerCase().replace(/\\s+/g, " ");
         const terms = q ? q.split(" ") : [];
         const matched = rows.filter((row) => {
+          if (fundId) return row.dataset.fundId === fundId;
           if (year.value && row.dataset.year !== year.value) return false;
           if (state.value === "active" && row.dataset.active !== "1") return false;
           if (state.value === "absent" && row.dataset.active !== "0") return false;
@@ -349,6 +352,7 @@ def fund_directory_script() -> str:
         prev.disabled = page <= 1;
         next.disabled = page >= pages;
         const query = new URLSearchParams();
+        if (fundId) query.set("fund", fundId);
         if (search.value.trim()) query.set("q", search.value.trim());
         if (year.value) query.set("year", year.value);
         if (state.value !== "active") query.set("state", state.value);
@@ -356,7 +360,7 @@ def fund_directory_script() -> str:
         if (page > 1) query.set("page", String(page));
         history.replaceState(null, "", query.toString() ? `?${query}` : location.pathname);
       };
-      [search, year, state, sort].forEach((el) => el.addEventListener("input", () => render(false)));
+      [search, year, state, sort].forEach((el) => el.addEventListener("input", () => { fundId = ""; render(false); }));
       prev.addEventListener("click", () => { page -= 1; render(true); window.scrollTo(0, 0); });
       next.addEventListener("click", () => { page += 1; render(true); window.scrollTo(0, 0); });
       render(true);

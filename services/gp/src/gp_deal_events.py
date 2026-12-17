@@ -70,11 +70,37 @@ def read_deal_events(data_dir: Path) -> dict[str, list[dict[str, str]]]:
                 if (row["public_eligible"].lower() != "true" or row["verification_status"] != "확정"
                         or row["source_grade"] not in SOURCE_LABELS or not _https(row["source_url"])
                         or not row["gp_id"].isdigit() or not row["target_name"] or not row["event_stage"]
-                        or not row["deal_candidate_id"] or row["deal_candidate_id"] in seen):
+                        or not row["deal_candidate_id"] or row["deal_candidate_id"] in seen
+                        or _needs_public_note(row) and not row.get("public_note", "")):
                     continue
                 seen.add(row["deal_candidate_id"])
                 events.setdefault(row["gp_id"], []).append(row)
     return events
+
+
+def _is_fund_basis(row: dict[str, str]) -> bool:
+    return row["stage_basis"].startswith("펀드·비히클 기준")
+
+
+def _needs_public_note(row: dict[str, str]) -> bool:
+    """An indirect structure (A → B) or a fund/vehicle-level stage must carry its reader note."""
+    return "→" in row["vehicle_named_in_source"] or _is_fund_basis(row)
+
+
+def keep_affiliated_funds(
+    events: dict[str, list[dict[str, str]]], fund_gp_pairs: set[tuple[str, str]]
+) -> dict[str, list[dict[str, str]]]:
+    """Drop a row naming an FSS fund that the FSS ledger does not list under that row's GP."""
+    kept: dict[str, list[dict[str, str]]] = {}
+    for gp_id, rows in events.items():
+        for row in rows:
+            fund_id = row["fss_fund_id"]
+            if fund_id and (fund_id, gp_id) not in fund_gp_pairs:
+                print(f"::warning::GP deal row {row['deal_candidate_id']} skipped: fund {fund_id} is not GP {gp_id}'s",
+                      file=sys.stderr)
+                continue
+            kept.setdefault(gp_id, []).append(row)
+    return kept
 
 
 def events_for_profile(events: dict[str, list[dict[str, str]]], gp_id: str, gp_names: list[object]) -> list[dict[str, str]]:
@@ -95,38 +121,55 @@ def _amount_text(row: dict[str, str], amount_label) -> str:
     if amount is None:
         return ""
     meaning = re.sub(r"\s*계산값$", "", row["amount_meaning"].split("(")[0].strip())
+    if "×" not in meaning:
+        # The amount follows in 억원; a won figure in the meaning would say it twice.
+        meaning = re.sub(r"\s*[0-9][0-9,]*원$", "", meaning)
     calculated = "(계산)" if row["amount_is_calculated"].lower() == "true" else ""
     joiner = " = " if "×" in meaning else " "
     return (f"{meaning}{joiner}" if meaning else "") + amount_label(amount) + calculated
 
 
 def _stage_text(row: dict[str, str]) -> str:
-    basis = "펀드·비히클 기준" if row["stage_basis"].startswith("펀드·비히클 기준") else ""
+    basis = "펀드·비히클 기준" if _is_fund_basis(row) else ""
     return f"{row['event_stage']}({basis})" if basis else row["event_stage"]
 
 
+_FUND_WORDS = ("사모투자", "합자회사", "투자조합", "펀드")
+_COMPANY_WORDS = ("주식회사", "유한회사", "(주)", "㈜")
+
+
 def _fund_html(row: dict[str, str], fund_names: dict[str, str]) -> str:
+    """"펀드" only for an FSS-identified fund (exact link); otherwise the named
+    special-purpose company, or nothing."""
     fund_id = row["fss_fund_id"]
     name = fund_names.get(fund_id, "") if fund_id.isdigit() else ""
     if name:
-        query = urlencode({"q": name, "state": ""})
+        query = urlencode({"fund": fund_id})
         return f'펀드 <a href="/funds.html?{_e(query)}">{_e(name)}</a>'
-    vehicle = row["vehicle_named_in_source"]
-    if vehicle and "(보도)" not in vehicle and "→" not in vehicle and not fund_id:
-        return f"펀드 {_e(vehicle)}(금감원 공시 전)"
+    if fund_id:
+        return ""
+    # Drop a trailing explanation such as "(X 펀드 100%)", but keep the "(주)" company mark.
+    vehicle = re.sub(r"\s*\((?!주\))[^)]*\)\s*$", "", row["vehicle_named_in_source"]).strip()
+    if (vehicle and "→" not in vehicle and "(보도)" not in row["vehicle_named_in_source"]
+            and any(word in vehicle for word in _COMPANY_WORDS) and not any(word in vehicle for word in _FUND_WORDS)):
+        return f"투자목적회사 {_e(vehicle)}"
     return ""
 
 
-def _public_note(rows: list[dict[str, str]]) -> str:
-    """The ledger's reader-facing line for the deal (``public_note``), shown as written."""
-    return next((row.get("public_note", "") for row in rows if row.get("public_note", "")), "")
+def _sentences(text: str) -> list[str]:
+    return [part.strip().rstrip(".") for part in re.split(r"\.\s+", text.strip()) if part.strip().rstrip(".")]
+
+
+def _new_note(row: dict[str, str], shown: set[str]) -> str:
+    """The row's ``public_note`` as written, minus sentences already shown for this deal."""
+    fresh = [sentence for sentence in _sentences(row.get("public_note", "")) if sentence not in shown]
+    shown.update(fresh)
+    return ". ".join(fresh)
 
 
 def _is_joint_purchase(rows: list[dict[str, str]]) -> bool:
     """A fund/vehicle-level deal whose public note says it is shared with another buyer."""
-    return any(
-        "공동" in row.get("public_note", "") and row["stage_basis"].startswith("펀드·비히클 기준") for row in rows
-    )
+    return any("공동" in row.get("public_note", "") and _is_fund_basis(row) for row in rows)
 
 
 def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str], amount_label) -> str:
@@ -139,6 +182,7 @@ def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str], 
         if kind == "매수" and _is_joint_purchase(items):
             kind = "공동 매수"
         lines = []
+        shown_notes: set[str] = set()
         for row in items:
             date_basis = re.sub(r"일$", "", row.get("event_date_basis", "").split("(")[0].strip())
             parts = [_e(" ".join(v for v in (row["event_date"].replace("-", "."), date_basis) if v)),
@@ -152,14 +196,15 @@ def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str], 
             parts.append(f'<a href="{_e(row["source_url"])}" target="_blank" rel="noreferrer">'
                          f'{_e(SOURCE_LABELS[row["source_grade"]])} ↗</a>')
             lines.append(f'            <p class="gp-deal-event">{" · ".join(parts)}</p>')
-        note = _public_note(items)
-        note_html = f'\n            <p class="gp-deal-note">{_e(note)}</p>' if note else ""
+            note = _new_note(row, shown_notes)
+            if note:
+                lines.append(f'            <p class="gp-deal-note">{_e(note)}</p>')
         articles.append(
             f"""        <article class="gp-profile-preview-activity-row" data-profile-activity="deal">
           <span>{_e(kind)}</span>
           <div>
             <h3>{_e(items[0]["target_name"])}</h3>
-{chr(10).join(lines)}{note_html}
+{chr(10).join(lines)}
           </div>
         </article>"""
         )
