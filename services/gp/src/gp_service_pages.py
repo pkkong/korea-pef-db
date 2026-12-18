@@ -1435,7 +1435,7 @@ def _render_gp_card(gp: dict[str, object], has_profile_page: bool) -> str:
         {avatar_markup}
         <div class="gp-card-main">
           <div class="gp-card-title">
-            <h2>{title}</h2>
+            <h2 title="{_e(name)}">{title}</h2>
           </div>
         </div>
         <dl class="gp-metrics">
@@ -4194,7 +4194,7 @@ def _base_styles() -> str:
     }
     .gp-directory-head,
     .gp-card {
-      grid-template-columns: 40px minmax(0, 1fr) minmax(78px, 0.7fr) minmax(48px, 0.46fr) !important;
+      grid-template-columns: 40px minmax(0, 1fr) 68px 40px !important;
       gap: 9px;
       align-items: center;
     }
@@ -4824,6 +4824,16 @@ def _base_styles() -> str:
       box-shadow: none;
     }
     .gp-directory-head { background: transparent; }
+    /* A long name ends with … and keeps a gap before the amount (390px). */
+    .gp-card-main,
+    .gp-card-title { min-width: 0; }
+    .gp-card h2 {
+      min-width: 0;
+      overflow: hidden;
+      padding-right: 10px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     /* Market: plain tables and one chart line, like the shared table part. */
     .market-chart,
     .market-table {
