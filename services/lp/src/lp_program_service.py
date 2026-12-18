@@ -13,7 +13,6 @@ from datetime import date, timedelta
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from services.shared.web.identity_marks import mark_css, mark_tone  # noqa: E402  (shared with GP)
 try:
     from . import lp_brief_links as brief_links
     from . import lp_fund_commitments as fund_commitments
@@ -271,7 +270,7 @@ def _year_funding_html(totals, counted, excluded):
     return html + '<span class="history-total-note">모집 공고의 예정액이며 실제 약정액이 아닙니다</span></p>'
 
 
-CSS = '''*{box-sizing:border-box}body{margin:0;background:#fff;color:#171717;font:15px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}main{max-width:1000px;margin:auto;padding:32px 24px 110px}a{color:inherit;text-underline-offset:4px}header{border-bottom:1px solid #e8e8e8;padding-bottom:22px;margin-bottom:24px}h1{word-break:keep-all;overflow-wrap:break-word;font-size:28px;line-height:1.35;letter-spacing:-1px;margin:12px 0}h2{font-size:19px;margin:32px 0 12px}p{margin:8px 0}.muted,small{color:#737373}small{display:block}.eyebrow{font-size:12px;letter-spacing:1px;color:#666}.controls{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0}input,select{font:inherit;border:1px solid #ddd;border-radius:6px;padding:10px;background:white}input{flex:1;min-width:180px}.program{padding:22px 0;border-bottom:1px solid #e8e8e8}.program h2{font-size:18px;margin:8px 0}.program a{text-decoration:none}.program a:hover{text-decoration:underline}.badge{font-size:12px;background:#f3f5f6;border-radius:4px;padding:4px 8px;color:#414b54}.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:20px 0;border-block:1px solid #eee}.facts strong{display:block}.timeline{padding-left:20px}.timeline li{padding:0 0 22px 12px}.timeline time{font-size:13px;color:#737373}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:15px 10px;border-bottom:1px solid #eee;vertical-align:top}th{font-size:12px;color:#737373}.scroll{overflow:auto}nav:where(.bottom-nav){position:fixed;bottom:0;left:0;right:0;background:#fffffff5;border-top:1px solid #eee;display:flex;justify-content:center;gap:80px;padding:16px;backdrop-filter:blur(10px)}nav:where(.bottom-nav) a{text-decoration:none;color:#777}nav:where(.bottom-nav) .active{color:#171717;font-weight:700}.notice{font-size:13px;color:#737373;background:#f8f8f8;padding:14px 16px;margin:24px 0}[hidden]{display:none!important}@media(max-width:600px){main{padding:22px 18px 90px}h1{font-size:23px}.facts{grid-template-columns:1fr 1fr}nav:where(.bottom-nav){gap:65px}td{min-width:105px}}'''
+CSS = '''body{font-size:15px;line-height:1.65}main{max-width:1000px;margin:auto;padding:32px 24px 110px}a{color:inherit;text-underline-offset:4px}h1{word-break:keep-all;overflow-wrap:break-word;font-size:28px;line-height:1.35;letter-spacing:-1px;margin:12px 0}h2{font-size:19px;margin:32px 0 12px}p{margin:8px 0}.muted,small{color:#737373}small{display:block}.eyebrow{font-size:12px;letter-spacing:1px;color:#666}.controls{display:flex;gap:8px;margin:22px 0}.program{padding:22px 0;border-bottom:1px solid #e8e8e8}.program h2{font-size:18px;margin:8px 0}.program a{text-decoration:none}.program a:hover{text-decoration:underline}.badge{font-size:12px;background:#f3f5f6;border-radius:4px;padding:4px 8px;color:#414b54}.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:20px 0;border-block:1px solid #eee}.facts strong{display:block}.timeline{padding-left:20px}.timeline li{padding:0 0 22px 12px}.timeline time{font-size:13px;color:#737373}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:15px 10px;border-bottom:1px solid #eee;vertical-align:top}th{font-size:12px;color:#737373}.scroll{overflow:auto}.notice{font-size:13px;color:#737373;background:#f8f8f8;padding:14px 16px;margin:24px 0}[hidden]{display:none!important}@media(max-width:600px){main{padding:22px 18px 90px}h1{font-size:23px}.facts{grid-template-columns:1fr 1fr}td{min-width:105px}}'''
 
 CSS += """.investment-purpose{padding:16px 0;border-bottom:1px solid #e3e8ee}.investment-purpose>strong{font-size:14px;color:#66717e}.investment-purpose p{margin:6px 0;font-size:16px}.investment-purpose>a{font-size:13px;color:#456181}.back{font-size:14px;color:#6d7783;text-decoration:none}.detail-header{margin-top:22px;padding-bottom:22px}.institution{font-size:15px;color:#456181}.detail-meta{display:flex;align-items:center;justify-content:space-between;gap:16px}.detail-meta>a{font-size:14px;color:#365d87}.detail-header h1{margin:12px 0 20px}.event-list{list-style:none;padding:0;margin:0;border-top:2px solid #344c68}.event{display:grid;grid-template-columns:160px minmax(0,1fr) 55px;gap:18px;padding:14px 0;border-bottom:1px solid #e3e8ee;align-items:start}.event time{font-size:14px;color:#53677f;font-variant-numeric:tabular-nums}.event strong{font-size:16px;font-weight:600}.event>a{font-size:13px;color:#4b6786}.event small{font-size:13px;margin-top:4px}.planned{background:#f8f9fb}.planned-label{font-size:12px;color:#687d94;border:1px solid #dce3ec;border-radius:3px;padding:2px 5px;margin-left:6px}#offering .facts{grid-template-columns:1fr 2fr;border-top:1px solid #e3e8ee}section{margin-bottom:30px}#schedule h2{margin-top:0}#selection{margin-bottom:0}@media(max-width:600px){.event{grid-template-columns:minmax(0,1fr) 48px;gap:5px 10px;padding:14px 0}.event time{grid-column:1;grid-row:1}.event>div{grid-column:1/-1;grid-row:2}.event>a{grid-column:2;grid-row:1}.event time{font-size:13px}.event strong{font-size:15px}.detail-meta{align-items:start}.facts strong{font-size:15px}}"""
 
@@ -283,25 +282,22 @@ CSS += """
 .lp-sample .year-overview{table-layout:auto;width:100%;border-top:1px solid var(--text)}
 .lp-sample .year-overview th,.lp-sample .year-overview td{padding:9px 10px;font-size:13px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--separator)}
 .lp-sample .year-overview thead th{font-size:12px;font-weight:500;color:var(--secondary)}
-.lp-sample .year-overview th:first-child{text-align:left}.lp-sample .year-overview tbody th a{font-weight:650;text-decoration:none}
+.lp-sample .year-overview th:first-child{text-align:left}.lp-sample .year-overview tbody th a{font-weight:600;text-decoration:none}
 .lp-sample .year-overview tbody tr:hover{background:var(--surface-muted)}.lp-sample .year-overview tbody th a:after{content:" ↓";color:var(--tertiary);font-weight:400}
 .lp-sample .history-year{margin:40px 0 0;scroll-margin-top:12px}
 .lp-sample .history-year h3{font-size:18px;letter-spacing:-.3px;margin:0 0 4px}.lp-sample .history-year h3 span{font-size:13px;font-weight:500;color:var(--tertiary);margin-left:4px}
 .lp-sample .history-total{font-size:13px;margin:0 0 12px;color:var(--secondary);line-height:1.6}
-.lp-sample .history-total strong{color:var(--text);font-weight:650}.lp-sample .history-total-note{font-size:11.5px;color:var(--tertiary)}.lp-sample .history-total-note:before{content:" · "}
+.lp-sample .history-total strong{color:var(--text);font-weight:600}.lp-sample .history-total-note{font-size:11.5px;color:var(--tertiary)}.lp-sample .history-total-note:before{content:" · "}
 .lp-sample .history-table{table-layout:fixed;width:100%;border-top:1px solid var(--text)}
 .lp-sample .history-table thead th{font-size:12px;font-weight:500;color:var(--secondary);padding:9px 10px}
 .lp-sample .history-table th:first-child{width:50%}.lp-sample .history-table th:nth-child(2){width:22%}
 .lp-sample .history-table td{min-width:0;padding:14px 10px;font-size:13px;vertical-align:top;overflow-wrap:anywhere;word-break:keep-all}
 .lp-sample .history-table a{text-decoration:none}.lp-sample .history-table a:hover{text-decoration:underline}
-.lp-sample .history-program{display:block;font-size:15px;font-weight:650;line-height:1.45;letter-spacing:-.2px;color:var(--text)}
+.lp-sample .history-program{display:block;font-size:15px;font-weight:600;line-height:1.45;letter-spacing:-.2px;color:var(--text)}
 .lp-sample .history-meta{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:6px}
-.lp-sample .history-state{font-size:12px;font-weight:600;color:var(--secondary)}.lp-sample .history-state.open{color:#c4322a}
-.lp-sample .history-state[data-phase]:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px;background:#c8c8cc}
-.lp-sample .history-state[data-phase=open]:before{background:#c4322a}.lp-sample .history-state[data-phase=review]:before{background:#d08a1a}.lp-sample .history-state[data-phase=done]:before{background:#2f7d4f}
-.lp-sample .history-scope{font-size:11px;color:var(--secondary);background:var(--surface-muted);border-radius:4px;padding:1px 6px}
+.lp-sample .history-scope{font-size:12px;color:var(--secondary)}
 .lp-sample .history-date{font-size:12px;color:var(--tertiary);margin-top:4px}.lp-sample .history-date a{color:var(--secondary)}
-.lp-sample .history-amount{font-weight:650;color:var(--text);font-variant-numeric:tabular-nums}
+.lp-sample .history-amount{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
 .lp-sample .history-table ul{list-style:none;padding:0;margin:0}
 .lp-sample .history-leagues{margin-top:6px!important}.lp-sample .history-leagues li{font-size:12px;color:var(--secondary);line-height:1.6}
 .lp-sample .history-strategy,.lp-sample .history-more{margin-top:6px;font-size:12px}
@@ -309,7 +305,7 @@ CSS += """
 .lp-sample .history-strategy summary::-webkit-details-marker,.lp-sample .history-more summary::-webkit-details-marker{display:none}
 .lp-sample .history-strategy summary:after,.lp-sample .history-more summary:after{content:" ▾";color:var(--tertiary)}.lp-sample details[open]>summary:after{content:" ▴"}
 .lp-sample .history-strategy ul{margin-top:4px!important;padding-left:10px!important;border-left:2px solid var(--separator)}.lp-sample .history-strategy li{color:var(--secondary);line-height:1.55}.lp-sample .history-strategy li+li{margin-top:4px}
-.lp-sample .history-count{display:block;font-weight:650;margin-bottom:2px}
+.lp-sample .history-count{display:block;font-weight:600;margin-bottom:2px}
 .lp-sample .history-gps li{line-height:1.7}.lp-sample .history-gps a{color:var(--text)}
 .lp-sample .history-reported{font-size:11px;color:var(--secondary);background:var(--surface-muted);border-radius:4px;padding:1px 6px;margin-left:6px;font-weight:500}
 .lp-sample .history-source{font-size:11.5px;margin-top:6px}.lp-sample .history-source a{color:var(--secondary)}
@@ -325,11 +321,11 @@ CSS += """
 .lp-sample .inst-table th,.lp-sample .inst-table td{padding:11px 10px;font-size:13px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--separator);vertical-align:middle}
 .lp-sample .inst-table th:first-child,.lp-sample .inst-table td:first-child{text-align:left;width:40%}
 .lp-sample .inst-table thead th{font-size:12px;font-weight:500;color:var(--secondary)}
-.lp-sample .inst-table th button{all:unset;cursor:pointer}.lp-sample .inst-table th button:after{content:" ↕";color:var(--tertiary)}.lp-sample .inst-table th button[aria-sort]:after{content:""}
+.lp-sample .inst-table th button{all:unset;cursor:pointer}.lp-sample .inst-table th button[aria-sort=ascending]:after{content:" ↑"}.lp-sample .inst-table th button[aria-sort=descending]:after{content:" ↓"}
 .lp-sample .inst-table tbody tr:hover{background:var(--surface-muted)}
-.lp-sample .inst-name a{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--text)}.lp-sample .inst-name .lp-mark{width:32px;height:32px;font-size:10px;flex-shrink:0}
-.lp-sample .inst-name b{display:block;font-size:14.5px;font-weight:650;white-space:normal}.lp-sample .inst-name small{display:block;font-size:11.5px;color:var(--tertiary)}
-.lp-sample .inst-table em{font-style:normal;font-weight:650;color:#c4322a}
+.lp-sample .inst-name a{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--text)}
+.lp-sample .inst-name b{display:block;font-size:14.5px;font-weight:600;white-space:normal}.lp-sample .inst-name small{display:block;font-size:11.5px;color:var(--tertiary)}
+.lp-sample .inst-table em{font-style:normal;font-weight:600;color:var(--text)}
 @media(max-width:600px){
 .lp-sample .year-overview th,.lp-sample .year-overview td{padding:8px 4px;font-size:12px}
 .lp-sample .history-table,.lp-sample .history-table tbody{display:block}
@@ -350,7 +346,7 @@ DIRECTORY_SCRIPT = """<script>(function(){const q=document.querySelector('.inst-
 q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();let n=0;[...body.rows].forEach(r=>{r.hidden=!!v&&!r.dataset.search.toLowerCase().includes(v);if(!r.hidden)n++});document.querySelector('#empty').hidden=n!==0});
 let dir={};document.querySelectorAll('.inst-table [data-sort-key]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.sortKey,num=b.hasAttribute('data-numeric');dir[i]=dir[i]===-1?1:-1;const rows=[...body.rows];rows.sort((a,c)=>{let x=i?a.cells[i].dataset.sort:a.dataset.search,y=i?c.cells[i].dataset.sort:c.dataset.search;if(num){x=+x;y=+y}return (x<y?-1:x>y?1:0)*dir[i]});rows.forEach(r=>body.appendChild(r));document.querySelectorAll('.inst-table [data-sort-key]').forEach(x=>x.removeAttribute('aria-sort'));b.setAttribute('aria-sort',dir[i]===1?'ascending':'descending')}))})();</script>"""
 
-# 40px monogram slot, like the publisher and GP logo circles in 브리프·GP rows.
+# Short label inside the 40px logo circle when no stored symbol reads well.
 INSTITUTION_MARKS = {
     'kgrowth': '성장', 'ibk': 'IBK', 'kdb': 'KDB', 'kexim': '수은', 'koreapost': '우본', 'pck_pension': '총회',
     'ktcu': '교공', 'kfinco': '전문', 'cu': '신협', 'kamco': '캠코', 'sema': '과기', 'kbiz': '중기', 'mmaa': '군공',
@@ -380,13 +376,8 @@ INSTITUTION_LOGOS = _load_logos()
 def logo_css(html_body):
     """Background-image rules for the institution logos a page actually shows."""
     used = sorted(set(re.findall(r'data-logo="([a-z0-9_]+)"', html_body)))
-    return ''.join(f'.lp-sample .lp-mark.has-logo[data-logo="{code}"]{{background-image:url({INSTITUTION_LOGOS[code]})}}'
+    return ''.join(f'.lp-sample .lp-logo-img[data-logo="{code}"]{{background-image:url({INSTITUTION_LOGOS[code]})}}'
                    for code in used if code in INSTITUTION_LOGOS)
-
-
-# Tint close to each institution's own colour where it has a well-known one
-# (identity_marks palette: 1 blue, 2 teal, 3 green, 4 amber, 5 red, 6 violet, 7 slate, 8 cyan).
-INSTITUTION_TONES = {'koreapost': 5, 'kdb': 1, 'ibk': 1, 'kexim': 8, 'kgrowth': 2, 'nps': 1, 'kfcc': 1, 'kamco': 8}
 
 
 def institution_mark(institution_id, name):
@@ -426,8 +417,15 @@ def institution_title_names(institution_id, name):
     return [name, profile.get('lp_name', ''), *[a for a in aliases if re.search(r'[가-힣]{3,}', a)]]
 
 
-def institution_header_html(institution_id, title, summary):
-    """Institution page header: tile, name, type, counts and official links."""
+def figures_html(figures, cls=''):
+    """Shared figures block (kpef-figures): label above, number below. Empty values are left out."""
+    items = ''.join(f'<div class="kpef-figure"><dt>{h(label)}</dt><dd>{value}</dd></div>' for label, value in figures if value)
+    classes = ' '.join(['kpef-figures'] + ([cls] if cls else []))
+    return f'<dl class="{classes}">{items}</dl>' if items else ''
+
+
+def institution_header_html(institution_id, title, figures):
+    """Institution page header: logo circle, type, shared detail title, official links and figures."""
     profile = INSTITUTION_PROFILES.get(institution_id, {})
     kind = LP_TYPE_LABELS.get(profile.get('lp_type', ''), '')
     links = []
@@ -435,22 +433,20 @@ def institution_header_html(institution_id, title, summary):
         url = profile.get(key, '')
         if url.startswith('https://') or url.startswith('http://'):
             links.append(f'<a href="{h(url)}" target="_blank" rel="noopener noreferrer">{label} ↗</a>')
-    tile = institution_mark_html(institution_id, title).replace('class="lp-mark', 'class="lp-mark lp-mark-large', 1)
-    return (f'<header class="institution-header">{tile}<div class="institution-heading">'
-            + (f'<span class="institution-kind">{h(kind)}</span>' if kind else '')
-            + f'<h1>{h(title)}</h1><p>{summary}</p>'
+    return (f'<header class="institution-header">{institution_mark_html(institution_id, title)}<div class="institution-heading">'
+            + (f'<p class="kpef-detail-sub institution-kind">{h(kind)}</p>' if kind else '')
+            + f'<h1 class="kpef-detail-title">{h(title)}</h1>'
             + (f'<div class="institution-links">{"".join(links)}</div>' if links else '')
-            + '</div></header>')
+            + '</div>' + figures_html(figures, 'institution-figures') + '</header>')
 
 
 def institution_mark_html(institution_id, name):
-    """40px identity tile shared with GP: symbol logo when one reads well, else a tinted label."""
+    """The shared 40px logo circle: the stored symbol, else the short name in the same circle."""
     label = institution_mark(institution_id, name)
-    tone = INSTITUTION_TONES.get(institution_id) or mark_tone(str(institution_id or name))
     if institution_id in INSTITUTION_LOGOS:
-        return (f'<span class="lp-mark has-logo" data-logo="{h(institution_id)}" data-tone="{tone}" '
-                f'data-label-length="{len(label)}" aria-hidden="true"><span>{h(label)}</span></span>')
-    return f'<span class="lp-mark" data-tone="{tone}" data-label-length="{len(label)}" aria-hidden="true"><span>{h(label)}</span></span>'
+        return (f'<span class="kpef-logo" aria-hidden="true"><i class="lp-logo-img" data-logo="{h(institution_id)}"></i>'
+                f'<span class="kpef-logo-mono">{h(label)}</span></span>')
+    return f'<span class="kpef-logo mono" aria-hidden="true"><span class="kpef-logo-mono">{h(label)}</span></span>'
 
 
 def service_header(path=None):
@@ -481,15 +477,10 @@ def shell(title, body, as_of, description='', path=None):
     meta = (f'<meta name="description" content="{h(description)}"><meta property="og:type" content="website">'
             f'<meta property="og:title" content="{h(title)} · LP"><meta property="og:description" content="{h(description)}">'
             + (f'<link rel="canonical" href="{h(lp_url)}/{h(path)}"><meta property="og:url" content="{h(lp_url)}/{h(path)}">' if path is not None else ''))
-    return f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>{h(title)} · LP</title>{meta}<link rel="stylesheet" href="/assets/service.css"><style>{CSS}\n{sample_css}\n{MARK_CSS}{LOGO_TILE_CSS}{logo_css(body)}</style></head><body class="lp-sample"><main>{service_header(path)}{body}</main><nav class="bottom-nav" aria-label="하단 메뉴"><a href="{newsletter_url}/"><span aria-hidden="true" class="nav-dot nav-icon-brief"></span><strong>브리프</strong></a><a class="active" aria-current="page" href="index.html"><span aria-hidden="true" class="nav-dot nav-icon-lp"></span><strong>LP</strong></a><a href="{gp_url}/"><span aria-hidden="true" class="nav-dot nav-icon-gp"></span><strong>GP</strong></a></nav></body></html>'
+    return f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>{h(title)} · LP</title>{meta}<link rel="stylesheet" href="/assets/service.css"><style>{CSS}\n{sample_css}\n{logo_css(body)}</style></head><body class="lp-sample"><main>{service_header(path)}{body}</main><nav class="bottom-nav" aria-label="하단 메뉴"><a href="{newsletter_url}/"><span aria-hidden="true" class="nav-dot nav-icon-brief"></span><strong>브리프</strong></a><a class="active" aria-current="page" href="index.html"><span aria-hidden="true" class="nav-dot nav-icon-lp"></span><strong>LP</strong></a><a href="{gp_url}/"><span aria-hidden="true" class="nav-dot nav-icon-gp"></span><strong>GP</strong></a></nav></body></html>'
 
 NEW_NOTICE_DAYS = 7
 RECENT_NOTICE_DAYS = 60
-LOGO_TILE_CSS = ('.lp-sample .lp-mark.has-logo[data-logo]{background-color:#fff;background-repeat:no-repeat;'
-                 'background-position:center;background-size:72%}')
-MARK_CSS = (mark_css('.lp-mark', scope='.lp-sample') + mark_css('.lp-mark-large', size=56, radius=14, scope='.lp-sample')
-            + '.lp-sample .lp-mark-large{font-size:17px}.lp-sample .lp-mark-large[data-label-length="3"],'
-            '.lp-sample .lp-mark-large[data-label-length="4"]{font-size:14px}')
 PUBLIC_NOTICE_CONTEXT_VERSION = 'lp-public-notice-context-v1'
 
 
@@ -655,10 +646,10 @@ def build(data, out, gp_profiles=None):
         fresh = (f'<span class="program-new" data-lp-new-until="{h(new_until)}">새 공고</span>'
                  if status not in RESULT_STATUSES and status != '공고' and new_until > str(as_of)[:10] else '')
         amount = list_amount(p)
-        return f'<article class="program" data-phase="{board.phase(status)}" data-status="{h(status)}" data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"] + " " + " ".join(g["name"] for g in p.get("selected_gps") or []))}"><a class="program-link" href="program-{h(p["id"])}.html">{institution_mark_html(p["institution_id"], p["institution_name"])}<div class="program-body"><div class="program-top"><span class="program-institution">{h(p["institution_name"])}{" · PE·VC 공동" if p.get("mixed_scope") else " · 크레딧" if p.get("credit_scope") else ""}{fresh}</span><span data-phase="{board.phase(status)}" class="program-status{' open' if status == '접수 중' else ''}">{h(status)}</span></div><h2 class="program-title">{h(p["list_title"])}</h2><div class="program-bottom"><span>{h(amount)}</span><span>{h(timing)}{dday}</span></div></div></a></article>'
+        return f'<article class="program" data-phase="{board.phase(status)}" data-status="{h(status)}" data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"] + " " + " ".join(g["name"] for g in p.get("selected_gps") or []))}"><a class="program-link" href="program-{h(p["id"])}.html">{institution_mark_html(p["institution_id"], p["institution_name"])}<div class="program-body"><div class="program-top"><span class="program-institution">{h(p["institution_name"])}{" · PE·VC 공동" if p.get("mixed_scope") else " · 크레딧" if p.get("credit_scope") else ""}{fresh}</span><span data-phase="{board.phase(status)}" class="kpef-status program-status{' action' if status == '접수 중' else ''}">{h(status)}</span></div><h2 class="program-title">{h(p["list_title"])}</h2><div class="program-bottom"><span>{h(amount)}</span><span>{h(timing)}{dday}</span></div></div></a></article>'
     options = ''.join(f'<option value="{h(k)}">{h(v[0]["institution_name"])}</option>' for k,v in institutions.items())
     shown = {p['display_status'] for p in programs}
-    body = f'<header class="list-header"><p class="result-summary"><span id="count">{len(programs)}개 사업</span> · <a class="list-link" href="institution-directory.html">출자기관 {len(institutions)}곳</a></p></header><div class="controls index-controls"><input aria-label="사업 검색" placeholder="기관·사업·운용사 검색"><select aria-label="출자기관"><option value="">모든 기관</option>{options}</select></div>'
+    body = f'<header class="list-header"><p class="result-summary"><span id="count">{len(programs)}개 사업</span> · <a class="list-link" href="institution-directory.html">출자기관 {len(institutions)}곳</a></p></header><div class="controls index-controls"><label class="kpef-search"><input type="search" aria-label="사업 검색" placeholder="기관·사업·운용사 검색"></label><select aria-label="출자기관"><option value="">모든 기관</option>{options}</select></div>'
     body += f'<div class="board-bar">{board.phase_tabs(programs)}</div>'
     # Use the activity date readers see, including an actual deadline or press result.
     ordered = sorted(other, key=lambda p: (-date.fromisoformat(p['activity_date'][:10]).toordinal(), p['id']))
@@ -668,7 +659,7 @@ def build(data, out, gp_profiles=None):
                 ('지난 공고·결과', [p for p in ordered if p['activity_date'] < recent_cutoff]))
     for label, group in sections:
         if group:
-            body += f'<section class="program-section"><h2 class="section-title">{h(label)} <span>{len(group)}</span></h2>' + ''.join(row(p) for p in group) + '</section>'
+            body += f'<section class="program-section"><h2 class="section-title">{h(label)} <span class="section-count">{len(group)}</span></h2>' + ''.join(row(p) for p in group) + '</section>'
     body += '<p id="empty" hidden>조건에 맞는 사업이 없습니다.</p>'
     body += board.board_table(programs, list_amount, institution_mark_html) + board.BOARD_SCRIPT
     (out/'index.html').write_text(shell('출자사업',body,as_of,path=''))
@@ -846,7 +837,7 @@ def build(data, out, gp_profiles=None):
                 else:
                     selected_html = empty
                 body += (f'<tr data-program-id="{h(p["id"])}"><td><a class="history-program" href="{url}">{h(p["list_title"])}</a>'
-                         f'<div class="history-meta"><span data-phase="{board.phase(status)}" class="history-state{" open" if status == "접수 중" else ""}">'
+                         f'<div class="history-meta"><span data-phase="{board.phase(status)}" class="kpef-status history-state{" action" if status == "접수 중" else ""}">'
                          f'{h(status + timing)}</span>{scope}</div>'
                          f'<div class="history-date">{"<span> · </span>".join(dates)}</div>{strategy_html}</td>'
                          f'<td data-label="출자 예정액 · 리그">{amount_html}{league_html}</td>'
@@ -875,7 +866,11 @@ def build(data, out, gp_profiles=None):
         title=group[0]['institution_name']
         selected = selection_count(group)
         summary = f'출자사업 {len(group)}건' + (f' · 선정 운용사 {selected}곳' if selected else '')
-        body=f'<a class="back" href="institution-directory.html">← 출자기관</a>{institution_header_html(key, title, summary)}'
+        active = sum(board.phase(p['display_status']) in ('open', 'review') for p in group)
+        done = sum(board.phase(p['display_status']) == 'done' for p in group)
+        figures = [('출자사업', f'{len(group)}건'), ('진행 중', f'{active}건' if active else '—'),
+                   ('결과 발표', f'{done}건' if done else '—'), ('선정 운용사', f'{selected}곳' if selected else '—')]
+        body=f'<a class="back" href="institution-directory.html">← 출자기관</a>{institution_header_html(key, title, figures)}'
         body += institution_history(group)
         if selected:
             body += (f'<details class="institution-gps"><summary><h2>선정 운용사 <span>{selected}곳</span></h2>'
@@ -906,7 +901,7 @@ def build(data, out, gp_profiles=None):
                    for i, (label, n) in enumerate((('출자기관', False), ('출자사업', True), ('진행 중', True),
                                                    ('선정 운용사', True), ('수록 연도', False), ('최근 공고·결과', False))))
     body = (f'<header class="list-header"><p class="result-summary">출자기관 {len(directory)}곳 · 출자사업 {len(programs)}건</p></header>'
-            '<div class="controls inst-controls"><input type="search" aria-label="출자기관 검색" placeholder="출자기관 검색"></div>'
+            '<div class="controls inst-controls"><label class="kpef-search"><input type="search" aria-label="출자기관 검색" placeholder="출자기관 검색"></label></div>'
             f'<table class="inst-table"><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table>'
             '<p id="empty" hidden>조건에 맞는 출자기관이 없습니다.</p>' + DIRECTORY_SCRIPT)
     (out/'institution-directory.html').write_text(shell('출자기관', body, as_of, description='기관전용 사모펀드 출자사업을 공고한 출자기관 목록입니다.', path='institution-directory.html'))
@@ -923,8 +918,8 @@ def build(data, out, gp_profiles=None):
         profile = gp_profile_url(gp, profile_index) or next((u for u in (gp_profile_url(g, profile_index) for _, g in merged) if u), None)
         profile_link = f'<p><a class="gp-profile-link" href="{h(profile)}">GP 프로필 보기 →</a></p>' if profile else ''
         institutions_hit = len({p['institution_id'] for p, _ in merged})
-        body = (f'<a class="back" href="institution-gp-matrix.html">← 운용사</a><header><div class="eyebrow">운용사 · 출자사업 선정 이력</div>'
-                f'<h1>{h(gp["name"])}</h1><p>공식 선정 {len(merged)}건 · 출자기관 {institutions_hit}곳</p>{profile_link}</header>'
+        body = (f'<a class="back" href="institution-gp-matrix.html">← 운용사</a><header class="page-header"><p class="kpef-detail-sub">운용사 · 출자사업 선정 이력</p>'
+                f'<h1 class="kpef-detail-title">{h(gp["name"])}</h1><p class="kpef-detail-sub">공식 선정 {len(merged)}건 · 출자기관 {institutions_hit}곳</p>{profile_link}</header>'
                 + board.gp_history_table(merged, institution_mark_html)
                 + '<p class="muted">공식 선정 결과 원문 기준입니다. 보도 기준 명단은 포함하지 않습니다.</p>')
         (out/f'selected-gp-{key}.html').write_text(shell(gp['name'],body,as_of,description=f"{gp['name']}의 출자사업 선정 이력 {len(merged)}건.",path=f'selected-gp-{key}.html'))

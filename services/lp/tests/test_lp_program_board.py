@@ -58,7 +58,7 @@ class BoardTests(unittest.TestCase):
         self.assertIn('href="institution-gp-matrix.html">← 운용사', gp_page)
         self.assertIn('aria-current="page">운용사', gp_page)
         self.assertIn("URLSearchParams(location.search)", index)
-        self.assertIn('data-phase="done" class="badge">선정 완료', pages['program-a-2025-1.html'])
+        self.assertIn('data-phase="done" class="kpef-status">선정 완료', pages['program-a-2025-1.html'])
 
     def test_gp_commitment_label_uses_only_stated_amounts(self):
         p = {'gp_tracks': {'가': '중형', '나': '소형'},

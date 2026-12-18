@@ -1,14 +1,4 @@
 {
-  "services/lp/src/lp_program_service.py": {
-    ".bottom-nav": 4
-  },
-  "services/lp/src/lp_sample.css": {
-    ".app-header": 4,
-    ".bottom-nav": 4,
-    ".brief-section-tab": 1,
-    ".result-summary": 1,
-    ".section-title": 2
-  },
   "services/gp/src/gp_service_pages.py": {
     "--accent": 2,
     "--bg": 2,

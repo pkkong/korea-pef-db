@@ -9,6 +9,9 @@ from html import escape
 import re
 
 PHASES = (('all', '전체'), ('open', '접수 중'), ('review', '심사 중'), ('done', '결과 발표'))
+# Names shown in a table cell. A long roster made one row as tall as ten rows
+# (IBK 생산적금융 2026-12); the full list stays on the program page and in search.
+BOARD_GP_NAMES = 3
 _REVIEW = ('접수 마감', '접수 결과', '1차 심사 결과', '우선협상대상자')
 _DONE = ('선정 완료', '결과 보도', '선정 없음')
 
@@ -96,12 +99,17 @@ def board_table(programs, amount, mark_html):
             names = ''.join(
                 f'<li><a href="selected-gp-{h(g["page_key"])}.html">{h(g["name"])}</a>'
                 + (f'<small>{h(tracks[g["name"]])}</small>' if tracks.get(g['name']) else '') + '</li>'
-                for g in selected)
+                for g in selected[:BOARD_GP_NAMES])
+            if len(selected) > BOARD_GP_NAMES:
+                names += (f'<li class="board-more"><a href="program-{h(p["id"])}.html#selection">'
+                          f'외 {len(selected) - BOARD_GP_NAMES}곳</a></li>')
             gps = f'<ul class="board-gps">{names}</ul>'
             count = f'{len(selected)}곳' + (f'<small>예정 {h(planned)}</small>' if planned else '')
             count_sort = len(selected)
         elif reported and reported.get('managers'):
-            names = ''.join(f'<li>{h(name)}</li>' for name in reported['managers'])
+            names = ''.join(f'<li>{h(name)}</li>' for name in reported['managers'][:BOARD_GP_NAMES])
+            if len(reported['managers']) > BOARD_GP_NAMES:
+                names += f'<li class="board-more">외 {len(reported["managers"]) - BOARD_GP_NAMES}곳</li>'
             gps = f'<ul class="board-gps reported">{names}</ul><small class="board-reported">보도 기준</small>'
             count = f'{len(reported["managers"])}곳<small>보도 기준</small>'
             count_sort = len(reported['managers'])
@@ -125,7 +133,7 @@ def board_table(programs, amount, mark_html):
             f'<tr class="board-row" data-phase="{phase(status)}" data-status="{h(status)}" '
             f'data-institution="{h(p["institution_id"])}" data-search="{h(p["title"] + " " + p["list_title"] + " " + p["institution_name"] + " " + " ".join(g["name"] for g in selected))}">'
             + _cell(title, p['list_title'], cls='board-first')
-            + _cell(f'<span class="board-status {phase(status)}">{h(status)}</span>', status, '상태')
+            + _cell(f'<span class="kpef-status board-status{" action" if status == "접수 중" else ""}">{h(status)}</span>', status, '상태')
             + _cell(_dot(announced), announced, '공고')
             + _cell(_dot(deadline), deadline, '마감')
             + _cell(_dot(result), result, '결과')
@@ -190,22 +198,22 @@ def phase_tabs(programs):
     for p in programs:
         counts[phase(p['display_status'])] += 1
     counts['all'] = len(programs)
-    return ('<div class="board-phases" role="tablist" aria-label="진행 단계">'
-            + ''.join(f'<button type="button" role="tab" data-phase="{key}" aria-selected="{"true" if key == "all" else "false"}">'
+    return ('<div class="kpef-chips board-phases" role="group" aria-label="진행 단계">'
+            + ''.join(f'<button type="button" class="kpef-chip" data-phase="{key}" aria-pressed="{"true" if key == "all" else "false"}">'
                       f'{label} <span>{counts[key]}</span></button>' for key, label in PHASES)
-            + '</div><div class="board-views" role="group" aria-label="보기 방식">'
-              '<button type="button" data-view="list" aria-pressed="true">목록</button>'
-              '<button type="button" data-view="table" aria-pressed="false">표</button></div>')
+            + '</div><div class="kpef-chips board-views" role="group" aria-label="보기 방식">'
+              '<button type="button" class="kpef-chip" data-view="list" aria-pressed="true">목록</button>'
+              '<button type="button" class="kpef-chip" data-view="table" aria-pressed="false">표</button></div>')
 
 
 BOARD_SCRIPT = '''<script>(function(){const q=document.querySelector('.controls input'),inst=document.querySelector('.controls select');let ph='all';const wrap=document.querySelector('.board-wrap'),lists=document.querySelectorAll('.program-section');
 function setView(v){const t=v==='table';wrap.hidden=!t;lists.forEach(e=>e.classList.toggle('board-off',t));document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===v)));try{localStorage.setItem('lp-view',v)}catch(e){}}
 function match(r){return (r.textContent+' '+(r.dataset.search||'')).toLowerCase().includes(q.value.toLowerCase())&&(!inst.value||r.dataset.institution===inst.value)&&(ph==='all'||r.dataset.phase===ph)}
 function run(){let n=0;document.querySelectorAll('.program').forEach(r=>{r.hidden=!match(r);if(!r.hidden)n++});document.querySelectorAll('.program-section').forEach(sec=>{const k=sec.querySelectorAll('.program:not([hidden])').length;sec.hidden=k===0;sec.querySelector('.section-title span').textContent=k});document.querySelectorAll('.board-row').forEach(r=>{r.hidden=!match(r)});document.querySelector('#count').textContent=n+'개 사업';document.querySelector('#empty').hidden=n!==0}
-const u=new URLSearchParams(location.search);if(u.get('q'))q.value=u.get('q');if(u.get('inst'))inst.value=u.get('inst');if(u.get('phase'))ph=u.get('phase');document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.phase===ph)));
+const u=new URLSearchParams(location.search);if(u.get('q'))q.value=u.get('q');if(u.get('inst'))inst.value=u.get('inst');if(u.get('phase'))ph=u.get('phase');document.querySelectorAll('.board-phases [data-phase]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.phase===ph)));
 function save(){const n=new URLSearchParams();if(q.value)n.set('q',q.value);if(inst.value)n.set('inst',inst.value);if(ph!=='all')n.set('phase',ph);const v=document.querySelector('[data-view][aria-pressed=true]');if(v&&!wrap.hidden)n.set('view','table');history.replaceState(null,'',location.pathname+(n.toString()?'?'+n:''))}
 q.addEventListener('input',()=>{run();save()});inst.addEventListener('change',()=>{run();save()});
-document.querySelectorAll('[data-phase][role=tab]').forEach(b=>b.addEventListener('click',()=>{ph=b.dataset.phase;document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));run();save()}));
+document.querySelectorAll('.board-phases [data-phase]').forEach(b=>b.addEventListener('click',()=>{ph=b.dataset.phase;document.querySelectorAll('.board-phases [data-phase]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));run();save()}));
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{setView(b.dataset.view);save()}));
 let dir={};document.querySelectorAll('[data-sort-key]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.sortKey,num=b.hasAttribute('data-numeric'),body=document.querySelector('.board-table tbody');dir[i]=dir[i]===-1?1:-1;const rows=[...body.rows];rows.sort((a,c)=>{let x=a.cells[i].dataset.sort||'',y=c.cells[i].dataset.sort||'';if(!x&&y)return 1;if(x&&!y)return -1;if(num&&!/-/.test(x+y)){x=+x;y=+y}return (x<y?-1:x>y?1:0)*dir[i]});rows.forEach(r=>body.appendChild(r));document.querySelectorAll('[data-sort-key]').forEach(x=>x.removeAttribute('aria-sort'));b.setAttribute('aria-sort',dir[i]===1?'ascending':'descending')}));
 let v=u.get('view')||null;if(!v){try{v=localStorage.getItem('lp-view')}catch(e){}}if(window.matchMedia('(max-width:600px)').matches){wrap.hidden=true;lists.forEach(e=>e.classList.remove('board-off'))}else{setView(v||(window.matchMedia('(min-width:900px)').matches?'table':'list'))}run()})();</script>'''
@@ -243,10 +251,10 @@ def gp_matrix(groups, as_of):
         search = gp['name'] + ' ' + ' '.join(name for _, name in by_lp)
         rows.append(f'<tr data-search="{h(search)}"><th scope="row" class="matrix-gp"><a href="selected-gp-{h(gp["page_key"])}.html">{h(gp["name"])}</a></th>'
                     f'<td class="matrix-total">{total}</td>{cells}</tr>')
-    chips = ''.join(f'<button type="button" data-year="{h(y)}" aria-pressed="false">{h(y)}</button>' for y in years)
+    chips = ''.join(f'<button type="button" class="kpef-chip" data-year="{h(y)}" aria-pressed="false">{h(y)}</button>' for y in years)
     body = (f'<header class="list-header"><p class="result-summary">공식 선정 운용사 <span id="count">{len(groups)}</span>곳 · 출자기관 {len(columns)}곳</p></header>'
-            '<div class="controls"><input aria-label="운용사·기관 검색" placeholder="운용사·기관 검색"></div>'
-            f'<div class="board-phases matrix-years" aria-label="모집 공고 연도"><button type="button" data-year="" aria-pressed="true">전체</button>{chips}</div>'
+            '<div class="controls"><label class="kpef-search"><input type="search" aria-label="운용사·기관 검색" placeholder="운용사·기관 검색"></label></div>'
+            f'<div class="kpef-chips matrix-years" role="group" aria-label="모집 공고 연도"><button type="button" class="kpef-chip" data-year="" aria-pressed="true">전체</button>{chips}</div>'
             '<p class="matrix-note">칸의 숫자는 선정된 출자사업의 모집 공고 연도입니다. 누르면 해당 사업으로 이동합니다. 공식 선정 결과만 셉니다.</p>'
             f'<div class="matrix-wrap"><table class="matrix-table"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
             '<p id="empty" hidden>조건에 맞는 운용사가 없습니다.</p>'
@@ -257,15 +265,10 @@ q.addEventListener('input',run);document.querySelectorAll('.matrix-years button'
 
 
 BOARD_CSS = '''
-.lp-sample .index-controls{grid-template-columns:minmax(0,1fr) 200px}
-.lp-sample .board-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 12px}
-.lp-sample .board-phases,.lp-sample .board-views{display:flex;gap:6px;flex-shrink:0}
+.lp-sample .board-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 12px}
+.lp-sample .board-phases,.lp-sample .board-views{margin:0;flex-wrap:nowrap;flex-shrink:0}
 .lp-sample .board-bar .board-phases{overflow-x:auto;scrollbar-width:none;flex-shrink:1;min-width:0}.lp-sample .board-bar .board-phases::-webkit-scrollbar{display:none}
-.lp-sample .board-phases button,.lp-sample .board-views button{white-space:nowrap}
-.lp-sample .board-phases button,.lp-sample .board-views button{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--separator);background:#fff;color:var(--secondary);border-radius:999px;padding:5px 12px;cursor:pointer}
-.lp-sample .board-phases button span{color:var(--tertiary);font-weight:600;margin-left:2px}
-.lp-sample .board-phases [aria-selected=true],.lp-sample .board-phases [aria-pressed=true],.lp-sample .board-views [aria-pressed=true]{background:var(--text);border-color:var(--text);color:#fff}
-.lp-sample .board-phases [aria-selected=true] span,.lp-sample .board-phases [aria-pressed=true] span{color:#d4d4d4}
+.lp-sample .board-phases button span{color:var(--tertiary);margin-left:2px}
 .lp-sample .board-off{display:none}
 .lp-sample .board-wrap,.lp-sample .matrix-wrap{overflow:auto;border-top:1px solid var(--separator);max-height:calc(100vh - 190px);margin-bottom:24px}
 .lp-sample .board-wrap{width:min(1320px,calc(100vw - 32px));margin-left:calc(50% - min(660px,50vw - 16px))}
@@ -273,31 +276,28 @@ BOARD_CSS = '''
 .lp-sample table.board-table{min-width:1180px;width:100%}.lp-sample table.matrix-table{width:auto;min-width:0}
 .lp-sample .board-table td[data-label="출자 예정액"],.lp-sample .board-table td[data-label="결성 목표"]{white-space:normal;min-width:96px;max-width:170px}
 .lp-sample .board-table th,.lp-sample .matrix-table thead th{position:sticky;top:0;z-index:2;background:#fff;font-size:12px;font-weight:600;color:var(--secondary);padding:10px 8px;border-bottom:1px solid var(--strong-border,#d4d4d4);white-space:nowrap}
-.lp-sample .board-table th button{all:unset;cursor:pointer}.lp-sample .board-table th button:after{content:" ↕";color:var(--tertiary)}
-.lp-sample .board-table th[aria-sort] button:after,.lp-sample .board-table button[aria-sort]:after{content:""}
+.lp-sample .board-table th button{all:unset;cursor:pointer}.lp-sample .board-table th button[aria-sort=ascending]:after{content:" ↑"}.lp-sample .board-table th button[aria-sort=descending]:after{content:" ↓"}
 .lp-sample .board-table td,.lp-sample .matrix-table td,.lp-sample .matrix-table tbody th{font-size:13px;padding:10px 8px;border-bottom:1px solid var(--separator);vertical-align:top;white-space:nowrap}
 .lp-sample .board-table td small,.lp-sample .board-table td .board-scope{display:block;font-size:11px;color:var(--tertiary)}
 .lp-sample .board-first{position:sticky;left:0;z-index:1;background:#fff;min-width:280px;max-width:340px;white-space:normal!important}
 .lp-sample .board-table thead th:first-child,.lp-sample .matrix-table thead th:first-child{left:0;z-index:3}
-.lp-sample .board-program{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px}
-.lp-sample .board-program .lp-mark{width:28px;height:28px;font-size:9px}
+.lp-sample .board-program{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px}
 .lp-sample .board-institution{display:block;font-size:11.5px;color:var(--secondary);text-decoration:none}
 .lp-sample .board-title{display:block;font-weight:600;font-size:13.5px;line-height:1.38;text-decoration:none;color:var(--text)}
 .lp-sample .board-title:hover,.lp-sample .board-gps a:hover,.lp-sample .matrix-table a:hover{text-decoration:underline}
-.lp-sample .board-status{font-size:12px;font-weight:600;color:var(--secondary)}.lp-sample .board-status:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:2px;background:#c8c8cc}
-.lp-sample .board-status.open{color:#c4322a}.lp-sample .board-status.open:before{background:#c4322a}.lp-sample .board-status.review:before{background:#d08a1a}.lp-sample .board-status.done:before{background:#2f7d4f}
 .lp-sample .board-num b{font-weight:600}.lp-sample .board-num small{white-space:normal}
 .lp-sample .board-num{text-align:right;font-variant-numeric:tabular-nums}
 .lp-sample .board-gps{list-style:none;margin:0;padding:0;white-space:normal;min-width:180px}.lp-sample .board-gps li{line-height:1.45}
 .lp-sample .board-gps a{text-decoration:none;color:var(--text)}.lp-sample .board-gps small{display:inline!important;margin-left:4px}
-.lp-sample .board-gps.reported li{color:var(--secondary)}
+.lp-sample .board-gps.reported li{color:var(--secondary)}.lp-sample .board-gps .board-more,.lp-sample .board-gps .board-more a{color:var(--secondary);font-size:12px}
 .lp-sample .board-source{font-size:12.5px;color:var(--secondary);text-decoration:none}.lp-sample .board-source:hover{text-decoration:underline}.lp-sample .board-none{font-size:12.5px;color:var(--secondary)}
 .lp-sample .matrix-gp{position:sticky;left:0;z-index:1;background:#fff;text-align:left!important;min-width:170px}.lp-sample .matrix-table thead th:not(.matrix-gp){min-width:64px;max-width:96px;white-space:normal;word-break:keep-all;line-height:1.3}
 .lp-sample .matrix-table thead th{text-align:center}.lp-sample .matrix-table thead th a{text-decoration:none;color:var(--secondary)}
 .lp-sample .matrix-table tbody th a{text-decoration:none;font-weight:600;color:var(--text)}
 .lp-sample .matrix-table td{text-align:center}.lp-sample .matrix-table td a{display:inline-block;min-width:24px;margin:1px;padding:1px 4px;border-radius:4px;background:var(--surface-muted,#f7f7f8);font-size:12px;font-weight:600;text-decoration:none;color:var(--text)}
-.lp-sample .matrix-total{font-weight:700;text-align:center}
+.lp-sample .matrix-total{font-weight:600;text-align:center}
 .lp-sample .matrix-note{font-size:12px;color:var(--secondary);margin:10px 0}
-.lp-sample .matrix-years{margin:0 0 4px}
-@media(max-width:600px){.lp-sample .board-views{display:none}.lp-sample .board-phases button{padding:5px 10px;font-size:12.5px}.lp-sample .index-controls{grid-template-columns:minmax(0,1fr) 128px}.lp-sample .index-controls input{grid-column:auto}.lp-sample .board-first{min-width:200px;max-width:220px}.lp-sample .board-wrap,.lp-sample .matrix-wrap{max-height:none;width:100vw;margin-left:-14px}.lp-sample table.board-table{min-width:980px}}
+.lp-sample .matrix-years{margin:10px 0 4px}
+.lp-sample .index-controls select{flex:0 0 200px;min-width:0}
+@media(max-width:600px){.lp-sample .board-views{display:none}.lp-sample .index-controls select{flex-basis:128px}.lp-sample .board-first{min-width:200px;max-width:220px}.lp-sample .board-wrap,.lp-sample .matrix-wrap{max-height:none;width:100vw;margin-left:-14px}.lp-sample table.board-table{min-width:980px}}
 '''

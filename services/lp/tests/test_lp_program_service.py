@@ -87,14 +87,17 @@ class ProgramListPresentation(unittest.TestCase):
         self.assertLess(index.index('program-open.html'), index.index('program-recent.html'))
         self.assertIn('2023.08.14 마감', index)
         self.assertIn('11.16 마감<span class="program-dday" data-lp-dday="2026-11-16">', index)
-        self.assertIn('<span data-phase="open" class="program-status open">접수 중', index)
+        self.assertIn('<span data-phase="open" class="kpef-status program-status action">접수 중', index)
+        # Status is text: only 접수 중 takes the action colour; no coloured dots.
+        self.assertIn('class="kpef-status program-status">', index)
+        self.assertNotIn('border-radius:50%;margin-right', index)
         self.assertNotIn('서류심사 결과</', index); self.assertNotIn('선정 결과 발표', index)
         # Phase tabs replace the old status dropdown: 접수 중·심사 중·결과 발표 counts.
         self.assertNotIn('aria-label="진행 상태"', index)
-        self.assertIn('data-phase="open" aria-selected="false">접수 중 <span>1</span>', index)
-        self.assertIn('data-phase="review" aria-selected="false">심사 중 <span>2</span>', index)
-        self.assertIn('data-phase="done" aria-selected="false">결과 발표 <span>1</span>', index)
-        self.assertIn('class="badge">1차 심사 결과<', pages['program-recent.html'])
+        self.assertIn('class="kpef-chip" data-phase="open" aria-pressed="false">접수 중 <span>1</span>', index)
+        self.assertIn('class="kpef-chip" data-phase="review" aria-pressed="false">심사 중 <span>2</span>', index)
+        self.assertIn('class="kpef-chip" data-phase="done" aria-pressed="false">결과 발표 <span>1</span>', index)
+        self.assertIn('class="kpef-status">1차 심사 결과<', pages['program-recent.html'])
 
     def test_one_institution_name_and_unallocated_total_hidden(self):
         pages = self.render([
@@ -106,7 +109,7 @@ class ProgramListPresentation(unittest.TestCase):
         self.assertNotIn('대한예수교장로회', index)
         self.assertNotIn('대한예수교장로회', pages['program-y.html'])
         self.assertNotIn('PE 배정 미확인', index)
-        self.assertIn('<h1>총회연금재단</h1>', pages['institution-pck.html'])
+        self.assertIn('<h1 class="kpef-detail-title">총회연금재단</h1>', pages['institution-pck.html'])
 
     def selected(self, pid, inst, name, gp_name, key, master=None, event='2026-09-01'):
         p = self.program(pid, '선정 완료', inst, name, '2026-08-01', event=event)
@@ -124,7 +127,7 @@ class ProgramListPresentation(unittest.TestCase):
         index = pages['index.html']
         self.assertIn('>같은 공고 · 6월 공고<', index); self.assertIn('>같은 공고 · 9월 공고<', index)
         self.assertIn('>2026년 군인공제회 PE<', index)
-        self.assertIn('<h1>2026년 군인공제회 PE</h1><p class="source-title">공고명 [사업공고]', pages['program-c.html'])
+        self.assertIn('<h1 class="kpef-detail-title">2026년 군인공제회 PE</h1><p class="source-title">공고명 [사업공고]', pages['program-c.html'])
         self.assertIn('<title>2026년 군인공제회 PE · LP</title>', pages['program-c.html'])
 
     def test_institution_directory_and_merged_manager_history(self):
@@ -205,7 +208,7 @@ class ProgramListPresentation(unittest.TestCase):
         p['credit_strategy'] = {'text': 'Credit·Distressed 펀드', 'source_url': 'https://example.org/a'}
         pages = self.render([p])
         self.assertIn('K · 크레딧', pages['index.html'])
-        self.assertIn('<span class="badge">크레딧</span>', pages['program-cr.html'])
+        self.assertIn('<span class="program-scope">크레딧</span>', pages['program-cr.html'])
         self.assertIn('Credit·Distressed 펀드', pages['program-cr.html'])
         self.assertIn('<span class="history-scope">크레딧</span>', pages['institution-k.html'])
         self.assertNotIn('공고 기준 PE 출자 예정', pages['institution-k.html'])
@@ -231,7 +234,7 @@ class ProgramListPresentation(unittest.TestCase):
         pages = self.render([p])
 
         self.assertIn(title, pages['index.html'])
-        self.assertIn(f'<h1>{title}</h1>', pages['program-reopened.html'])
+        self.assertIn(f'<h1 class="kpef-detail-title">{title}</h1>', pages['program-reopened.html'])
         self.assertIn(f'<p class="source-title">공고명 {original}</p>', pages['program-reopened.html'])
         self.assertEqual(p['title'], original)
 
@@ -259,7 +262,7 @@ class ProgramListPresentation(unittest.TestCase):
         pages = self.render([old, fresh, result])
         index = pages['index.html']
         self.assertIn('data-status="공고"', index); self.assertIn('data-status="모집 공고"', index)
-        self.assertIn('class="badge">공고<', pages['program-old.html'])
+        self.assertIn('class="kpef-status">공고<', pages['program-old.html'])
         self.assertIn('11.04 결과 발표', index)
 
 
@@ -625,7 +628,7 @@ class DeadlineCalendarAndNewNotice(unittest.TestCase):
 
 
 class InstitutionTiles(unittest.TestCase):
-    """Institutions get the GP-style tile: symbol logo or a tinted short label, never a squeezed wordmark."""
+    """Institutions get the shared 40px logo circle: the stored symbol, else the short name in the same circle."""
     program = ProgramListPresentation.program
 
     def test_tiles(self):
@@ -637,19 +640,21 @@ class InstitutionTiles(unittest.TestCase):
             index = (Path(folder) / 'index.html').read_text()
             directory = (Path(folder) / 'institution-directory.html').read_text()
         # Logos are stored in the repository and embedded once per page as CSS (no hotlinking).
-        self.assertIn('class="lp-mark has-logo" data-logo="kdb" data-tone="1"', index)
-        self.assertIn('.lp-mark.has-logo[data-logo="kdb"]{background-image:url(data:image/png;base64,', index)
+        self.assertIn('<span class="kpef-logo" aria-hidden="true"><i class="lp-logo-img" data-logo="kdb"></i>', index)
+        self.assertIn('.lp-logo-img[data-logo="kdb"]{background-image:url(data:image/png;base64,', index)
         self.assertEqual(index.count('[data-logo="kdb"]{background-image'), 1)
         self.assertNotIn('kdb.co.kr', index)
-        self.assertIn('class="lp-mark has-logo" data-logo="koreapost" data-tone="5" data-label-length="2" aria-hidden="true"><span>우본</span>', index)
-        self.assertIn('.lp-sample .lp-mark{', index)
-        self.assertIn('<span>우본</span>', directory)
+        self.assertIn('data-logo="koreapost"></i><span class="kpef-logo-mono">우본</span></span>', index)
+        # No square tiles or colour tints: the circle comes from the shared sheet.
+        self.assertNotIn('lp-mark', index)
+        self.assertNotIn('data-tone', index)
+        self.assertIn('<span class="kpef-logo-mono">우본</span>', directory)
 
     def test_institution_without_a_stored_logo_gets_a_lettered_tile(self):
         with tempfile.TemporaryDirectory() as folder:
             build({'as_of': '2026-11-13', 'programs': [self.program('a', '접수 중', 'kexim_test', '시험기관', '2026-11-30')]}, Path(folder))
             index = (Path(folder) / 'index.html').read_text()
-        self.assertIn('class="lp-mark" data-tone=', index)
+        self.assertIn('<span class="kpef-logo mono" aria-hidden="true"><span class="kpef-logo-mono">시험</span></span>', index)
         self.assertNotIn('background-image:url(data:', index)
 
     def test_every_stored_logo_is_a_small_square_png(self):
@@ -670,11 +675,13 @@ class InstitutionTiles(unittest.TestCase):
             ]}, Path(folder))
             page = (Path(folder) / 'institution-koreapost.html').read_text()
             unknown = (Path(folder) / 'institution-unknown_lp.html').read_text()
-        self.assertIn('class="lp-mark lp-mark-large has-logo" data-logo="koreapost"', page)
-        self.assertIn('<span class="institution-kind">공공기금</span><h1>우정사업본부</h1>', page)
+        self.assertIn('<header class="institution-header"><span class="kpef-logo" aria-hidden="true"><i class="lp-logo-img" data-logo="koreapost">', page)
+        self.assertIn('<p class="kpef-detail-sub institution-kind">공공기금</p><h1 class="kpef-detail-title">우정사업본부</h1>', page)
+        # Counts sit in the shared figures block, not in a sentence that repeats them.
+        self.assertIn('<div class="kpef-figure"><dt>출자사업</dt><dd>1건</dd></div><div class="kpef-figure"><dt>진행 중</dt><dd>1건</dd></div>', page)
         self.assertIn('href="https://www.koreapost.go.kr" target="_blank" rel="noopener noreferrer">공식 홈페이지 ↗</a>', page)
         # An institution missing from the master still gets a clean header without type or links.
-        self.assertIn('<div class="institution-heading"><h1>어느재단</h1>', unknown)
+        self.assertIn('<div class="institution-heading"><h1 class="kpef-detail-title">어느재단</h1>', unknown)
         self.assertNotIn('<div class="institution-links">', unknown)
 
 

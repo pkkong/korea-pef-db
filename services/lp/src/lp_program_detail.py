@@ -203,8 +203,9 @@ def render_detail_body(p, as_of=None):
     as_of = as_of or _today()
     selection_recorded = bool(p.get('selected_gps')) or any(e['type'] in ('최종 선정', '선정 결과') for e in p['events'])
     original = next((e['url'] for e in p['events'] if e['type']=='모집 공고'), p['events'][0]['url'])
+    status = p.get('display_status') or display_status(p['status'])
     original_title = f'<p class="source-title">공고명 {h(p["title"])}</p>' if clean_title(p['title']) != str(p['title']).strip() else ''
-    body = f'<a class="back" href="index.html">← 출자사업</a><header class="detail-header"><a class="institution" href="institution-{h(p["institution_id"])}.html">{h(p["institution_name"])}</a><h1>{h(p.get("public_title") or clean_title(p["title"]))}</h1>{original_title}<div class="detail-meta"><span data-phase="{status_phase(p.get("display_status") or display_status(p["status"]))}" class="badge">{h(p.get("display_status") or display_status(p["status"]))}</span>{"<span class=\"badge\">PE·VC 공동 모집</span>" if p.get("mixed_scope") else "<span class=\"badge\">크레딧</span>" if p.get("credit_scope") else ""}{link(original,"출자 공고 원문")}</div>{deadline_calendar_block(p, as_of)}</header>'
+    body = f'<a class="back" href="index.html">← 출자사업</a><header class="detail-header"><a class="kpef-detail-sub institution" href="institution-{h(p["institution_id"])}.html">{h(p["institution_name"])}</a><h1 class="kpef-detail-title">{h(p.get("public_title") or clean_title(p["title"]))}</h1>{original_title}<div class="detail-meta"><span data-phase="{status_phase(status)}" class="kpef-status{" action" if status == "접수 중" else ""}">{h(status)}</span>{"<span class=\"program-scope\">PE·VC 공동 모집</span>" if p.get("mixed_scope") else "<span class=\"program-scope\">크레딧</span>" if p.get("credit_scope") else ""}{link(original,"출자 공고 원문")}</div>{deadline_calendar_block(p, as_of)}</header>'
     if p.get('schedule_stages'):
         body += standardized_schedule(p['schedule_stages'], as_of, selection_recorded=selection_recorded,
                                       reported_result=p.get('reported_result'))
@@ -224,27 +225,27 @@ def render_detail_body(p, as_of=None):
         body += '</ol></section>'
     if p.get('linkage_note'):
         body += f'<p class="notice">{h(p["linkage_note"])}</p>'
-    body += '<section id="offering"><h2>모집 개요</h2><div class="facts">'
-    body += f'<div><small>투자 분야</small><strong>{h(p["asset_scope"])}</strong></div>'
+    body += '<section id="offering"><h2>모집 개요</h2><dl class="kpef-figures">'
+    body += f'<div class="kpef-figure"><dt>투자 분야</dt><dd>{h(p["asset_scope"])}</dd></div>'
     strategy = p.get('credit_strategy') or {}
     if strategy.get('text') and str(strategy.get('source_url') or '').startswith('https://'):
-        body += f'<div><small>크레딧 전략</small><strong>{h(strategy["text"])}</strong></div>'
+        body += f'<div class="kpef-figure"><dt>크레딧 전략</dt><dd>{h(strategy["text"])}</dd></div>'
     if p.get('commitment_label'):
-        body += f'<div><small>출자 예정액</small><strong>{h(p["commitment_label"])}</strong></div>'
+        body += f'<div class="kpef-figure"><dt>출자 예정액</dt><dd>{h(p["commitment_label"])}</dd></div>'
     if p.get('fund_target_label'):
         size_label = '결성 규모' if re.match(r'최소|[\d,]+억~', p['fund_target_label']) else '결성 목표'
-        body += f'<div><small>{size_label}</small><strong>{h(p["fund_target_label"])}</strong></div>'
+        body += f'<div class="kpef-figure"><dt>{size_label}</dt><dd>{h(p["fund_target_label"])}</dd></div>'
     if p.get('manager_count_label'):
-        body += f'<div><small>선정 예정</small><strong>{h(p["manager_count_label"])}</strong></div>'
+        body += f'<div class="kpef-figure"><dt>선정 예정</dt><dd>{h(p["manager_count_label"])}</dd></div>'
     if not p.get('segments') and p.get('per_fund_amount_krw'):
         amount = f'{p["per_fund_amount_krw"]/100000000:,.0f}억원'
         if p.get('per_fund_qualifier'):
             amount += ' ' + p['per_fund_qualifier']
-        body += f'<div><small>펀드당 출자액</small><strong>{h(amount)}</strong></div>'
+        body += f'<div class="kpef-figure"><dt>펀드당 출자액</dt><dd>{h(amount)}</dd></div>'
     elif not p.get('segments') and len(p.get('per_fund_range_krw') or []) == 2:
         low, high = p['per_fund_range_krw']
-        body += f'<div><small>펀드당 출자액</small><strong>{low/100000000:,.0f}~{high/100000000:,.0f}억원</strong></div>'
-    body += '</div>'
+        body += f'<div class="kpef-figure"><dt>펀드당 출자액</dt><dd>{low/100000000:,.0f}~{high/100000000:,.0f}억원</dd></div>'
+    body += '</dl>'
     if p.get('commitment_detail'):
         body += f'<p class="muted contribution-detail">{h(p["commitment_detail"])}<br>{h(p.get("contribution_note"))}</p>'
     objective = p.get('primary_investment')
