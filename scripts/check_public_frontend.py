@@ -209,6 +209,16 @@ def check_brief_initial_date_guard() -> list[str]:
     return ["brief_initial_date_guard=ok"]
 
 
+def is_curated_monogram(article: dict) -> bool:
+    """True when the brand registry deliberately shows this publisher as letters."""
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from services.newsletter.src.brand_assets import BRAND_MARKS, brand_key_for_domain, preferred_domain
+
+    key = brand_key_for_domain(preferred_domain(article.get("url") or "", article.get("source") or ""))
+    return bool(key) and BRAND_MARKS[key].get("monogram") == "true"
+
+
 def check_newsletter_frontend_contract() -> list[str]:
     archive_path = PUBLIC_DIR / "archive.json"
     if not archive_path.exists():
@@ -220,6 +230,7 @@ def check_newsletter_frontend_contract() -> list[str]:
         raise CheckFailure("archive.json is not a list")
     article_count = 0
     missing_icon_count = 0
+    monogram_count = 0
     violations: list[str] = []
     for entry in archive:
         if not isinstance(entry, dict):
@@ -234,7 +245,11 @@ def check_newsletter_frontend_contract() -> list[str]:
             if not str(article.get("sourceIconUrl") or "").strip():
                 # Brand coverage is an operating warning, consistent with the
                 # publisher-icon gate. It must not stop a valid daily issue.
-                missing_icon_count += 1
+                # Publishers registered as monograms show letters on purpose.
+                if is_curated_monogram(article):
+                    monogram_count += 1
+                else:
+                    missing_icon_count += 1
             if str(article.get("tagVersion") or "") != "news-taxonomy-v1":
                 violations.append(f"taxonomy_version:{title}")
     service_js_path = PUBLIC_DIR / "assets" / "service.js"
@@ -246,7 +261,11 @@ def check_newsletter_frontend_contract() -> list[str]:
             violations.append(f"service.js missing {required}")
     if violations:
         raise CheckFailure(f"Newsletter contract violations: {', '.join(violations[:20])}")
-    return [f"newsletter_contract=ok articles_checked={article_count}", f"newsletter_icon_warnings={missing_icon_count}"]
+    return [
+        f"newsletter_contract=ok articles_checked={article_count}",
+        f"newsletter_icon_warnings={missing_icon_count}",
+        f"newsletter_monograms={monogram_count}",
+    ]
 
 
 def check_public_lp_json_contract() -> list[str]:

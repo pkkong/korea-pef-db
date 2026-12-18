@@ -181,8 +181,6 @@ def render_app(
       </div>
       <nav class="brief-section-tabs" aria-label="뉴스레터 메뉴">
         <button class="brief-section-tab active" type="button" aria-current="page">데일리</button>
-        <button class="brief-section-tab" type="button" disabled>위클리</button>
-        <button class="brief-section-tab" type="button" disabled>출자공고</button>
       </nav>
       <div class="date-control" aria-label="브리프 날짜 탐색">
         <button class="date-step date-prev" id="datePrev" type="button" aria-label="이전 날짜"></button>

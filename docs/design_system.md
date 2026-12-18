@@ -69,7 +69,22 @@
 - 이때 `check_public_frontend.py`의 GP 탭 기대값(`MARKET/GP/FUND`)도 함께 바꾼다.
 - `services/shared/web/identity_marks.py`의 둥근 사각·색 타일도 이 결정에 맞춰 바꾼다.
 
-브리프 기사 절 이름(`AI & PE`, `Deal` 등)은 분류 체계(`news_taxonomy`)의 값이다. 한글화는 분류 체계 변경으로 따로 다룬다.
+브리프 기사 절 이름(2026-12-18 2차, 작성: Claude):
+
+- 분류 체계(`news_taxonomy`) 값은 내부 키로 그대로 둔다. 화면에서만 `service_js()`의 `SECTION_LABELS`로 바꾼다.
+- 대응: `AI & PE`→`AI·PE`, `Deal`→`거래`, `LP`→`출자`, `GP`→`운용사`, `Market`→`시장`. 저장 데이터와 과거 호수는 다시 쓰지 않는다.
+
+브리프 행 표시 규칙(2차):
+
+- 요약 줄은 표시 단계에서만 정리한다. 원문 데이터는 바꾸지 않는다.
+  - 제목을 되풀이하는 줄과 같은 줄의 반복은 숨긴다.
+  - 기자명 꼬리(`, 서형교 기자, 경제`), `기자 =`·`특파원 =` 머리, 매체 꼬리(`-인베스트조선`), 앞쪽 사진 출처(`(사진=…)`)는 지운다.
+- 검색 결과는 날짜 최신순이며 날짜마다 제목을 하나 둔다. 행에는 날짜를 되풀이하지 않는다. 검색 중에는 날짜 선택 칸을 숨긴다.
+- 아직 열지 않은 탭(위클리·출자공고)은 숨긴다. 지금 브리프 탭은 `데일리` 하나다.
+- 언론사 로고 중 40px에서 안 읽히는 것은 등록부(`brand_assets.BRAND_MARKS`)에 `"monogram": "true"`로 둔다. 화면은 흰 원 + 회색 약칭이다.
+  - 대상: 더벨 `더벨`, 인베스트조선 `인베`, 연합인포맥스 `인포`, 블로터 `블로터`, 아시아경제 `아경`.
+  - 머니투데이는 공식 180px 앱 아이콘(고리 심볼)을 쓴다.
+  - 매일 빌드가 지난 호수의 아이콘도 등록부에 맞춰 다시 정한다.
 
 표기 규칙 (2026-12-18 전수 점검 반영, 작성: Claude):
 
@@ -92,7 +107,7 @@
 사용자 지적("뉴스·GP·LP가 서로 안 맞고 정돈이 안 돼 보인다")에 따라 화면 틀을 하나로 맞췄다.
 
 - 모든 서비스: 흰 배경, 900px 본문 폭(모바일 좌우 14px), 상단은 공유 `.app-header`(서비스 이름 21px/700 + `.brief-section-tabs` 13px 탭), 하단은 `브리프 / LP / GP` 메뉴.
-- 탭: 브리프 `데일리 / 위클리 / 출자공고`(뒤 둘은 예정 placeholder), LP `출자사업 / 출자기관 / 운용사`, GP `시장 / 운용사 / 펀드`.
+- 탭: 브리프 `데일리`(위클리·출자공고는 열 때까지 숨김), LP `출자사업 / 출자기관 / 운용사`, GP `시장 / 운용사 / 펀드`.
 - 목록 위 한 줄 요약은 브리프 `result-summary`(12px/600, 회색)를 쓴다. 탭과 같은 말을 되풀이하는 큰 제목은 두지 않는다(LP). GP 디렉토리 제목은 기존 결정대로 둔다.
 - 목록 행: 왼쪽 40px 원형 슬롯 + 제목 15px/600 + 보조 정보 12px. 브리프는 언론사 아이콘, GP는 운용사 로고, LP는 출자기관 약칭 monogram(`INSTITUTION_MARKS`, 예: 성장·IBK·KDB·수은·우본).
 - 상세 제목 28px/700(모바일 23px), 절 제목 18px/700. LP와 GP 상세가 같은 값을 쓴다.
@@ -193,7 +208,7 @@ shadow보다 border와 whitespace를 먼저 쓴다. 장식용 gradient, 큰 hero
 - 모바일 side padding은 14-16px다.
 - PC reading width는 약 860-900px다.
 - Header는 compact title row이며 search는 header 안에서 열린다.
-- Top tabs `Daily / Weekly / 출자공고`는 예정 기능 placeholder로 유지할 수 있다. 비활성 tab은 낮은 대비의 text tab이어야 한다.
+- 상단 탭은 연 것만 보인다. 지금은 `데일리` 하나다. 위클리·출자공고는 열 때 다시 넣는다.
 - Date control은 compact centered pill이다. 장식용 가로선은 쓰지 않는다.
 - Section label은 보이되 절제한다. category 구분이 약하면 card wrapper보다 section label과 조용한 full-bleed band를 쓴다.
 - Article title은 약 15px medium-bold, 2-line clamp가 기준이다.

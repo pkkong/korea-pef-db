@@ -52,14 +52,14 @@ BRAND_MARKS: dict[str, dict[str, str]] = {
         "image_height": "15px",
     },
     "investchosun.com": {
-        "logo_url": "https://img.investchosun.com/images/2025/logo_header.svg",
-        "image_width": "32px",
-        "image_height": "13px",
+        # No official mark readable at 40px (wordmark, 16px favicon or square tile):
+        # the UI shows the publisher monogram in the white circle.
+        "monogram": "true",
     },
     "thebell.co.kr": {
-        "logo_url": "https://image.thebell.co.kr/thebell10/img/2020/top-logo.png",
-        "image_width": "31px",
-        "image_height": "17px",
+        # No official mark readable at 40px (wordmark, 16px favicon or square tile):
+        # the UI shows the publisher monogram in the white circle.
+        "monogram": "true",
     },
     "naver.com": {
         "logo_url": "https://www.naver.com/favicon.ico",
@@ -70,10 +70,14 @@ BRAND_MARKS: dict[str, dict[str, str]] = {
         "logo_url": "https://www.gstatic.com/images/branding/product/2x/news_64dp.png",
     },
     "view.asiae.co.kr": {
-        "logo_url": "https://cwstatic.asiae.co.kr/asiae_v2/asiae_news.png",
+        # No official mark readable at 40px (wordmark, 16px favicon or square tile):
+        # the UI shows the publisher monogram in the white circle.
+        "monogram": "true",
     },
     "asiae.co.kr": {
-        "logo_url": "https://cwstatic.asiae.co.kr/asiae_v2/asiae_news.png",
+        # No official mark readable at 40px (wordmark, 16px favicon or square tile):
+        # the UI shows the publisher monogram in the white circle.
+        "monogram": "true",
     },
     "sedaily.com": {
         "logo_url": "https://static.sedaily.com/img/favicon-228.png",
@@ -93,7 +97,9 @@ BRAND_MARKS: dict[str, dict[str, str]] = {
         "logo_url": "https://static.fnnews.com/resources/w/img/icon2020/favicon-96x96.png",
     },
     "bloter.net": {
-        "logo_url": "https://www.bloter.net/image/logo/snslogo_20240118025249.png",
+        # No official mark readable at 40px (wordmark, 16px favicon or square tile):
+        # the UI shows the publisher monogram in the white circle.
+        "monogram": "true",
     },
     "newstopkorea.com": {
         "logo_url": "https://cdn.newstopkorea.com/image/logo/toplogo_20250923031735.png",
@@ -116,15 +122,16 @@ BRAND_MARKS: dict[str, dict[str, str]] = {
         "image_height": "6px",
     },
     "news.einfomax.co.kr": {
-        "logo_url": "https://news.einfomax.co.kr/image/logo/snslogo_20231006045256.png",
+        # No official mark readable at 40px (wordmark, 16px favicon or square tile):
+        # the UI shows the publisher monogram in the white circle.
+        "monogram": "true",
     },
     "biz.heraldcorp.com": {
         "logo_url": "https://static.heraldcorp.com/wbazic/biz/www/image/m_touch_icon180.png",
     },
     "mt.co.kr": {
-        "logo_url": "https://menu.mt.co.kr/mt24/assets/20260605151524/logo-ClKSLyDR.svg",
-        "image_width": "31px",
-        "image_height": "10px",
+        # Official 180px app icon (the ring symbol); the wordmark is unreadable at 40px.
+        "logo_url": "https://menu.mt.co.kr/common/favicons/favicon-180.ico",
     },
     "newspim.com": {
         "logo_url": "https://img.newspim.com/m/mweb/favicon_144X144V2.png",

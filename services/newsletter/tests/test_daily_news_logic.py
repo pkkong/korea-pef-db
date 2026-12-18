@@ -1421,11 +1421,14 @@ def test_recent_gap_publishers_have_brand_icons() -> None:
         "https://www.kbanker.co.kr/news/articleView.html?idxno=225136",
         "https://www.hani.co.kr/arti/society/labor/1262172.html",
         "https://www.mt.co.kr/world/2026/06/07/2026060115404184841",
-        "https://www.asiae.co.kr/article/2026060823584349025",
     ]
     icons = [brand_logo_url(url) for url in urls]
     assert all(icons)
-    assert not any(icon.lower().endswith(".ico") for icon in icons)
+    # 머니투데이's official 180px apple-touch-icon is served as .ico; small
+    # .ico favicons stay out. 아시아경제 is a monogram since 2026-12-18 (its
+    # only symbol is a red square that does not fit the round slot).
+    assert not any(icon.lower().endswith(".ico") and "mt.co.kr" not in icon for icon in icons)
+    assert brand_logo_url("https://www.asiae.co.kr/article/2026060823584349025") == ""
 
 
 def test_gpu_or_etf_text_does_not_match_gp_or_pe_tokens() -> None:

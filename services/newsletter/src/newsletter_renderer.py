@@ -15,8 +15,10 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from services.newsletter.src.brand_assets import (
+    brand_key_for_domain,
     brand_logo_url,
     brand_style_string,
+    preferred_domain,
     prepare_brand_asset_cache,
 )
 from services.newsletter.src.daily_news_common import (
@@ -113,17 +115,17 @@ MARKET_STRUCTURE_KEYWORDS = [
 ]
 
 PUBLISHER_BADGES = {
-    "더벨": "더",
-    "인베스트조선": "인",
+    "더벨": "더벨",
+    "인베스트조선": "인베",
     "딜사이트": "딜",
     "조선비즈": "조",
-    "연합인포맥스": "연",
-    "블로터": "블",
+    "연합인포맥스": "인포",
+    "블로터": "블로터",
     "한국경제": "한",
     "서울경제": "서",
     "매일경제": "매",
     "머니투데이": "머",
-    "아시아경제": "아",
+    "아시아경제": "아경",
     "이데일리": "이",
     "이투데이": "투",
     "파이낸셜뉴스": "파",
@@ -987,10 +989,18 @@ def refresh_archive_article_assets(articles: object) -> list[dict[str, object]]:
         source = str(article.get("source") or article.get("publisher") or "")
         icon_url = source_icon_url(url, source)
         icon_style = brand_style_string(url, source)
-        if icon_url:
+        if brand_key_for_domain(preferred_domain(url, source)):
+            # A curated publisher follows the registry in past issues too, so a
+            # logo replaced by a monogram does not linger in stored articles.
             article["sourceIconUrl"] = icon_url
-        if icon_style:
             article["sourceIconStyle"] = icon_style
+            if source in PUBLISHER_BADGES:
+                article["sourceBadge"] = PUBLISHER_BADGES[source]
+        else:
+            if icon_url:
+                article["sourceIconUrl"] = icon_url
+            if icon_style:
+                article["sourceIconStyle"] = icon_style
         refreshed.append(article)
     return refreshed
 

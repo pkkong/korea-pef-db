@@ -48,7 +48,7 @@ class SharedStylesheetTests(unittest.TestCase):
         html = render_app("2026-12-17", [], newsletter_only=True)
         self.assertIn('<strong class="service-title">브리프</strong>', html)
         tabs = re.findall(r'class="brief-section-tab(?: [^"]*)?"[^>]*>([^<]+)<', html)
-        self.assertEqual(tabs, ["데일리", "위클리", "출자공고"])
+        self.assertEqual(tabs, ["데일리"])  # unopened tabs are hidden (copy rules)
         self.assertIn('<label class="kpef-search">', html)
         script = service_assets.service_js()
         for part in ("kpef-row", "kpef-logo", "kpef-logo-mono", "kpef-row-title", "kpef-row-meta", "kpef-chip small"):

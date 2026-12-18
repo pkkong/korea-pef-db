@@ -792,6 +792,7 @@ BRIEF_CSS = """/* 브리프 전용. 공통 부품(머리말·탭·검색·칩·�
 }
 .date-next::before { transform: rotate(180deg); }
 .date-step:disabled { opacity: 0.32; cursor: default; }
+.date-control[hidden] { display: none; }
 .date-current {
   position: relative;
   display: flex;
@@ -1119,6 +1120,7 @@ def service_js() -> str:
   const searchToggle = document.getElementById("searchToggle");
   const searchClose = document.getElementById("searchClose");
   const serviceBar = document.querySelector(".service-bar");
+  const dateControl = document.querySelector(".date-control");
   const dateSelect = document.getElementById("briefDateSelect");
   const dateInput = document.getElementById("briefDateInput");
   const dateLabel = document.getElementById("briefDateLabel");
@@ -1178,6 +1180,39 @@ def service_js() -> str:
     else url.searchParams.delete("q");
     if (activeBrief.reportDate) url.searchParams.set("date", activeBrief.reportDate);
     window.history.replaceState({}, "", url);
+  };
+
+  // Section keys stay as stored (news_taxonomy); only the visible name is Korean.
+  const SECTION_LABELS = { "AI & PE": "AI·PE", "Deal": "거래", "LP": "출자", "GP": "운용사", "Market": "시장" };
+  const sectionLabel = (section) => SECTION_LABELS[section] || section || "뉴스";
+
+  // Summary lines are cleaned for display only; stored text is unchanged.
+  const compactText = (value) => String(value || "").toLowerCase().replace(/[^0-9a-z가-힣]/g, "");
+  const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
+  const cleanSummaryLine = (line, source) => {
+    let text = String(line || "").trim();
+    const credit = text.match(/\\((?:사진|사진제공|제공|자료|그래픽)\\s*=[^)]*\\)\\s*/);
+    if (credit && credit.index <= 40) text = text.slice(credit.index + credit[0].length);
+    text = text.replace(/^[가-힣]{2,4}\\s*(?:기자|특파원)\\s*=\\s*/, "");
+    text = text.replace(/,\\s*[가-힣]{2,4}\\s*기자(?:\\s*,\\s*[가-힣·]{1,8})?\\s*$/, "");
+    if (source) text = text.replace(new RegExp(`\\\\s*-\\\\s*${escapeRegExp(source)}\\\\s*$`), "");
+    return text.trim();
+  };
+  const displaySummary = (article) => {
+    const title = compactText(article.title);
+    const seen = new Set();
+    const keep = (line) => {
+      const key = compactText(line);
+      if (key.length < 4 || seen.has(key)) return false;
+      seen.add(key);
+      return !(title && (title.includes(key) || key.includes(title)));
+    };
+    const stored = Array.isArray(article.summaryLines) ? article.summaryLines : [];
+    if (stored.length) {
+      return { lines: stored.map((line) => cleanSummaryLine(line, article.source)).filter(keep).slice(0, 3), text: "" };
+    }
+    const text = cleanSummaryLine(article.summaryText, article.source);
+    return { lines: [], text: keep(text) ? text : "" };
   };
 
   const textMatches = (values, query) => {
@@ -1259,6 +1294,7 @@ def service_js() -> str:
     article.summaryText,
     article.source,
     article.section,
+    sectionLabel(article.section),
     article.subCategory,
     article.rawSection,
     article.visibleDate,
@@ -1366,6 +1402,19 @@ def service_js() -> str:
 
   const groupBySection = (items) => {
     const groups = new Map();
+    if (queryText()) {
+      // Search spans the whole archive: newest issue first, one heading per date.
+      items
+        .slice()
+        .sort((a, b) => String(b.reportDate || "").localeCompare(String(a.reportDate || ""))
+          || ((a.sectionOrder || 0) - (b.sectionOrder || 0)) || ((a.rank || 0) - (b.rank || 0)))
+        .forEach((article) => {
+          const key = article.visibleDate || article.reportDate || "날짜 미상";
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(article);
+        });
+      return groups;
+    }
     clusterOrder(items).forEach((article) => {
       if (!groups.has(article.section)) groups.set(article.section, []);
       groups.get(article.section).push(article);
@@ -1608,10 +1657,7 @@ def service_js() -> str:
     titleText.textContent = article.title;
     title.append(titleText);
 
-    const summaryLines = Array.isArray(article.summaryLines)
-      ? article.summaryLines.map((line) => String(line || "").trim()).filter(Boolean).slice(0, 3)
-      : [];
-    const summaryText = summaryLines.length ? "" : String(article.summaryText || "").trim();
+    const { lines: summaryLines, text: summaryText } = displaySummary(article);
     let summary = null;
     if (summaryLines.length || summaryText) {
       summary = document.createElement("span");
@@ -1633,7 +1679,8 @@ def service_js() -> str:
     const source = document.createElement("span");
     source.textContent = article.source || "출처 미확인";
     const articleDate = article.visibleDate || article.reportDate || "";
-    if (articleDate && (queryText() || article.reportDate !== activeBrief.reportDate)) {
+    // Search results are grouped under date headings, so rows do not repeat the date.
+    if (articleDate && !queryText() && article.reportDate !== activeBrief.reportDate) {
       const date = document.createElement("span");
       date.className = "article-date-meta";
       date.textContent = articleDate;
@@ -1739,7 +1786,7 @@ def service_js() -> str:
       block.dataset.sectionName = section || "뉴스";
       const title = document.createElement("h2");
       title.className = "section-title";
-      title.textContent = section || "뉴스";
+      title.textContent = sectionLabel(section);
       const list = document.createElement("ul");
       list.className = "kpef-list";
       groupItems.forEach((article) => list.append(makeCell(article)));
@@ -1751,6 +1798,7 @@ def service_js() -> str:
 
   const render = () => {
     if (skeleton) skeleton.classList.add("hidden");
+    if (dateControl) dateControl.hidden = Boolean(queryText());
     const newsItems = filtered();
     const noticeItems = filteredLpMonitor();
     updateBriefChrome();
