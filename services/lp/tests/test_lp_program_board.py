@@ -77,5 +77,74 @@ class BoardTests(unittest.TestCase):
         self.assertIn(f'class="board-source" href="{url}5"', index)
 
 
+class QualityCheckRules(unittest.TestCase):
+    """2026-12-18 전수 점검: table fits the body, amounts read whole, words and years are plain."""
+    render = BoardTests.render
+
+    def test_amount_sub_line_never_shows_a_fragment(self):
+        cases = {'총 350억원 이내': '<b>350억원 이내</b>',
+                 '총 13,850억원 내외 (PE·VC 합계)': '<b>1.4조원 내외</b><small>PE·VC 합계</small>',
+                 '블라인드 500억원 이내': '<b>500억원 이내</b><small>블라인드</small>',
+                 '정책출자 총 1,000억원 이내': '<b>1,000억원 이내</b><small>정책출자</small>',
+                 '1,500억원 · 3개사': '<b>1,500억원</b><small>3개사</small>',
+                 '총 이내': ''}
+        for label, expected in cases.items():
+            with self.subTest(label=label):
+                self.assertEqual(board._amount_html(label), expected)
+
+    def test_trillions_use_one_decimal(self):
+        self.assertEqual(board.krw_label(1_385_000_000_000), '1.4조원')
+        self.assertEqual(board.krw_label(850_000_000_000), '8,500억원')
+        self.assertEqual(board.won_text('총 1조 3,850억원 내외'), '총 1.4조원 내외')
+        self.assertEqual(board._won('1조 3,850억원'), 13850)
+
+    def test_track_word_and_count_unit(self):
+        self.assertEqual(board.section_name('중형 리그'), '중형 부문')
+        p = {'gp_tracks': {'가': '첨단전략 소형'},
+             'segments': [{'name': '첨단전략 소형', 'amount_krw': 50_000_000_000, 'manager_count': '2개사'},
+                          {'name': '첨단전략 중형', 'amount_krw': 10_000_000_000, 'manager_count': 1}]}
+        self.assertEqual(board.gp_commitment_label(p, '가'), '첨단전략 소형 500억원 · 2개사')
+
+    def test_table_row_shows_one_name_and_hides_empty_phase_chips(self):
+        url = 'https://www.example.go.kr/notice/'
+        gps = [{'id': f'gp-{i}', 'name': f'운용사{i}', 'asset_scope': 'PE', 'source_url': url + '2'} for i in range(10)]
+        long = program('ibk-2026-1', 'ibk', 'IBK기업은행', '선정 완료',
+                       [{'date': '2026-03-02', 'type': '모집 공고', 'title': '모집', 'url': url + '1'},
+                        {'date': '2026-06-01', 'type': '선정 결과', 'title': '결과', 'url': url + '2'}],
+                       selected_gps=gps)
+        index = self.render([long])['index.html']
+        table = index.split('class="board-table"', 1)[1]
+        self.assertIn('운용사0</a><small><a href="program-ibk-2026-1.html#selection">외 9곳</a></small>', table)
+        self.assertNotIn('운용사1<', table)
+        self.assertNotIn('결성 목표', table)
+        self.assertNotIn('min-width:1180px', index)
+        self.assertIn('data-phase="done" aria-pressed="false">결과 발표 <span>1</span>', index)
+        self.assertNotIn('data-phase="open"', index.split('board-phases', 1)[1].split('</div>', 1)[0])
+
+    def test_matrix_shows_full_years_and_a_phone_list(self):
+        url = 'https://www.example.go.kr/notice/'
+        p = program('a-2023-1', 'nps', '국민연금', '선정 완료',
+                    [{'date': '2023-03-02', 'type': '모집 공고', 'title': '모집', 'url': url + '1'},
+                     {'date': '2023-06-01', 'type': '선정 결과', 'title': '결과', 'url': url + '2'}],
+                    selected_gps=[{'id': 'gp-a', 'name': '가나파트너스', 'asset_scope': 'PE', 'source_url': url + '2'}])
+        matrix = self.render([p])['institution-gp-matrix.html']
+        self.assertIn('href="program-a-2023-1.html" title="', matrix)
+        self.assertIn('>2023</a>', matrix)
+        self.assertNotIn('>23</a>', matrix)
+        self.assertIn('<ol class="matrix-list"><li data-search=', matrix)
+        self.assertIn('<dt>국민연금</dt><dd><a data-year="2023"', matrix)
+
+    def test_reannouncement_title_keeps_its_last_word(self):
+        from services.lp.src.lp_program_detail import clean_title
+        self.assertEqual(clean_title('2026 회수시장 지원 세컨더리 펀드 (소형) 선정계획 재공고'),
+                         '2026 회수시장 지원 세컨더리 펀드 (소형) 재공고')
+
+    def test_institution_type_falls_back_to_reviewed_directory_only(self):
+        from services.lp.src.lp_program_service import institution_kind
+        self.assertEqual(institution_kind('kdb'), '정책금융기관')
+        self.assertEqual(institution_kind('pck_pension'), '연금')
+        self.assertEqual(institution_kind('no_such_lp'), '')
+
+
 if __name__ == '__main__':
     unittest.main()

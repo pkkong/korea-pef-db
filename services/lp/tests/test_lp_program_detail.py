@@ -49,7 +49,7 @@ class ProgramDetailTests(unittest.TestCase):
     def test_recorded_selection_keeps_old_plan_as_history_without_overdue_warning(self):
         p=program();p['events'].append({'type':'최종 선정','date':'2026-11-02','title':'선정','url':'https://official.example/result'})
         html=render_detail_body(p,'2026-11-07')
-        self.assertIn('공고상 예정',html)
+        self.assertIn('<span class="planned-label">예정</span>',html)
         self.assertNotIn('data-lp-plan-until=',html)
 
     def test_screening_roster_does_not_imply_final_selection_or_nonpublication(self):
@@ -70,7 +70,7 @@ class ProgramDetailTests(unittest.TestCase):
                  manager_list_sources={'preferred_gps':url})
         validate({'as_of':'2026-11-07','programs':[p]})
         html=render_detail_body(p,'2026-11-07')
-        self.assertIn('우선협상대상자</h3>',html);self.assertIn('루키리그',html)
+        self.assertIn('우선협상대상자</h3>',html);self.assertIn('루키 부문',html);self.assertNotIn('리그',html)
         self.assertIn('우선협상 결과 원문',html);self.assertEqual(p['selected_gps'],[])
         self.assertEqual(html.split('<section id="selection">')[1].count('우선협상 결과 원문'),1)
         self.assertIn('최종 선정 명단은 아직 확인되지 않았습니다',html)
@@ -104,27 +104,29 @@ class ReportedStageFlowTests(unittest.TestCase):
                'date': '2024-08-30T15:00:00+09:00', 'precision': 'datetime', 'status': 'announced_deadline',
                'source_url': 'u'}]
 
+    # No decorative 공고 → 접수 → 심사 → 선정 flow (docs/design_system.md 문구 규칙); a stage
+    # reached only by press reports is said once, in words.
     def flow(self, html):
-        return html.split('<ol class="stage-flow"', 1)[1].split('</ol>', 1)[0]
+        self.assertNotIn('stage-flow', html)
+        self.assertNotIn('→', html)
+        return html
 
     def test_press_reported_outcome_moves_flow_to_labelled_selection_step(self):
         from services.lp.src.lp_program_detail import standardized_schedule
         result = {'stage': '최종 선정', 'reported_at': '2024-10-15', 'managers': ['A'], 'sources': []}
         flow = self.flow(standardized_schedule(self.STAGES, '2026-12-05', reported_result=result))
-        self.assertIn('<li class="current" aria-current="step">선정 <small>(보도 기준)</small></li>', flow)
-        self.assertIn('<li class="done">접수</li>', flow)
-        self.assertEqual(flow.count('보도 기준'), 1)
+        self.assertEqual(flow.count('언론 보도 기준'), 1)
+        self.assertIn('<time>2024.08.30 15:00</time>', flow)
+        self.assertIn('<span class="planned-label">공고 기준</span>', flow)
 
     def test_reported_preferred_stage_stops_at_review_and_official_selection_wins(self):
         from services.lp.src.lp_program_detail import standardized_schedule
         preferred = {'stage': '우선협상대상자', 'reported_at': '2024-10-15'}
         flow = self.flow(standardized_schedule(self.STAGES, '2026-12-05', reported_result=preferred))
-        self.assertIn('aria-current="step">심사 <small>(보도 기준)</small>', flow)
-        self.assertNotIn('선정 <small>', flow)
+        self.assertEqual(flow.count('언론 보도 기준'), 1)
         final = {'stage': '최종 선정', 'reported_at': '2024-10-15'}
         official = self.flow(standardized_schedule(self.STAGES, '2026-12-05', selection_recorded=True,
                                                    reported_result=final))
         self.assertNotIn('보도 기준', official)
         future = self.flow(standardized_schedule(self.STAGES, '2024-09-01', reported_result=final))
-        self.assertIn('aria-current="step">접수</li>', future)
         self.assertNotIn('보도 기준', future)

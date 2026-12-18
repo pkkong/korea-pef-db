@@ -20,6 +20,11 @@ def h(value):
     return escape(str(value), quote=True)
 
 
+def section_name(name):
+    # Public word for a recruitment track: '부문' (the notices' '리그' is internal wording here).
+    return re.sub(r'\s*리그(?=$|\s|\))', ' 부문', str(name or '')).strip()
+
+
 def phase(status):
     if status == '접수 중':
         return 'open'
@@ -59,23 +64,60 @@ def _cell(text, sort='', label='', cls=''):
     return f'<td{attrs}>{text}</td>'
 
 
+_AMOUNT = re.compile(r'(?:(\d+(?:\.\d+)?)\s*조\s*)?([\d,]+(?:\.\d+)?)\s*억\s*원|(\d+(?:\.\d+)?)\s*조\s*원')
+_QUALIFIER = re.compile(r'^\s*(이내|내외|이하|이상|규모|안팎)')
+
+
+def _eok_value(match):
+    """억원 value of one _AMOUNT match."""
+    if match[3]:
+        return float(match[3]) * 10000
+    return float(match[1] or 0) * 10000 + float(match[2].replace(',', ''))
+
+
+def eok_label(eok):
+    """Display rule (docs/design_system.md 표기 규칙): 1조 이상 '1.4조원', below '8,500억원'."""
+    if eok >= 10000:
+        return f'{eok / 10000:,.1f}조원'
+    return f'{eok:,.0f}억원' if eok == int(eok) else f'{eok:,.1f}억원'
+
+
+def krw_label(krw):
+    return eok_label(krw / 100_000_000)
+
+
+def won_text(text):
+    """Rewrite every amount in a stated label to the display rule; the wording is kept."""
+    return _AMOUNT.sub(lambda m: eok_label(_eok_value(m)), str(text or ''))
+
+
 def _won(label):
     """Sort key in 억원 from a verified amount label; 0 when not stated."""
-    found = re.search(r'([\d,]+(?:\.\d+)?)\s*억', label or '')
-    if found:
-        return float(found[1].replace(',', ''))
-    found = re.search(r'([\d,]+(?:\.\d+)?)\s*조', label or '')
-    return float(found[1].replace(',', '')) * 10000 if found else 0
+    found = _AMOUNT.search(label or '')
+    return _eok_value(found) if found else 0
 
 
 def _amount_html(label):
-    """'총 350억원 이내' → <b>350억원</b><small>총 · 이내</small>: the figure first, wording kept."""
-    found = re.search(r'[\d,]+(?:\.\d+)?\s*(?:조\s*)?(?:[\d,]+\s*)?억\s*원', label or '')
+    """'총 350억원 이내 (PE·VC 합계)' → <b>350억원 이내</b><small>PE·VC 합계</small>.
+
+    The figure and its bound stay together; the sub-line keeps only words that say
+    something on their own ('총', brackets and stray separators are dropped). No
+    figure in the label -> nothing is shown (a bare '총 이내' is not a value)."""
+    found = _AMOUNT.search(label or '')
     if not found:
-        return h(label or '')
-    rest = (label[:found.start()] + ' ' + label[found.end():]).strip()
-    rest = re.sub(r'\s+', ' ', rest)
-    return f'<b>{h(found[0].replace(" ", ""))}</b>' + (f'<small>{h(rest)}</small>' if rest else '')
+        return ''
+    after = label[found.end():]
+    bound = _QUALIFIER.match(after)
+    figure = eok_label(_eok_value(found)) + (f' {bound[1]}' if bound else '')
+    if bound:
+        after = after[bound.end():]
+    rest = won_text(label[:found.start()] + ' ' + after)
+    rest = re.sub(r'\s*[(\[]\s*', ' · ', rest)
+    rest = re.sub(r'[)\]]', ' ', rest)
+    rest = re.sub(r'(?<![가-힣])총(?![가-힣])', ' ', rest)
+    rest = re.sub(r'\s+', ' ', rest).strip(' ·,-')
+    rest = re.sub(r'\s*·\s*·\s*', ' · ', rest)
+    return f'<b>{h(figure)}</b>' + (f'<small>{h(rest)}</small>' if rest else '')
 
 
 def board_table(programs, amount, mark_html):
@@ -83,36 +125,26 @@ def board_table(programs, amount, mark_html):
     head = ''.join(
         f'<th scope="col"><button type="button" data-sort-key="{i}"{" data-numeric" if numeric else ""}>{label}</button></th>'
         for i, (label, numeric) in enumerate((('출자사업', False), ('상태', False), ('공고', True), ('마감', True),
-                                              ('결과', True), ('출자 예정액', True), ('결성 목표', True),
-                                              ('선정', True), ('선정 운용사', False))))
+                                              ('결과', True), ('출자 예정액', True), ('선정 운용사', True))))
     rows = []
     for p in programs:
         status = p['display_status']
         announced, deadline, result = announced_day(p), _day(p.get('deadline')), result_day(p)
         money = amount(p)
-        target = p.get('fund_target_label') or ''
         selected = p.get('selected_gps') or []
         planned = p.get('manager_count_label') or ''
         reported = p.get('reported_result') if not selected else None
         if selected:
-            tracks = p.get('gp_tracks') or {}
-            names = ''.join(
-                f'<li><a href="selected-gp-{h(g["page_key"])}.html">{h(g["name"])}</a>'
-                + (f'<small>{h(tracks[g["name"]])}</small>' if tracks.get(g['name']) else '') + '</li>'
-                for g in selected[:BOARD_GP_NAMES])
-            if len(selected) > BOARD_GP_NAMES:
-                names += (f'<li class="board-more"><a href="program-{h(p["id"])}.html#selection">'
-                          f'외 {len(selected) - BOARD_GP_NAMES}곳</a></li>')
-            gps = f'<ul class="board-gps">{names}</ul>'
-            count = f'{len(selected)}곳' + (f'<small>예정 {h(planned)}</small>' if planned else '')
+            first = selected[0]
+            more = (f'<small><a href="program-{h(p["id"])}.html#selection">외 {len(selected) - 1}곳</a></small>'
+                    if len(selected) > 1 else '')
+            gps = f'<a class="board-gp" href="selected-gp-{h(first["page_key"])}.html">{h(first["name"])}</a>{more}'
             count_sort = len(selected)
         elif reported and reported.get('managers'):
-            names = ''.join(f'<li>{h(name)}</li>' for name in reported['managers'][:BOARD_GP_NAMES])
-            if len(reported['managers']) > BOARD_GP_NAMES:
-                names += f'<li class="board-more">외 {len(reported["managers"]) - BOARD_GP_NAMES}곳</li>'
-            gps = f'<ul class="board-gps reported">{names}</ul><small class="board-reported">보도 기준</small>'
-            count = f'{len(reported["managers"])}곳<small>보도 기준</small>'
-            count_sort = len(reported['managers'])
+            names = reported['managers']
+            more = f' 외 {len(names) - 1}곳' if len(names) > 1 else ''
+            gps = f'<span class="board-gp reported">{h(names[0])}</span><small>{more.strip()}{" · " if more else ""}보도 기준</small>'
+            count_sort = len(names)
         else:
             result_urls = [e['url'] for e in p['events'] if e['type'] in ('선정 결과', '최종 선정')]
             if status == '선정 없음':
@@ -121,8 +153,7 @@ def board_table(programs, amount, mark_html):
                 # The official result exists but its roster is not yet structured: point to it.
                 gps = f'<a class="board-source" href="{h(result_urls[-1])}" target="_blank" rel="noopener">결과 원문 ↗</a>'
             else:
-                gps = ''
-            count = h(planned) + ('<small>예정</small>' if planned else '')
+                gps = f'<span class="board-none">예정 {h(planned)}</span>' if planned else ''
             count_sort = 0
         scope = ('<small class="board-scope">PE·VC 공동</small>' if p.get('mixed_scope')
                  else '<small class="board-scope">크레딧</small>' if p.get('credit_scope') else '')
@@ -138,17 +169,19 @@ def board_table(programs, amount, mark_html):
             + _cell(_dot(deadline), deadline, '마감')
             + _cell(_dot(result), result, '결과')
             + _cell(_amount_html(money), _won(money), '출자 예정액', 'board-num')
-            + _cell(_amount_html(target), _won(target), '결성 목표', 'board-num')
-            + _cell(count, count_sort, '선정', 'board-num')
-            + _cell(gps, ' '.join(g['name'] for g in selected), '선정 운용사')
+            + _cell(gps, count_sort, '선정 운용사', 'board-gps')
             + '</tr>')
     return (f'<div class="board-wrap" hidden><table class="board-table"><thead><tr>{head}</tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div>')
 
 
 def _eok(krw):
-    value = krw / 100000000
-    return f'{value:,.0f}억원' if value == int(value) else f'{value:,.1f}억원'
+    return krw_label(krw)
+
+
+def _count(value):
+    value = str(value).strip()
+    return value if re.search(r'(곳|개사|개|팀)$', value) else f'{value}곳'
 
 
 def gp_commitment_label(p, name):
@@ -169,7 +202,7 @@ def gp_commitment_label(p, name):
     if not segments and p.get('per_fund_amount_krw'):
         return '펀드당 ' + _eok(p['per_fund_amount_krw'])
     if seg and seg.get('amount_krw') and seg.get('manager_count'):
-        return f"{seg.get('name')} {_eok(seg['amount_krw'])} · {seg['manager_count']}곳" if len(segments) > 1 else f"{_eok(seg['amount_krw'])} · {seg['manager_count']}곳"
+        return f"{section_name(seg.get('name'))} {_eok(seg['amount_krw'])} · {_count(seg['manager_count'])}" if len(segments) > 1 else f"{_eok(seg['amount_krw'])} · {_count(seg['manager_count'])}"
     return ''
 
 
@@ -177,19 +210,19 @@ def gp_history_table(merged, mark_html):
     """One row per official selection: 출자기관 · 출자사업 · 리그 · 공고 · 결과 · 근거."""
     rows = []
     for p, g in merged:
-        track = (p.get('gp_tracks') or {}).get(g['name'], '')
+        track = section_name((p.get('gp_tracks') or {}).get(g['name'], ''))
         rows.append(
             '<tr>'
             f'<td class="gp-hist-program"><div class="board-program">{mark_html(p["institution_id"], p["institution_name"])}'
             f'<div><a class="board-institution" href="institution-{h(p["institution_id"])}.html">{h(p["institution_name"])}</a>'
             f'<a class="board-title" href="program-{h(p["id"])}.html">{h(p["list_title"])}</a></div></div></td>'
-            f'<td data-label="리그">{h(track)}</td>'
+            f'<td data-label="부문">{h(track)}</td>'
             f'<td data-label="출자 예정" class="board-num">{h(gp_commitment_label(p, g["name"]))}</td>'
             f'<td data-label="공고">{_dot(announced_day(p))}</td>'
             f'<td data-label="결과">{_dot(result_day(p))}</td>'
-            f'<td data-label="근거"><a class="board-source" href="{h(g["source_url"])}" target="_blank" rel="noopener">선정 원문 ↗</a></td>'
+            f'<td data-label="원문"><a class="board-source" href="{h(g["source_url"])}" target="_blank" rel="noopener">선정 결과 ↗</a></td>'
             '</tr>')
-    return ('<table class="gp-history"><thead><tr><th>출자사업</th><th>리그</th><th>출자 예정</th><th>공고</th><th>결과</th><th>근거</th></tr></thead>'
+    return ('<table class="gp-history"><thead><tr><th>출자사업</th><th>부문</th><th>출자 예정</th><th>공고</th><th>결과</th><th>원문</th></tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table>')
 
 
@@ -200,7 +233,7 @@ def phase_tabs(programs):
     counts['all'] = len(programs)
     return ('<div class="kpef-chips board-phases" role="group" aria-label="진행 단계">'
             + ''.join(f'<button type="button" class="kpef-chip" data-phase="{key}" aria-pressed="{"true" if key == "all" else "false"}">'
-                      f'{label} <span>{counts[key]}</span></button>' for key, label in PHASES)
+                      f'{label} <span>{counts[key]}</span></button>' for key, label in PHASES if key == 'all' or counts[key])
             + '</div><div class="kpef-chips board-views" role="group" aria-label="보기 방식">'
               '<button type="button" class="kpef-chip" data-view="list" aria-pressed="true">목록</button>'
               '<button type="button" class="kpef-chip" data-view="table" aria-pressed="false">표</button></div>')
@@ -232,7 +265,7 @@ def gp_matrix(groups, as_of):
     years = sorted({announced_day(p)[:4] for _, entries in groups for p, _ in entries if announced_day(p)}, reverse=True)
     head = '<th scope="col" class="matrix-gp">운용사</th><th scope="col" class="matrix-total">합계</th>' + ''.join(
         f'<th scope="col"><a href="institution-{h(key)}.html">{h(name)}</a></th>' for key, name in columns)
-    rows = []
+    rows, items = [], []
     ordered = sorted(groups, key=lambda item: (-len({p['id'] for p, _ in item[1]}), item[0]['name']))
     for gp, entries in ordered:
         by_lp = defaultdict(dict)
@@ -240,26 +273,33 @@ def gp_matrix(groups, as_of):
         for p, g in entries:
             by_lp[(p['institution_id'], p['institution_name'])][p['id']] = p
             amounts[p['id']] = gp_commitment_label(p, g['name'])
-        cells = ''
+        cells, lines = '', ''
         for column in columns:
+            # Full year in every cell: '23' alone was hard to read.
             links = ''.join(
                 f'<a data-year="{h(announced_day(p)[:4])}" href="program-{h(p["id"])}.html" title="{h(p["list_title"] + (" · " + amounts[p["id"]] if amounts[p["id"]] else ""))}">'
-                f'{h(announced_day(p)[2:4] or "–")}</a>'
+                f'{h(announced_day(p)[:4] or "연도 미상")}</a>'
                 for p in sorted(by_lp.get(column, {}).values(), key=announced_day, reverse=True))
             cells += f'<td>{links}</td>'
+            if links:
+                lines += f'<div class="matrix-line"><dt>{h(column[1])}</dt><dd>{links}</dd></div>'
         total = len({p['id'] for p, _ in entries})
         search = gp['name'] + ' ' + ' '.join(name for _, name in by_lp)
         rows.append(f'<tr data-search="{h(search)}"><th scope="row" class="matrix-gp"><a href="selected-gp-{h(gp["page_key"])}.html">{h(gp["name"])}</a></th>'
                     f'<td class="matrix-total">{total}</td>{cells}</tr>')
+        # Phone layout: the same facts as a list per manager, no sideways scrolling.
+        items.append(f'<li data-search="{h(search)}"><div class="matrix-item-head"><a href="selected-gp-{h(gp["page_key"])}.html">{h(gp["name"])}</a>'
+                     f'<span><span class="matrix-total">{total}</span>건</span></div><dl>{lines}</dl></li>')
     chips = ''.join(f'<button type="button" class="kpef-chip" data-year="{h(y)}" aria-pressed="false">{h(y)}</button>' for y in years)
     body = (f'<header class="list-header"><p class="result-summary">공식 선정 운용사 <span id="count">{len(groups)}</span>곳 · 출자기관 {len(columns)}곳</p></header>'
             '<div class="controls"><label class="kpef-search"><input type="search" aria-label="운용사·기관 검색" placeholder="운용사·기관 검색"></label></div>'
             f'<div class="kpef-chips matrix-years" role="group" aria-label="모집 공고 연도"><button type="button" class="kpef-chip" data-year="" aria-pressed="true">전체</button>{chips}</div>'
-            '<p class="matrix-note">칸의 숫자는 선정된 출자사업의 모집 공고 연도입니다. 누르면 해당 사업으로 이동합니다. 공식 선정 결과만 셉니다.</p>'
+            '<p class="matrix-note">연도는 선정된 출자사업의 모집 공고 연도입니다. 공식 선정 결과만 셉니다.</p>'
             f'<div class="matrix-wrap"><table class="matrix-table"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+            f'<ol class="matrix-list">{"".join(items)}</ol>'
             '<p id="empty" hidden>조건에 맞는 운용사가 없습니다.</p>'
             '''<script>(function(){const q=document.querySelector('.controls input');let y='';
-function run(){let n=0;document.querySelectorAll('.matrix-table tbody tr').forEach(r=>{let t=0;r.querySelectorAll('td a[data-year]').forEach(a=>{const on=!y||a.dataset.year===y;a.hidden=!on;if(on)t++});const ids=new Set([...r.querySelectorAll('td a[data-year]:not([hidden])')].map(a=>a.getAttribute('href')));r.querySelector('.matrix-total').textContent=ids.size;r.hidden=!(ids.size&&r.dataset.search.toLowerCase().includes(q.value.toLowerCase()));if(!r.hidden)n++});document.querySelector('#count').textContent=n;document.querySelector('#empty').hidden=n!==0}
+function run(){let n=0;document.querySelectorAll('.matrix-table tbody tr,.matrix-list>li').forEach(r=>{r.querySelectorAll('a[data-year]').forEach(a=>{a.hidden=!!y&&a.dataset.year!==y});r.querySelectorAll('.matrix-line').forEach(l=>{l.hidden=!l.querySelector('a[data-year]:not([hidden])')});const ids=new Set([...r.querySelectorAll('a[data-year]:not([hidden])')].map(a=>a.getAttribute('href')));r.querySelector('.matrix-total').textContent=ids.size;r.hidden=!(ids.size&&r.dataset.search.toLowerCase().includes(q.value.toLowerCase()));if(!r.hidden&&r.tagName==='TR')n++});document.querySelector('#count').textContent=n;document.querySelector('#empty').hidden=n!==0}
 q.addEventListener('input',run);document.querySelectorAll('.matrix-years button').forEach(b=>b.addEventListener('click',()=>{y=b.dataset.year;document.querySelectorAll('.matrix-years button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));run()}))})();</script>''')
     return body
 
@@ -271,33 +311,35 @@ BOARD_CSS = '''
 .lp-sample .board-phases button span{color:var(--tertiary);margin-left:2px}
 .lp-sample .board-off{display:none}
 .lp-sample .board-wrap,.lp-sample .matrix-wrap{overflow:auto;border-top:1px solid var(--separator);max-height:calc(100vh - 190px);margin-bottom:24px}
-.lp-sample .board-wrap{width:min(1320px,calc(100vw - 32px));margin-left:calc(50% - min(660px,50vw - 16px))}
 .lp-sample table.board-table,.lp-sample table.matrix-table{table-layout:auto;border-collapse:separate;border-spacing:0}
-.lp-sample table.board-table{min-width:1180px;width:100%}.lp-sample table.matrix-table{width:auto;min-width:0}
-.lp-sample .board-table td[data-label="출자 예정액"],.lp-sample .board-table td[data-label="결성 목표"]{white-space:normal;min-width:96px;max-width:170px}
-.lp-sample .board-table th,.lp-sample .matrix-table thead th{position:sticky;top:0;z-index:2;background:#fff;font-size:12px;font-weight:600;color:var(--secondary);padding:10px 8px;border-bottom:1px solid var(--strong-border,#d4d4d4);white-space:nowrap}
+.lp-sample table.board-table{width:100%}.lp-sample table.matrix-table{width:auto;min-width:0}
+.lp-sample .board-table th,.lp-sample .matrix-table thead th{position:sticky;top:0;z-index:2;background:var(--surface);font-size:12px;font-weight:500;color:var(--secondary);padding:9px 6px;border-bottom:1px solid var(--separator-strong);white-space:nowrap;text-align:left}
 .lp-sample .board-table th button{all:unset;cursor:pointer}.lp-sample .board-table th button[aria-sort=ascending]:after{content:" ↑"}.lp-sample .board-table th button[aria-sort=descending]:after{content:" ↓"}
-.lp-sample .board-table td,.lp-sample .matrix-table td,.lp-sample .matrix-table tbody th{font-size:13px;padding:10px 8px;border-bottom:1px solid var(--separator);vertical-align:top;white-space:nowrap}
-.lp-sample .board-table td small,.lp-sample .board-table td .board-scope{display:block;font-size:11px;color:var(--tertiary)}
-.lp-sample .board-first{position:sticky;left:0;z-index:1;background:#fff;min-width:280px;max-width:340px;white-space:normal!important}
+.lp-sample .board-table td,.lp-sample .matrix-table td,.lp-sample .matrix-table tbody th{font-size:13px;line-height:1.45;padding:10px 6px;border-bottom:1px solid var(--separator);vertical-align:top;white-space:nowrap}
+.lp-sample .board-table th:first-child,.lp-sample .board-table td:first-child{padding-left:0}.lp-sample .board-table th:last-child,.lp-sample .board-table td:last-child{padding-right:0}
+.lp-sample .board-table td small,.lp-sample .board-table td .board-scope{display:block;font-size:11px;color:var(--tertiary);white-space:normal}
+.lp-sample .board-first{position:sticky;left:0;z-index:1;background:var(--surface);min-width:220px;white-space:normal!important}
 .lp-sample .board-table thead th:first-child,.lp-sample .matrix-table thead th:first-child{left:0;z-index:3}
 .lp-sample .board-program{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px}
 .lp-sample .board-institution{display:block;font-size:11.5px;color:var(--secondary);text-decoration:none}
-.lp-sample .board-title{display:block;font-weight:600;font-size:13.5px;line-height:1.38;text-decoration:none;color:var(--text)}
-.lp-sample .board-title:hover,.lp-sample .board-gps a:hover,.lp-sample .matrix-table a:hover{text-decoration:underline}
-.lp-sample .board-num b{font-weight:600}.lp-sample .board-num small{white-space:normal}
-.lp-sample .board-num{text-align:right;font-variant-numeric:tabular-nums}
-.lp-sample .board-gps{list-style:none;margin:0;padding:0;white-space:normal;min-width:180px}.lp-sample .board-gps li{line-height:1.45}
-.lp-sample .board-gps a{text-decoration:none;color:var(--text)}.lp-sample .board-gps small{display:inline!important;margin-left:4px}
-.lp-sample .board-gps.reported li{color:var(--secondary)}.lp-sample .board-gps .board-more,.lp-sample .board-gps .board-more a{color:var(--secondary);font-size:12px}
+.lp-sample .board-title{display:block;font-weight:600;font-size:13.5px;line-height:1.38;text-decoration:none;color:var(--text);word-break:keep-all;overflow-wrap:anywhere}
+.lp-sample .board-title:hover,.lp-sample .board-gps a:hover,.lp-sample .matrix-table a:hover,.lp-sample .matrix-list a:hover{text-decoration:underline}
+.lp-sample .board-num{text-align:right;font-variant-numeric:tabular-nums;white-space:normal!important;max-width:130px}.lp-sample .board-num b{font-weight:600;white-space:nowrap}
+.lp-sample td.board-gps{white-space:normal;max-width:160px;word-break:keep-all;overflow-wrap:anywhere}
+.lp-sample .board-gp{color:var(--text);text-decoration:none}.lp-sample .board-gp.reported{color:var(--secondary)}
+.lp-sample .board-gps small a{color:inherit;text-decoration:none}
 .lp-sample .board-source{font-size:12.5px;color:var(--secondary);text-decoration:none}.lp-sample .board-source:hover{text-decoration:underline}.lp-sample .board-none{font-size:12.5px;color:var(--secondary)}
-.lp-sample .matrix-gp{position:sticky;left:0;z-index:1;background:#fff;text-align:left!important;min-width:170px}.lp-sample .matrix-table thead th:not(.matrix-gp){min-width:64px;max-width:96px;white-space:normal;word-break:keep-all;line-height:1.3}
+.lp-sample .matrix-gp{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left!important;min-width:170px}.lp-sample .matrix-table thead th:not(.matrix-gp){min-width:64px;max-width:96px;white-space:normal;word-break:keep-all;line-height:1.3}
 .lp-sample .matrix-table thead th{text-align:center}.lp-sample .matrix-table thead th a{text-decoration:none;color:var(--secondary)}
 .lp-sample .matrix-table tbody th a{text-decoration:none;font-weight:600;color:var(--text)}
-.lp-sample .matrix-table td{text-align:center}.lp-sample .matrix-table td a{display:inline-block;min-width:24px;margin:1px;padding:1px 4px;border-radius:4px;background:var(--surface-muted,#f7f7f8);font-size:12px;font-weight:600;text-decoration:none;color:var(--text)}
+.lp-sample .matrix-table td{text-align:center}.lp-sample .matrix-table td a,.lp-sample .matrix-list dd a{display:inline-block;margin:1px 2px;font-size:12px;font-variant-numeric:tabular-nums;text-decoration:none;color:var(--text)}
 .lp-sample .matrix-total{font-weight:600;text-align:center}
 .lp-sample .matrix-note{font-size:12px;color:var(--secondary);margin:10px 0}
 .lp-sample .matrix-years{margin:10px 0 4px}
+.lp-sample .matrix-list{display:none;list-style:none;margin:0 0 24px;padding:0;border-top:1px solid var(--separator)}
+.lp-sample .matrix-list>li{padding:12px 0;border-bottom:1px solid var(--separator)}
+.lp-sample .matrix-item-head{display:flex;justify-content:space-between;gap:12px;font-size:14.5px}.lp-sample .matrix-item-head a{font-weight:600;color:var(--text);text-decoration:none}.lp-sample .matrix-item-head>span{flex-shrink:0;font-size:12px;color:var(--secondary)}
+.lp-sample .matrix-list dl{margin:6px 0 0}.lp-sample .matrix-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;font-size:12.5px;line-height:1.7}.lp-sample .matrix-line dt{color:var(--secondary);min-width:0}.lp-sample .matrix-line dd{margin:0;text-align:right}
 .lp-sample .index-controls select{flex:0 0 200px;min-width:0}
-@media(max-width:600px){.lp-sample .board-views{display:none}.lp-sample .index-controls select{flex-basis:128px}.lp-sample .board-first{min-width:200px;max-width:220px}.lp-sample .board-wrap,.lp-sample .matrix-wrap{max-height:none;width:100vw;margin-left:-14px}.lp-sample table.board-table{min-width:980px}}
+@media(max-width:600px){.lp-sample .board-views{display:none}.lp-sample .index-controls select{flex-basis:128px}.lp-sample .matrix-wrap{display:none}.lp-sample .matrix-list{display:block}}
 '''

@@ -159,7 +159,9 @@ class ProgramListPresentation(unittest.TestCase):
             {'stage': 'application', 'label': '접수 마감', 'date': '2026-10-01', 'precision': 'date', 'status': 'announced_deadline', 'source_url': 'https://official.example/s'},
             {'stage': 'selection', 'label': '최종 선정', 'date': '2026-12-01', 'precision': 'date', 'status': 'planned', 'source_url': 'https://official.example/s'}]
         page = self.render([p])['program-s.html']
-        self.assertIn('<li class="done">공고</li><li class="current" aria-current="step">접수</li><li>심사</li><li>선정</li>', page)
+        self.assertNotIn('stage-flow', page)
+        self.assertIn('<time>2026.09.01</time>', page)
+        self.assertIn('data-phase="review" class="kpef-status">접수 마감', page)
         self.assertNotIn('주목적', page); self.assertNotIn('선정 결과 미확인', page)
         self.assertIn('<meta name="description" content="K · s · 접수 마감.', page)
         self.assertIn('<link rel="canonical" href="https://kpef-lp.vercel.app/program-s.html">', page)
@@ -221,7 +223,9 @@ class ProgramListPresentation(unittest.TestCase):
 
         detail = self.render([p])['program-joint.html']
 
-        self.assertIn('>공동운용파트너스</a><small>중형 · 공동운용</small>', detail)
+        self.assertIn('>공동운용파트너스</a></td><td>중형 · 공동운용</td>', detail)
+        # One shared official result: one link under the table, not one per row.
+        self.assertIn('<p class="selection-source"><a href="https://official.example/result-joint"', detail)
         self.assertIn('href="https://official.example/result-joint"', detail)
 
     def test_split_reannouncement_uses_readable_title_and_keeps_official_title(self):
@@ -367,7 +371,9 @@ class InstitutionYearComparison(unittest.TestCase):
         self.assertIn('공고 기준 PE 출자 예정 6,500억원', total)
         self.assertIn('5건 · 기관 자체 1,700억원 · 공동 출자자 3,300억원 · 출자자 구분 미표시 1,500억원', total)
         self.assertIn('합계 제외: PE·VC 공동 모집 1건 · 재공고 1건 · 금액 미표시 1건', total)
-        self.assertIn('실제 약정액이 아닙니다', total)
+        # The 'not actual commitments' caution is said once, under the year table.
+        self.assertNotIn('실제 약정액', total)
+        self.assertEqual(page.count('실제 약정액 아님'), 1)
         self.assertLess(year.index('history-total'), year.index('<table'))
         old = page.split('id="recruitment-2022"', 1)[1].split('</section>', 1)[0]
         self.assertNotIn('history-total', old)
@@ -394,8 +400,9 @@ class InstitutionYearComparison(unittest.TestCase):
         self.assertIn('href="https://official.example/result-official"', row)
         self.assertIn('href="https://official.example/purpose"', row)
         self.assertIn('국내 성장기업에 60% 이상 투자', row)
-        self.assertIn('크레딧 리그 · 400억원', row)
-        self.assertIn('성장 리그', row)
+        self.assertIn('크레딧 부문 · 400억원', row)
+        self.assertIn('성장 부문', row)
+        self.assertNotIn('리그', row)
         self.assertNotIn('50억원', row)
         other = self.row(page, 'unconfirmed')
         for value in ('우선협상운용사', '보도운용사', '출처 없는 전략'):

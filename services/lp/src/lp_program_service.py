@@ -16,9 +16,11 @@ if str(ROOT) not in sys.path:
 try:
     from . import lp_brief_links as brief_links
     from . import lp_fund_commitments as fund_commitments
+    from . import lp_program_board as board
 except ImportError:
     import lp_brief_links as brief_links
     import lp_fund_commitments as fund_commitments
+    import lp_program_board as board
 
 GP_PUBLIC_URL = os.environ.get('GP_PUBLIC_URL', 'https://kpef-gp.vercel.app').rstrip('/')
 GP_ALIAS_RULES = ROOT / 'data' / 'gp_alias_merge_rules.csv'
@@ -167,10 +169,10 @@ def _history_amount(program):
         return ''
     amount = program.get('commitment_amount_krw')
     if isinstance(amount, (int, float)) and not isinstance(amount, bool) and 0 < amount < float('inf'):
-        return f'{amount / 100_000_000:,.0f}억원'
+        return board.krw_label(amount)
     per_fund = program.get('per_fund_amount_krw')
     if isinstance(per_fund, (int, float)) and not isinstance(per_fund, bool) and 0 < per_fund < float('inf'):
-        return f'펀드당 {per_fund / 100_000_000:,.0f}억원' + (
+        return f'펀드당 {board.krw_label(per_fund)}' + (
             f' {program["per_fund_qualifier"]}' if program.get('per_fund_qualifier') else '')
     return ''
 
@@ -255,11 +257,11 @@ def year_funding_totals(programs, own_names):
 def _year_funding_html(totals, counted, excluded):
     if not counted:
         return ''
-    eok = lambda v: f'{v / 100_000_000:,.0f}억원'
+    eok = board.krw_label
     parts = [(totals['own'], '기관 자체'), (totals['joint'], '공동 출자자'), (totals['unsplit'], '출자자 구분 미표시')]
     split = ' · '.join(f'{name} {eok(v)}' for v, name in parts if v)
     skipped = ' · '.join(f'{name} {excluded[k]}건' for k, name in (
-        ('mixed', 'PE·VC 공동 모집'), ('credit', '크레딧'), ('credit_league', '크레딧 리그'), ('reopen', '재공고'),
+        ('mixed', 'PE·VC 공동 모집'), ('credit', '크레딧'), ('credit_league', '크레딧 부문'), ('reopen', '재공고'),
         ('missing', '금액 미표시')) if excluded[k])
     # A single unsplit bucket repeats the total, so only the count is shown.
     only_unsplit = not totals['own'] and not totals['joint']
@@ -267,14 +269,12 @@ def _year_funding_html(totals, counted, excluded):
             f' <span>({counted}건' + ('' if only_unsplit else f' · {split}') + ')</span>')
     if skipped:
         html += f'<span class="history-total-note">합계 제외: {h(skipped)}</span>'
-    return html + '<span class="history-total-note">모집 공고의 예정액이며 실제 약정액이 아닙니다</span></p>'
+    return html + '</p>'
 
 
-CSS = '''body{font-size:15px;line-height:1.65}main{max-width:1000px;margin:auto;padding:32px 24px 110px}a{color:inherit;text-underline-offset:4px}h1{word-break:keep-all;overflow-wrap:break-word;font-size:28px;line-height:1.35;letter-spacing:-1px;margin:12px 0}h2{font-size:19px;margin:32px 0 12px}p{margin:8px 0}.muted,small{color:#737373}small{display:block}.eyebrow{font-size:12px;letter-spacing:1px;color:#666}.controls{display:flex;gap:8px;margin:22px 0}.program{padding:22px 0;border-bottom:1px solid #e8e8e8}.program h2{font-size:18px;margin:8px 0}.program a{text-decoration:none}.program a:hover{text-decoration:underline}.badge{font-size:12px;background:#f3f5f6;border-radius:4px;padding:4px 8px;color:#414b54}.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:20px 0;border-block:1px solid #eee}.facts strong{display:block}.timeline{padding-left:20px}.timeline li{padding:0 0 22px 12px}.timeline time{font-size:13px;color:#737373}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:15px 10px;border-bottom:1px solid #eee;vertical-align:top}th{font-size:12px;color:#737373}.scroll{overflow:auto}.notice{font-size:13px;color:#737373;background:#f8f8f8;padding:14px 16px;margin:24px 0}[hidden]{display:none!important}@media(max-width:600px){main{padding:22px 18px 90px}h1{font-size:23px}.facts{grid-template-columns:1fr 1fr}td{min-width:105px}}'''
+CSS = '''body{font-size:15px;line-height:1.65}main{max-width:1000px;margin:auto;padding:32px 24px 110px}a{color:inherit;text-underline-offset:4px}h1{word-break:keep-all;overflow-wrap:break-word;font-size:28px;line-height:1.35;letter-spacing:-1px;margin:12px 0}h2{font-size:19px;margin:32px 0 12px}p{margin:8px 0}.muted,small{color:var(--secondary)}small{display:block}.eyebrow{font-size:12px;letter-spacing:1px;color:var(--secondary)}.controls{display:flex;gap:8px;margin:22px 0}.program{padding:22px 0;border-bottom:1px solid var(--separator)}.program h2{font-size:18px;margin:8px 0}.program a{text-decoration:none}.program a:hover{text-decoration:underline}.badge{font-size:12px;background:var(--surface-muted);border-radius:4px;padding:4px 8px;color:var(--secondary)}.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:20px 0;border-block:1px solid var(--separator)}.facts strong{display:block}.timeline{padding-left:20px}.timeline li{padding:0 0 22px 12px}.timeline time{font-size:13px;color:var(--secondary)}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:15px 10px;border-bottom:1px solid var(--separator);vertical-align:top}th{font-size:12px;color:var(--secondary)}.scroll{overflow:auto}.notice{font-size:13px;color:var(--secondary);background:var(--surface-muted);padding:14px 16px;margin:24px 0}[hidden]{display:none!important}@media(max-width:600px){main{padding:22px 18px 90px}h1{font-size:23px}.facts{grid-template-columns:1fr 1fr}td{min-width:105px}}'''
 
-CSS += """.investment-purpose{padding:16px 0;border-bottom:1px solid #e3e8ee}.investment-purpose>strong{font-size:14px;color:#66717e}.investment-purpose p{margin:6px 0;font-size:16px}.investment-purpose>a{font-size:13px;color:#456181}.back{font-size:14px;color:#6d7783;text-decoration:none}.detail-header{margin-top:22px;padding-bottom:22px}.institution{font-size:15px;color:#456181}.detail-meta{display:flex;align-items:center;justify-content:space-between;gap:16px}.detail-meta>a{font-size:14px;color:#365d87}.detail-header h1{margin:12px 0 20px}.event-list{list-style:none;padding:0;margin:0;border-top:2px solid #344c68}.event{display:grid;grid-template-columns:160px minmax(0,1fr) 55px;gap:18px;padding:14px 0;border-bottom:1px solid #e3e8ee;align-items:start}.event time{font-size:14px;color:#53677f;font-variant-numeric:tabular-nums}.event strong{font-size:16px;font-weight:600}.event>a{font-size:13px;color:#4b6786}.event small{font-size:13px;margin-top:4px}.planned{background:#f8f9fb}.planned-label{font-size:12px;color:#687d94;border:1px solid #dce3ec;border-radius:3px;padding:2px 5px;margin-left:6px}#offering .facts{grid-template-columns:1fr 2fr;border-top:1px solid #e3e8ee}section{margin-bottom:30px}#schedule h2{margin-top:0}#selection{margin-bottom:0}@media(max-width:600px){.event{grid-template-columns:minmax(0,1fr) 48px;gap:5px 10px;padding:14px 0}.event time{grid-column:1;grid-row:1}.event>div{grid-column:1/-1;grid-row:2}.event>a{grid-column:2;grid-row:1}.event time{font-size:13px}.event strong{font-size:15px}.detail-meta{align-items:start}.facts strong{font-size:15px}}"""
-
-CSS += """.stage-flow{display:flex;list-style:none;padding:12px 0;gap:20px;color:#53677f;font-size:14px}.stage-flow li+li:before{content:"→";margin-right:20px;color:#aaa}.planned-label:empty{display:none}#offering .facts:has(>div:nth-child(3)){grid-template-columns:1fr 1fr 1fr}"""
+CSS += """.investment-purpose{padding:16px 0;border-bottom:1px solid var(--separator)}.investment-purpose>strong{font-size:14px;color:var(--secondary)}.investment-purpose p{margin:6px 0;font-size:16px}.investment-purpose>a{font-size:13px;color:var(--secondary)}.back{font-size:14px;color:var(--secondary);text-decoration:none}.detail-header{margin-top:22px;padding-bottom:22px}.institution{font-size:15px;color:var(--secondary)}.detail-meta{display:flex;align-items:center;justify-content:space-between;gap:16px}.detail-meta>a{font-size:14px;color:var(--secondary)}.detail-header h1{margin:12px 0 20px}.event-list{list-style:none;padding:0;margin:0;border-top:2px solid var(--text)}.event{display:grid;grid-template-columns:160px minmax(0,1fr) 55px;gap:18px;padding:14px 0;border-bottom:1px solid var(--separator);align-items:start}.event time{font-size:14px;color:var(--secondary);font-variant-numeric:tabular-nums}.event strong{font-size:16px;font-weight:600}.event>a{font-size:13px;color:var(--secondary)}.event small{font-size:13px;margin-top:4px}.planned{background:var(--surface-muted)}.planned-label{font-size:12px;color:var(--secondary);border:1px solid var(--separator);border-radius:3px;padding:2px 5px;margin-left:6px}#offering .facts{grid-template-columns:1fr 2fr;border-top:1px solid var(--separator)}section{margin-bottom:30px}#schedule h2{margin-top:0}#selection{margin-bottom:0}@media(max-width:600px){.event{grid-template-columns:minmax(0,1fr) 48px;gap:5px 10px;padding:14px 0}.event time{grid-column:1;grid-row:1}.event>div{grid-column:1/-1;grid-row:2}.event>a{grid-column:2;grid-row:1}.event time{font-size:13px}.event strong{font-size:15px}.detail-meta{align-items:start}.facts strong{font-size:15px}}.planned-label:empty{display:none}#offering .facts:has(>div:nth-child(3)){grid-template-columns:1fr 1fr 1fr}"""
 
 CSS += """
 .lp-sample .institution-history>h2{margin:8px 0 12px}
@@ -410,6 +410,26 @@ def _load_institution_profiles(path=ROOT / 'data' / 'lp_institutions.csv'):
 INSTITUTION_PROFILES = _load_institution_profiles()
 
 
+def _load_reviewed_categories(path=ROOT / 'data' / 'lp_directory_review.json'):
+    """Institution category from the reviewed LP directory, for institutions not yet in the master."""
+    try:
+        entities = json.loads(Path(path).read_text(encoding='utf-8')).get('entities') or []
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {e['id']: e['institution_category'] for e in entities
+            if isinstance(e, dict) and e.get('id') and isinstance(e.get('institution_category'), str)
+            and e['institution_category'].strip() and not e['institution_category'].startswith('기타')}
+
+
+REVIEWED_CATEGORIES = _load_reviewed_categories()
+
+
+def institution_kind(institution_id):
+    """Type shown with an institution: the master's type, else the reviewed directory category, else none."""
+    kind = LP_TYPE_LABELS.get(INSTITUTION_PROFILES.get(institution_id, {}).get('lp_type', ''), '')
+    return kind or REVIEWED_CATEGORIES.get(institution_id, '')
+
+
 def institution_title_names(institution_id, name):
     """The institution's own names, removed from program titles shown next to the institution."""
     profile = INSTITUTION_PROFILES.get(institution_id, {})
@@ -427,7 +447,7 @@ def figures_html(figures, cls=''):
 def institution_header_html(institution_id, title, figures):
     """Institution page header: logo circle, type, shared detail title, official links and figures."""
     profile = INSTITUTION_PROFILES.get(institution_id, {})
-    kind = LP_TYPE_LABELS.get(profile.get('lp_type', ''), '')
+    kind = institution_kind(institution_id)
     links = []
     for label, key in (('공식 홈페이지', 'homepage_url'), ('출자 공고 게시판', 'notice_url')):
         url = profile.get(key, '')
@@ -606,15 +626,15 @@ def build(data, out, gp_profiles=None):
             gp_index[str(key)] = gp
             gp_programs[str(key)].append((p, gp))
     def list_amount(p):
-        amount = f"{p['commitment_amount_krw']/100000000:,.0f}억원" if p.get('commitment_amount_krw') else ''
+        amount = board.krw_label(p['commitment_amount_krw']) if p.get('commitment_amount_krw') else ''
         amount = p.get('list_commitment_label') or p.get('commitment_label') or amount
         if '미확인' in amount:
             # A total that is not this PE track's allocation is not a list amount.
             amount = ''
         if not amount and p.get('per_fund_amount_krw'):
             # No total in the notice, but a per-fund commitment: show that, labelled.
-            amount = f"펀드당 {p['per_fund_amount_krw']/100000000:,.0f}억원" + (f" {p['per_fund_qualifier']}" if p.get('per_fund_qualifier') else '')
-        return amount
+            amount = f"펀드당 {board.krw_label(p['per_fund_amount_krw'])}" + (f" {p['per_fund_qualifier']}" if p.get('per_fund_qualifier') else '')
+        return board.won_text(amount)
     def row(p):
         status = p['display_status']
         last = max(p['events'], key=lambda e:e['date'])
@@ -713,7 +733,7 @@ def build(data, out, gp_profiles=None):
         return ''.join(f'<li><a href="selected-gp-{h(g["page_key"])}.html">{h(g["name"])}</a></li>' for g in names.values())
     def year_overview(years, ordered_years, anchor, year_label, own_names):
         """Year-by-year comparison that doubles as the jump navigation."""
-        eok = lambda v: f'{v / 100_000_000:,.0f}억원'
+        eok = board.krw_label
         empty = '<span class="history-empty">—</span>'
         rows = ''
         for year in ordered_years:
@@ -757,7 +777,7 @@ def build(data, out, gp_profiles=None):
                      + (year_funding_summary(years[year], own_names) if year else '') +
                      '<table class="history-table"><caption class="history-caption">'
                      + year_label(year) + ' 출자사업 비교</caption><thead><tr>'
-                     '<th scope="col">출자사업</th><th scope="col">출자 예정액 · 리그</th>'
+                     '<th scope="col">출자사업</th><th scope="col">출자 예정액 · 부문</th>'
                      '<th scope="col">선정 운용사</th></tr></thead><tbody>')
             # Preserve open/nearest-deadline priority, then latest sourced stage.
             ordered = sorted(years[year], key=lambda p: (
@@ -783,7 +803,7 @@ def build(data, out, gp_profiles=None):
                 scope = ('<span class="history-scope">PE·VC 공동 모집</span>' if p.get('mixed_scope')
                          else '<span class="history-scope">크레딧</span>' if p.get('credit_scope') else '')
                 amount = _history_amount(p)
-                amount_html = f'<span class="history-amount">{h(amount)}</span>' if amount else empty
+                amount_html = f'<span class="history-amount">{h(board.won_text(amount))}</span>' if amount else empty
                 strategies, leagues = [], []
                 objective = p.get('primary_investment') or {}
                 if str(objective.get('source_url') or '').startswith('https://'):
@@ -797,8 +817,8 @@ def build(data, out, gp_profiles=None):
                         segment_amount = segment.get('amount_krw')
                         if (isinstance(segment_amount, (int, float)) and not isinstance(segment_amount, bool)
                                 and 0 < segment_amount < float('inf')):
-                            name = f'{name} · {segment_amount / 100_000_000:,.0f}억원'
-                        leagues.append(h(name))
+                            name = f'{board.section_name(name)} · {board.krw_label(segment_amount)}'
+                        leagues.append(h(board.section_name(name)))
                 league_html = ('<ul class="history-leagues">' + ''.join(
                     f'<li>{item}</li>' for item in dict.fromkeys(leagues)) + '</ul>') if leagues else ''
                 strategy_html = ('<details class="history-strategy"><summary>투자 대상</summary><ul>' + ''.join(
@@ -840,7 +860,7 @@ def build(data, out, gp_profiles=None):
                          f'<div class="history-meta"><span data-phase="{board.phase(status)}" class="kpef-status history-state{" action" if status == "접수 중" else ""}">'
                          f'{h(status + timing)}</span>{scope}</div>'
                          f'<div class="history-date">{"<span> · </span>".join(dates)}</div>{strategy_html}</td>'
-                         f'<td data-label="출자 예정액 · 리그">{amount_html}{league_html}</td>'
+                         f'<td data-label="출자 예정액 · 부문">{amount_html}{league_html}</td>'
                          f'<td data-label="선정 운용사">{selected_html}</td></tr>')
             body += '</tbody></table></section>'
         return body + '</section>'
@@ -887,7 +907,7 @@ def build(data, out, gp_profiles=None):
         active = sum(board.phase(p['display_status']) in ('open', 'review') for p in group)
         seen = sorted({(_recruitment_notice(p) or {'date': ''})['date'][:4] for p in group} - {''})
         span = f'{seen[0]}–{seen[-1]}' if len(seen) > 1 else (seen[0] if seen else '—')
-        kind = LP_TYPE_LABELS.get(INSTITUTION_PROFILES.get(key, {}).get('lp_type', ''), '')
+        kind = institution_kind(key)
         name = group[0]['institution_name']
         rows += (f'<tr data-search="{h(name)}"><td class="inst-name"><a href="institution-{h(key)}.html">'
                  f'{institution_mark_html(key, name)}<span><b>{h(name)}</b>'

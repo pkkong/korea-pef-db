@@ -6,6 +6,11 @@ from datetime import datetime
 from pathlib import Path
 from urllib.request import urlopen
 
+try:
+    from .lp_program_board import won_text
+except ImportError:
+    from lp_program_board import won_text
+
 
 def read_public(path):
     for attempt in range(3):
@@ -35,12 +40,14 @@ def verify(published, read=read_public):
         if program['selected_gps']:
             raise ValueError('Recruitment cannot supply a final GP roster')
         for field in ('commitment_label', 'manager_count_label'):
-            if program.get(field) and program[field] not in html:
+            # Amounts of 1조 or more are shown as '1.4조원' (docs/design_system.md 표기 규칙).
+            if program.get(field) and program[field] not in html and won_text(program[field]) not in html:
                 raise ValueError('Missing public offering field: '+field)
         # The UI intentionally shows minute precision, while storage retains
-        # ISO seconds and the source timezone. Compare the actual <time> label.
-        deadline = datetime.fromisoformat(program['deadline']).strftime('%Y-%m-%d %H:%M')
-        if '<time>'+deadline+'</time>' not in html:
+        # ISO seconds and the source timezone. Compare the actual <time> label
+        # ('2026.08.01 15:00'; pages built before the date rule used '2026-08-01 15:00').
+        closing = datetime.fromisoformat(program['deadline'])
+        if not any('<time>'+closing.strftime(form)+'</time>' in html for form in ('%Y.%m.%d %H:%M', '%Y-%m-%d %H:%M')):
             raise ValueError('Missing or changed public closing time')
         planned = sum(s.get('status') == 'planned' for s in program.get('schedule_stages', []))
         if html.count('>예정일 경과<') != planned:

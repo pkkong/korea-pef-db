@@ -48,7 +48,7 @@ class HistoricalPublicVerificationTests(unittest.TestCase):
         original = self.pages[detail]
         for change in ('deadline', 'plan', 'run', 'health', 'review'):
             self.pages[detail] = original; self.wrong_headers = self.wrong_run = False; self.health['stale'] = False
-            if change == 'deadline': self.pages[detail] = original.replace('2025-04-04 15:00', '2025-04-04 16:00')
+            if change == 'deadline': self.pages[detail] = original.replace('2025.04.04 15:00', '2025.04.04 16:00')
             elif change == 'plan': self.pages[detail] = original.replace('>예정일 경과<', '>예정<', 1)
             elif change == 'run': self.wrong_run = True
             elif change == 'health': self.health['stale'] = True

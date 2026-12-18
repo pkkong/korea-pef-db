@@ -6,10 +6,10 @@ from datetime import date, datetime, timedelta, timezone
 
 try:
     from .lp_calendar import deadline_calendar_block
-    from .lp_program_board import phase as status_phase
+    from .lp_program_board import phase as status_phase, section_name, won_text, krw_label
 except ImportError:
     from lp_calendar import deadline_calendar_block
-    from lp_program_board import phase as status_phase
+    from lp_program_board import phase as status_phase, section_name, won_text, krw_label
 
 
 def planned_until(event):
@@ -75,7 +75,7 @@ _SHORT_YEAR = re.compile(r"^[’'‘]\s*(\d{2})\s*년")
 # Notice wording around the fund name: "출자사업 위탁운용사 선정계획 공고" and its variants.
 _NOTICE_TAIL = re.compile(
     r'\s*(?:출자\s*사업\s*)?(?:위탁\s*)?(?:운용사\s*)?(?:선정\s*)?(?:계획\s*)?(?:공고|선정)\s*$')
-_SPLIT_REANNOUNCEMENT = re.compile(r'\s*\(\s*재\s*\)\s*공고$')
+_SPLIT_REANNOUNCEMENT = re.compile(r'\s*(?:\(\s*재\s*\)|(?<=[\s」』)])재)\s*공고$')
 _GP_WORD_BEFORE_TRACK = re.compile(r'\s*위탁\s*운용사\s*(?=\()')
 
 
@@ -114,6 +114,19 @@ def clean_title(title, institution_names=()):
 
 def h(value):
     return escape(str(value or ''), quote=True)
+
+def dot_date(value):
+    """'2026-03-01' / '2026-03-01T15:00+09:00' -> '2026.03.01' / '2026.03.01 15:00'."""
+    value = str(value or '').replace('T', ' ').replace('+09:00', '')
+    return re.sub(r'\b(20\d{2})-(\d{2})-(\d{2})\b', r'\1.\2.\3', value)
+
+
+def event_title(label, url):
+    """The stage name links to its official source: one link per row, no repeated '원문'."""
+    if url and str(url).startswith('https://'):
+        return f'<a class="event-source" href="{h(url)}" target="_blank" rel="noopener">{h(label)} ↗</a>'
+    return h(label)
+
 
 def link(url, label='원문'):
     if not url or not url.startswith('https://'):
@@ -180,23 +193,21 @@ def standardized_schedule(stages, as_of=None, *, selection_recorded=False, repor
         current = reported
     else:
         reported = None
-    flow = ''
-    for index, name in enumerate(('공고', '접수', '심사', '선정')):
-        state = ' class="current" aria-current="step"' if index == current else (' class="done"' if current is not None and index < current else '')
-        label = f'{name} <small>(보도 기준)</small>' if index == reported else name
-        flow += f'<li{state}>{label}</li>'
-    body = f'<section id="schedule"><h2>진행 일정</h2><ol class="stage-flow" aria-label="출자사업 단계">{flow}</ol><ol class="event-list">'
+    # The reached stage is in the header status; no decorative 공고 → 접수 → 심사 → 선정 flow.
+    note_reported = ('<p class="muted">결과 단계는 공식 결과 공고가 아니라 언론 보도 기준입니다.</p>'
+                     if reported is not None else '')
+    body = f'<section id="schedule"><h2>진행 일정</h2>{note_reported}<ol class="event-list">'
     for e in stages:
-        stamp = e.get('date_label') or str(e.get('date') or '').replace('T', ' ').replace('+09:00', '')
+        stamp = dot_date(e.get('date_label') or e.get('date'))
         if e['precision'] == 'datetime':
             stamp = stamp[:16]
-        badge = (('<span class="planned-label">공고상 예정</span>' if selection_recorded else planned_badge(e, as_of))
-                 if e['status']=='planned' else ('<span class="planned-label">공고상 마감</span>' if e['status']=='announced_deadline' else ''))
+        badge = (('<span class="planned-label">예정</span>' if selection_recorded else planned_badge(e, as_of))
+                 if e['status']=='planned' else ('<span class="planned-label">공고 기준</span>' if e['status']=='announced_deadline' else ''))
         note = e.get('detail') or (e['original_label'] if e['stage'] in ('screening', 'due_diligence') else '')
         if note == e['label']:
             note = ''
-        evidence = link(e['source_url'], '원문') if e.get('show_source') else ''
-        body += f'<li class="event"><time>{h(stamp)}</time><div><strong>{h(e["label"])}</strong> {badge}<small>{h(note)} {evidence}</small></div></li>'
+        title = event_title(e['label'], e.get('source_url') if e.get('show_source') else '')
+        body += f'<li class="event"><time>{h(stamp)}</time><div><strong>{title}</strong> {badge}' + (f'<small>{h(note)}</small>' if note else '') + '</div></li>'
     return body + '</ol></section>'
 
 def render_detail_body(p, as_of=None):
@@ -214,14 +225,14 @@ def render_detail_body(p, as_of=None):
         events = [(e,False) for e in sorted(p['events'],key=lambda e:e['date'])]
         events += [(e,True) for e in p.get('planned_events', [])]
         for event, planned in events:
-            stamp = event.get('date_label') or event.get('date') or '일정 미정'
+            stamp = dot_date(event.get('date_label') or event.get('date')) or '일정 미정'
             title = event['title']
             label = event.get('type') or title
             if planned and label.endswith(' 예정'):
                 label = label[:-3]
             note = '' if label == title else f'<small>{h(title)}</small>'
-            badge = (' <span class="planned-label">공고상 예정</span>' if selection_recorded else ' ' + planned_badge(event, as_of)) if planned else ''
-            body += f'<li class="event {"planned" if planned else "recorded"}"><time>{h(stamp)}</time><div><strong>{h(label)}</strong>{badge}{note}</div>{link(event.get("url"))}</li>'
+            badge = (' <span class="planned-label">예정</span>' if selection_recorded else ' ' + planned_badge(event, as_of)) if planned else ''
+            body += f'<li class="event {"planned" if planned else "recorded"}"><time>{h(stamp)}</time><div><strong>{event_title(label, event.get("url"))}</strong>{badge}{note}</div></li>'
         body += '</ol></section>'
     if p.get('linkage_note'):
         body += f'<p class="notice">{h(p["linkage_note"])}</p>'
@@ -231,23 +242,23 @@ def render_detail_body(p, as_of=None):
     if strategy.get('text') and str(strategy.get('source_url') or '').startswith('https://'):
         body += f'<div class="kpef-figure"><dt>크레딧 전략</dt><dd>{h(strategy["text"])}</dd></div>'
     if p.get('commitment_label'):
-        body += f'<div class="kpef-figure"><dt>출자 예정액</dt><dd>{h(p["commitment_label"])}</dd></div>'
+        body += f'<div class="kpef-figure"><dt>출자 예정액</dt><dd>{h(won_text(p["commitment_label"]))}</dd></div>'
     if p.get('fund_target_label'):
         size_label = '결성 규모' if re.match(r'최소|[\d,]+억~', p['fund_target_label']) else '결성 목표'
-        body += f'<div class="kpef-figure"><dt>{size_label}</dt><dd>{h(p["fund_target_label"])}</dd></div>'
+        body += f'<div class="kpef-figure"><dt>{size_label}</dt><dd>{h(won_text(p["fund_target_label"]))}</dd></div>'
     if p.get('manager_count_label'):
         body += f'<div class="kpef-figure"><dt>선정 예정</dt><dd>{h(p["manager_count_label"])}</dd></div>'
     if not p.get('segments') and p.get('per_fund_amount_krw'):
-        amount = f'{p["per_fund_amount_krw"]/100000000:,.0f}억원'
+        amount = krw_label(p["per_fund_amount_krw"])
         if p.get('per_fund_qualifier'):
             amount += ' ' + p['per_fund_qualifier']
         body += f'<div class="kpef-figure"><dt>펀드당 출자액</dt><dd>{h(amount)}</dd></div>'
     elif not p.get('segments') and len(p.get('per_fund_range_krw') or []) == 2:
         low, high = p['per_fund_range_krw']
-        body += f'<div class="kpef-figure"><dt>펀드당 출자액</dt><dd>{low/100000000:,.0f}~{high/100000000:,.0f}억원</dd></div>'
+        body += f'<div class="kpef-figure"><dt>펀드당 출자액</dt><dd>{low/100000000:,.0f}~{krw_label(high)}</dd></div>'
     body += '</dl>'
     if p.get('commitment_detail'):
-        body += f'<p class="muted contribution-detail">{h(p["commitment_detail"])}<br>{h(p.get("contribution_note"))}</p>'
+        body += f'<p class="muted contribution-detail">{h(won_text(p["commitment_detail"]))}<br>{h(won_text(p.get("contribution_note")))}</p>'
     objective = p.get('primary_investment')
     items = objective.get('items', [objective.get('text')]) if objective else []
     if objective and all(re.search(r'미확인\s*$', str(item or '')) for item in items):
@@ -259,14 +270,14 @@ def render_detail_body(p, as_of=None):
     if segments:
         per_fund = any(s.get('per_fund_max_krw') or s.get('per_fund_amount_krw') for s in segments)
         extra = '<th>펀드당 출자액</th>' if per_fund else ''
-        body += f'<div class="scroll"><table class="league-table"><thead><tr><th>리그</th><th>출자 예정액</th><th>선정 예정</th>{extra}</tr></thead><tbody>'
+        body += f'<div class="scroll"><table class="league-table"><thead><tr><th>부문</th><th>출자 예정액</th><th>선정 예정</th>{extra}</tr></thead><tbody>'
         for segment in segments:
-            amount = f'{segment["amount_krw"]/100000000:,.0f}억원' if segment.get('amount_krw') is not None else '—'
+            amount = krw_label(segment["amount_krw"]) if segment.get('amount_krw') is not None else '—'
             per_amount = segment.get('per_fund_max_krw') or segment.get('per_fund_amount_krw')
             minimum = segment.get('per_fund_min_krw')
-            per_label = (f'{minimum/100000000:,.0f}~{per_amount/100000000:,.0f}억원' if minimum and per_amount else f'{per_amount/100000000:,.0f}억원' if per_amount else '')
+            per_label = (f'{minimum/100000000:,.0f}~{krw_label(per_amount)}' if minimum and per_amount else krw_label(per_amount) if per_amount else '')
             extra = (f'<td data-label="펀드당 출자액">{per_label}' + (' 이내' if segment.get('per_fund_max_krw') and not minimum else '') + '</td>') if per_fund and per_amount else ('<td data-label="펀드당 출자액">—</td>' if per_fund else '')
-            body += f'<tr><td class="league-name">{h(segment["name"])}</td><td data-label="출자 예정액">{amount}</td><td data-label="선정 예정">{h(segment.get("manager_count") or "—")}</td>{extra}</tr>'
+            body += f'<tr><td class="league-name">{h(section_name(segment["name"]))}</td><td data-label="출자 예정액">{amount}</td><td data-label="선정 예정">{h(segment.get("manager_count") or "—")}</td>{extra}</tr>'
         body += '</tbody></table></div>'
     body += '</section>'
     has_names = any(p.get(k) for k in ('applicants_gps', 'shortlisted_gps', 'preferred_gps', 'selected_gps'))
@@ -274,15 +285,15 @@ def render_detail_body(p, as_of=None):
     awaiting_result = p['status'].startswith('접수 마감') or bool(result_events)
     if p.get('basic_publication') and not has_names and not awaiting_result:
         return body + PLAN_SCRIPT
-    heading = ('단계별 GP' if p.get('schedule_stages') or p.get('preferred_gps') else '선정 GP') if has_names else '선정 결과'
+    heading = '선정 운용사' if has_names else '선정 결과'
     body += '<section id="selection"><h2>' + heading + '</h2>'
     applicants = p.get('applicants_gps', [])
     if applicants:
         body += f'<details class="applicant-list"><summary>접수 {len(applicants)}개 팀</summary><ul>' + ''.join(f'<li>{h(name)}</li>' for name in applicants) + '</ul>' + link(p.get('manager_list_sources', {}).get('applicants_gps'), '접수 원문') + '</details>'
     if p.get('preferred_gps'):
-        body += '<h3>우선협상대상자</h3><div class="scroll"><table><thead><tr><th>운용사</th><th>리그</th></tr></thead><tbody>'
+        body += '<h3>우선협상대상자</h3><div class="scroll"><table><thead><tr><th>운용사</th><th>부문</th></tr></thead><tbody>'
         for name in p['preferred_gps']:
-            body += f'<tr><td>{h(name)}{profile_link(p, name)}</td><td>{h(p.get("gp_tracks", {}).get(name) or "—")}</td></tr>'
+            body += f'<tr><td>{h(name)}{profile_link(p, name)}</td><td>{h(section_name(p.get("gp_tracks", {}).get(name)) or "—")}</td></tr>'
         body += '</tbody></table></div><p>' + link(p.get('manager_list_sources', {}).get('preferred_gps'), '우선협상 결과 원문') + '</p>'
     if p.get('shortlisted_gps'):
         selected = {gp['name']: gp for gp in p['selected_gps']}
@@ -295,9 +306,9 @@ def render_detail_body(p, as_of=None):
             name_html = f'<a href="selected-gp-{h(gp["page_key"])}.html">{h(name)}</a>' if gp else h(name)
             name_html += profile_link(p, name)
             if p.get('gp_tracks', {}).get(name):
-                name_html += f'<small>{h(p["gp_tracks"][name])}</small>'
+                name_html += f'<small>{h(section_name(p["gp_tracks"][name]))}</small>'
             if gp and gp.get('commitment_amount_krw'):
-                name_html += f'<small>출자 예정 {gp["commitment_amount_krw"]/100000000:,.0f}억원</small>'
+                name_html += f'<small>출자 예정 {krw_label(gp["commitment_amount_krw"])}</small>'
             first = link(shortlist_url, '통과') if name in p['shortlisted_gps'] else '—'
             final = link(gp['source_url'], '발표' if result_pending else '선정') if gp else '—'
             body += f'<tr><td>{name_html}</td><td>{first}</td><td>{final}</td></tr>'
@@ -305,13 +316,21 @@ def render_detail_body(p, as_of=None):
         if not selected:
             body += f'<p class="muted">서류심사 통과 {len(set(p["shortlisted_gps"]))}개 팀입니다. 최종 선정 명단은 아직 확인되지 않았습니다.</p>'
     elif p['selected_gps']:
-        body += '<div class="scroll"><table><thead><tr><th>운용사</th><th>선정 결과</th></tr></thead><tbody>'
+        sources = list(dict.fromkeys(gp['source_url'] for gp in p['selected_gps']))
+        shared = len(sources) == 1
+        tracks = {gp['name']: section_name(t) for gp in p['selected_gps']
+                  if (t := (p.get('gp_tracks') or {}).get(gp['name'])) and t != '공동 모집'}
+        head = '<th>운용사</th>' + ('<th>부문</th>' if tracks else '') + ('' if shared else '<th>원문</th>')
+        body += f'<div class="scroll"><table class="selected-table"><thead><tr>{head}</tr></thead><tbody>'
         for gp in p['selected_gps']:
-            track = (p.get('gp_tracks') or {}).get(gp['name'])
-            track_label = f'<small>{h(track)}</small>' if track and track != '공동 모집' else ''
-            amount = f'<small>출자 예정 {gp["commitment_amount_krw"]/100000000:,.0f}억원</small>' if gp.get('commitment_amount_krw') else ''
-            body += f'<tr><td><a href="selected-gp-{h(gp["page_key"])}.html">{h(gp["name"])}</a>{profile_link(p, gp["name"])}{track_label}{amount}</td><td>{link(gp["source_url"],"선정 결과")}</td></tr>'
+            amount = f'<small>출자 예정 {krw_label(gp["commitment_amount_krw"])}</small>' if gp.get('commitment_amount_krw') else ''
+            track_cell = f'<td>{h(tracks.get(gp["name"]) or "—")}</td>' if tracks else ''
+            source_cell = '' if shared else f'<td>{link(gp["source_url"], "선정 결과")}</td>'
+            body += (f'<tr><td><a href="selected-gp-{h(gp["page_key"])}.html">{h(gp["name"])}</a>{profile_link(p, gp["name"])}{amount}</td>'
+                     f'{track_cell}{source_cell}</tr>')
         body += '</tbody></table></div>'
+        if shared:
+            body += f'<p class="selection-source">{link(sources[0], "선정 결과 원문")}</p>'
     else:
         note = ('최종 선정 명단은 아직 확인되지 않았습니다.' if p.get('preferred_gps') else p.get('gp_stage_note'))
         planned_selection = [e for e in p.get('schedule_stages', []) if e.get('stage') == 'selection' and e.get('status') == 'planned']
