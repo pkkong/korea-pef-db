@@ -7,11 +7,12 @@ from services.gp.src import gp_service_pages as pages
 
 
 class GpIdentityTiles(unittest.TestCase):
-    def test_wide_wordmark_becomes_a_monogram_in_the_circle(self) -> None:
-        # stic_logo.png is registered at 31x16px: a wordmark.
+    def test_official_wordmark_is_kept_at_its_registered_size(self) -> None:
+        # stic_logo.png is registered at 31x16px: a wordmark, still the official mark.
         markup = pages._avatar_markup("https://www.stic.co.kr", pages._avatar_label("스틱인베스트먼트"), "스틱인베스트먼트", "스틱인베스트먼트")
-        self.assertNotIn("<img", markup)
-        self.assertIn('class="kpef-logo mono"', markup)
+        self.assertIn('class="kpef-logo"', markup)
+        self.assertIn("<img", markup)
+        self.assertIn("--logo-img-width: 31px", markup)
         self.assertIn('<span class="kpef-logo-mono">스틱</span>', markup)
 
     def test_readable_symbol_is_kept_with_monogram_fallback(self) -> None:
@@ -22,13 +23,21 @@ class GpIdentityTiles(unittest.TestCase):
         self.assertIn("classList.add('mono')", markup)
         self.assertIn('<span class="kpef-logo-mono">KDB</span>', markup)
 
-    def test_coloured_discs_and_filled_tiles_become_monograms(self) -> None:
+    def test_marks_on_their_own_tile_sit_in_a_white_circle(self) -> None:
         for homepage, name in [("https://www.mbkpartners.com", "엠비케이파트너스"),
                                ("https://www.imminvestment.com", "아이엠엠인베스트먼트"),
                                ("https://www.hcompany.com", "한앤컴퍼니")]:
             markup = pages._avatar_markup(homepage, pages._avatar_label(name), name, name)
-            self.assertIn('class="kpef-logo mono"', markup, name)
+            self.assertIn('class="kpef-logo"', markup, name)
+            self.assertIn("<img", markup, name)
+            # The circle stays white: the registry's disc colour and border are dropped.
             self.assertNotIn("--logo-bg", markup, name)
+            self.assertNotIn("--logo-border", markup, name)
+
+    def test_no_registered_mark_means_monogram(self) -> None:
+        markup = pages._avatar_markup("", pages._avatar_label("케이와이프라이빗에쿼티"), "x", "케이와이프라이빗에쿼티")
+        self.assertIn('class="kpef-logo mono"', markup)
+        self.assertNotIn("<img", markup)
 
     def test_labels_are_acronyms_where_the_name_spells_one(self) -> None:
         self.assertEqual(pages._avatar_label("엠비케이파트너스"), "MBK")

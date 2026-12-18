@@ -18,11 +18,12 @@ from services.shared.src.brand_assets import (
     brand_key_for_domain,
     brand_logo_url,
     brand_style_attr,
+    brand_style_string,
     preferred_domain,
     prepare_brand_asset_cache,
 )
 from services.shared.web.service_assets import kpef_base_css
-from services.shared.web.identity_marks import logo_is_symbol, mark_label
+from services.shared.web.identity_marks import mark_label
 from services.shared.src.daily_news_common import normalize_url
 from services.gp.src import gp_fund_directory as fund_directory
 from services.gp.src import gp_deal_events as deal_events
@@ -500,6 +501,9 @@ def _read_gp_people(conn: sqlite3.Connection) -> dict[str, list[dict[str, object
                 WHEN 'managing director' THEN 2
                 ELSE 3
             END,
+            -- Within a title: people with a Korean name first (가나다), then
+            -- English-only names (person_name_ko holds the English then).
+            CASE WHEN p.person_name_ko GLOB '*[가-힣]*' THEN 0 ELSE 1 END,
             p.person_name_ko,
             p.person_id
         """
@@ -987,7 +991,7 @@ def _render_empty_directory(report_date: str, message: str) -> str:
         </dl>
       </article>"""
     period_option = f'            <option value="{_e(report_date)}" selected>{_e(_format_date_dot(report_date) or report_date)}</option>'
-    controls = _render_directory_controls(period_option, "0개 표시", "금감원 공개 운용현황 기준")
+    controls = _render_directory_controls(period_option, "0개 표시", "금감원 PEF 운용현황 기준")
     return f"""<!doctype html>
 <html lang="ko">
 <head>
@@ -1210,7 +1214,7 @@ def _render_market_page(report_date: str, context: dict[str, object]) -> str:
     <header class="gp-hero market-hero">
       <div class="gp-hero-copy">
         <h1>시장 개요</h1>
-        <p>{_e(_format_period_label(latest_period))} · {latest_date} 금감원 공개 운용현황 기준</p>
+        <p>금감원 PEF 운용현황 {_e(_format_period_label(latest_period))} 기준</p>
       </div>
     </header>
 
@@ -1296,7 +1300,8 @@ def _render_directory_page(report_date: str, gps: list[dict[str, object]]) -> st
         for index, (period, as_of) in enumerate(period_options)
     ) or f'            <option value="{_e(_clean(gps[0].get("latest_period_label")) if gps else "")}" selected>{_e(_format_date_dot(latest_date) or latest_date)}</option>'
 
-    as_of_label = f"{_format_date_dot(latest_date) or latest_date} 금감원 공개 운용현황 기준"
+    latest_label = _format_period_label(period_options[0][0]) if period_options else (_format_date_dot(latest_date) or latest_date)
+    as_of_label = f"금감원 PEF 운용현황 {latest_label} 기준"
     controls = _render_directory_controls(period_options_html, f"{len(gps):,}개 표시", as_of_label)
     return f"""<!doctype html>
 <html lang="ko">
@@ -2197,21 +2202,19 @@ def _avatar_label(value: object, fallback: str = "GP") -> str:
 
 
 # Official icons that are themselves a dark filled square; in a 40px circle they read as a tile.
-_FILLED_TILE_ICONS = {"hcompany.com"}
-
-
 def _symbol_logo(homepage_url: object, label: object) -> str:
-    """Brand logo URL only when it reads at icon size; wide wordmarks return ''."""
+    """Official brand logo URL for the white circle; "" only when there is none.
+
+    Verified official marks always stay; the monogram is the fallback (CEO
+    2026-12-18). Marks drawn on their own coloured tile (MBK, IMM, 한앤) sit
+    inside the white circle as they are: the circle itself stays white.
+    """
     logo_url = _brand_logo_url(homepage_url, label)
     if not logo_url:
         return ""
     key = brand_key_for_domain(preferred_domain(_safe_url(homepage_url), label))
     mark = BRAND_MARKS.get(key, {}) if key else {}
-    if not logo_is_symbol(logo_url, mark.get("image_width", ""), mark.get("image_height", "")):
-        return ""
-    # One white circle (docs/design_system.md): a logo that needs a coloured disc
-    # behind it, or whose icon is itself a filled tile, shows the monogram instead.
-    if mark.get("monogram") == "true" or mark.get("background") or key in _FILLED_TILE_ICONS:
+    if mark.get("monogram") == "true":
         return ""
     return logo_url
 
@@ -2229,12 +2232,16 @@ def _brand_logo_url(homepage_url: object, label: object) -> str:
 
 
 def _brand_logo_style_attr(homepage_url: object, label: object) -> str:
-    return brand_style_attr(_safe_url(homepage_url), label)
+    """Only the image size from the brand registry: the circle is always white
+    (docs/design_system.md), so the registry's disc colour and border are dropped."""
+    style = brand_style_string(_safe_url(homepage_url), label)
+    keep = [part.strip() for part in style.split(";") if part.strip() and not part.strip().startswith(("--logo-bg", "--logo-border"))]
+    return f' style="{_e("; ".join(keep) + ";")}"' if keep else ""
 
 
 def _avatar_markup(homepage_url: object, label: str, seed: object = "", brand_label: object = "", extra_class: str = "") -> str:
-    """One logo slot (the shared kpef-logo part): a 40px white circle with the official
-    symbol when it reads at that size, otherwise the monogram in the same circle."""
+    """One logo slot (the shared kpef-logo part): a white circle with the official
+    mark, or the monogram when there is no mark or it fails to load."""
     logo_url = _symbol_logo(homepage_url, brand_label)
     classes = "kpef-logo" + (f" {extra_class}" if extra_class else "")
     mono = f'<span class="kpef-logo-mono">{_e(label)}</span>'
@@ -2259,6 +2266,42 @@ def _fact_row(label: str, value: object, raw: bool = False) -> str:
             <dt>{_e(label)}</dt>
             <dd>{body}</dd>
           </div>"""
+
+
+# Some official marks are drawn white for a dark site header and vanish in the
+# white circle. When a same-origin mark loads with almost no dark pixels, show
+# the monogram instead. Cross-origin marks cannot be read and are left as they are.
+_LOGO_CONTRAST_SCRIPT = """  <script>
+    (() => {
+      const check = (img) => {
+        const slot = img.closest(".kpef-logo");
+        if (!slot || slot.classList.contains("mono") || !img.naturalWidth) return;
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 32;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, 32, 32);
+          const data = ctx.getImageData(0, 0, 32, 32).data;
+          let seen = 0, dark = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] < 40) continue;
+            seen += 1;
+            if (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2] < 215) dark += 1;
+          }
+          if (seen && dark / seen < 0.01) {
+            slot.classList.add("mono");
+            slot.removeAttribute("style");
+          }
+        } catch (error) { /* cross-origin mark: keep it */ }
+      };
+      document.addEventListener("load", (event) => {
+        if (event.target instanceof HTMLImageElement) check(event.target);
+      }, true);
+      document.addEventListener("DOMContentLoaded", () => {
+        Array.from(document.images).forEach((img) => { if (img.complete) check(img); });
+      });
+    })();
+  </script>"""
 
 
 def _render_service_header(active_tab: str = "gp") -> str:
@@ -2290,7 +2333,8 @@ def _render_service_header(active_tab: str = "gp") -> str:
         <a class="brief-section-tab{market_active}" href="market.html"{market_current}>시장</a>
         <a class="brief-section-tab{gp_active}" href="gps.html"{gp_current}>운용사</a>{fund_tab}
       </nav>
-    </header>"""
+    </header>
+{_LOGO_CONTRAST_SCRIPT}"""
 
 
 def _render_bottom_nav() -> str:
@@ -2510,7 +2554,7 @@ def _directory_script() -> str:
       const asOfNote = document.getElementById("gpAsOfNote");
       const showAsOf = () => {
         const option = periodSelect?.selectedOptions?.[0];
-        if (asOfNote && option?.title) asOfNote.textContent = `${option.title} 금감원 공개 운용현황 기준`;
+        if (asOfNote && option) asOfNote.textContent = `금감원 PEF 운용현황 ${option.textContent.trim()} 기준`;
       };
       const writeState = (query) => {
         const url = new URL(window.location.href);
