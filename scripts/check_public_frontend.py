@@ -422,10 +422,11 @@ def check_generated_gp_contract(require_data: bool = False) -> list[str]:
     for required in ["시장 개요", "분기별 시장 추이", "상위 GP", "연도별 신규 펀드"]:
         if required not in market_html:
             raise CheckFailure(f"market.html missing required section: {required}")
-    for required in ["market-trend-chart", "market-rank-chart", "대표 운용사 집계", "프로필/제휴 기준"]:
+    for required in ["market-trend-chart", "market-rank-chart", "대표 운용사 집계"]:
         if required not in market_html:
             raise CheckFailure(f"market.html missing GP market contract text/markup: {required}")
-    if latest_registry_period and latest_registry_period not in market_html:
+    korean_period = re.sub(r"^(\d{4})Q([1-4])$", r"\1년 \2분기", latest_registry_period or "")
+    if latest_registry_period and latest_registry_period not in market_html and korean_period not in market_html:
         raise CheckFailure(f"market.html does not show latest FSS period {latest_registry_period}")
     if "PEOPLE" in tabs or ">PEOPLE<" in gps_html or ">PEOPLE<" in market_html:
         raise CheckFailure("People tab must stay hidden until the public coverage gate is met")

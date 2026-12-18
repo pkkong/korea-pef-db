@@ -14,13 +14,21 @@ class GpIdentityTiles(unittest.TestCase):
         self.assertIn('class="kpef-logo mono"', markup)
         self.assertIn('<span class="kpef-logo-mono">스틱</span>', markup)
 
-    def test_favicon_symbol_is_kept_with_monogram_fallback(self) -> None:
-        markup = pages._avatar_markup("https://www.hcompany.com", "한앤", "한앤컴퍼니", "한앤컴퍼니")
+    def test_readable_symbol_is_kept_with_monogram_fallback(self) -> None:
+        markup = pages._avatar_markup("https://www.kdb.co.kr", "KDB", "한국산업은행", "한국산업은행")
         self.assertIn('class="kpef-logo"', markup)
-        self.assertIn("favicon.png", markup)
+        self.assertIn("<img", markup)
         # A logo that fails to load leaves the monogram, never an empty circle.
         self.assertIn("classList.add('mono')", markup)
-        self.assertIn('<span class="kpef-logo-mono">한앤</span>', markup)
+        self.assertIn('<span class="kpef-logo-mono">KDB</span>', markup)
+
+    def test_coloured_discs_and_filled_tiles_become_monograms(self) -> None:
+        for homepage, name in [("https://www.mbkpartners.com", "엠비케이파트너스"),
+                               ("https://www.imminvestment.com", "아이엠엠인베스트먼트"),
+                               ("https://www.hcompany.com", "한앤컴퍼니")]:
+            markup = pages._avatar_markup(homepage, pages._avatar_label(name), name, name)
+            self.assertIn('class="kpef-logo mono"', markup, name)
+            self.assertNotIn("--logo-bg", markup, name)
 
     def test_labels_are_acronyms_where_the_name_spells_one(self) -> None:
         self.assertEqual(pages._avatar_label("엠비케이파트너스"), "MBK")

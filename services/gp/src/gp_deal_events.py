@@ -25,6 +25,8 @@ REQUIRED_COLUMNS = {
     "amount_is_calculated", "source_grade", "source_url", "verification_status", "public_eligible",
 }
 SOURCE_LABELS = {"DART": "DART 원문", "KIND": "KIND 공시 원문", "GP_OFFICIAL": "운용사 공식 원문"}
+# Link text on a row: short, because every row carries one (docs/design_system.md 문구 규칙).
+LINK_LABELS = {"DART": "공시", "KIND": "공시", "GP_OFFICIAL": "운용사 원문"}
 # Statutory filings are read only from their official hosts (KIND carries the
 # same filings as DART). GP_OFFICIAL is checked per profile, against the GP's
 # own homepage domain.
@@ -143,7 +145,22 @@ def _group(rows: list[dict[str, str]]) -> list[list[dict[str, str]]]:
     return sorted(ordered, key=lambda items: max(r["event_date"] for r in items), reverse=True)
 
 
-def _amount_text(row: dict[str, str], amount_label) -> str:
+def deal_amount_label(value_100mn: float) -> str:
+    """A deal amount in 조·억 (2조 700억원, 9,142억원).
+
+    Deal amounts are price × shares from a filing, and rows of one deal are read
+    against each other, so they keep 억 precision instead of 0.1조 rounding.
+    """
+    eok = round(value_100mn)
+    if eok < 1:
+        return f"{value_100mn:.1f}억원"
+    jo, rest = divmod(eok, 10000)
+    if not jo:
+        return f"{rest:,}억원"
+    return f"{jo:,}조원" if not rest else f"{jo:,}조 {rest:,}억원"
+
+
+def _amount_text(row: dict[str, str]) -> str:
     amount = _amount(row["amount_krw_100mn"])
     if amount is None:
         return ""
@@ -153,12 +170,12 @@ def _amount_text(row: dict[str, str], amount_label) -> str:
         meaning = re.sub(r"\s*[0-9][0-9,]*원$", "", meaning)
     calculated = "(계산)" if row["amount_is_calculated"].lower() == "true" else ""
     joiner = " = " if "×" in meaning else " "
-    return (f"{meaning}{joiner}" if meaning else "") + amount_label(amount) + calculated
+    return (f"{meaning}{joiner}" if meaning else "") + deal_amount_label(amount) + calculated
 
 
 def _stage_text(row: dict[str, str]) -> str:
-    basis = "펀드·비히클 기준" if _is_fund_basis(row) else ""
-    return f"{row['event_stage']}({basis})" if basis else row["event_stage"]
+    # The fund/vehicle basis is said once above the list, not on every row.
+    return row["event_stage"]
 
 
 _FUND_WORDS = ("사모투자", "합자회사", "투자조합", "펀드")
@@ -199,7 +216,7 @@ def _is_joint_purchase(rows: list[dict[str, str]]) -> bool:
     return any("공동" in row.get("public_note", "") and _is_fund_basis(row) for row in rows)
 
 
-def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str], amount_label) -> str:
+def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str]) -> str:
     if not rows:
         return ""
     articles = []
@@ -210,18 +227,24 @@ def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str], 
             kind = "공동 매수"
         lines = []
         shown_notes: set[str] = set()
+        shown_fund = ""
         for row in items:
             date_basis = re.sub(r"일$", "", row.get("event_date_basis", "").split("(")[0].strip())
-            parts = [_e(" ".join(v for v in (row["event_date"].replace("-", "."), date_basis) if v)),
-                     _e(_stage_text(row))]
-            amount = _amount_text(row, amount_label)
+            parts = [_e(" ".join(v for v in (row["event_date"].replace("-", "."), date_basis) if v))]
+            stage = _stage_text(row)
+            if stage and stage not in date_basis:  # "계약 체결 · 계약" says it twice
+                parts.append(_e(stage))
+            amount = _amount_text(row)
             if amount:
                 parts.append(_e(amount))
             fund = _fund_html(row, fund_names)
-            if fund:
+            if fund and fund != shown_fund:
+                # Name the fund or vehicle once per deal; later rows of the same deal share it.
                 parts.append(fund)
-            parts.append(f'<a href="{_e(row["source_url"])}" target="_blank" rel="noreferrer">'
-                         f'{_e(SOURCE_LABELS[row["source_grade"]])} ↗</a>')
+                shown_fund = fund
+            parts.append(f'<a href="{_e(row["source_url"])}" target="_blank" rel="noreferrer" '
+                         f'title="{_e(SOURCE_LABELS[row["source_grade"]])}">'
+                         f'{_e(LINK_LABELS[row["source_grade"]])} ↗</a>')
             lines.append(f'              <p class="gp-deal-event">{" · ".join(parts)}</p>')
             note = _new_note(row, shown_notes)
             if note:
@@ -239,11 +262,13 @@ def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str], 
           </div>
         </article>"""
         )
+    basis_note = (" 일부 거래는 펀드나 투자목적회사 명의의 공시입니다."
+                  if any(_is_fund_basis(row) for row in rows) else "")
     return f"""    <section class="gp-profile-preview-section gp-profile-deals" aria-labelledby="gpDeals">
       <div class="gp-profile-preview-section-head">
         <h2 id="gpDeals">투자·회수</h2>
       </div>
-      <p class="result-summary gp-deal-scope">DART·KIND 공시나 운용사 공식 원문으로 확인한 거래만 싣습니다. 보도로만 알려진 거래는 싣지 않습니다.</p>
+      <p class="result-summary gp-deal-scope">DART·KIND 공시나 운용사 공식 원문으로 확인한 거래만 싣습니다. 보도로만 알려진 거래는 싣지 않습니다.{basis_note}</p>
       <div class="kpef-list">
 {chr(10).join(articles)}
       </div>

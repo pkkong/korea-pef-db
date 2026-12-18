@@ -12,7 +12,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from services.gp.src import gp_deal_events as deals  # noqa: E402
-from services.gp.src.gp_fund_directory import amount_label  # noqa: E402
 
 COLUMNS = [
     "deal_candidate_id", "deal_group_id", "gp_id", "gp_name", "event_stage", "stage_basis", "event_date",
@@ -46,7 +45,7 @@ def write(folder: Path, name: str, rows, columns=COLUMNS):
 
 
 def section(rows, fund_names=None):
-    return deals.render_deal_section(rows, fund_names or {}, amount_label)
+    return deals.render_deal_section(rows, fund_names or {})
 
 
 class DealLedgerReadTests(unittest.TestCase):
@@ -84,7 +83,7 @@ class DealLedgerReadTests(unittest.TestCase):
         ])])
         self.assertEqual([r["deal_candidate_id"] for r in events["22"]], ["kind", "gp-official"])
         html = section(events["22"][:1])
-        self.assertIn(f'href="{kind.replace("&", "&amp;")}" target="_blank" rel="noreferrer">KIND 공시 원문 ↗</a>', html)
+        self.assertIn(f'href="{kind.replace("&", "&amp;")}" target="_blank" rel="noreferrer" title="KIND 공시 원문">공시 ↗</a>', html)
 
     def test_indirect_or_fund_level_rows_need_a_public_note(self):
         events = self.read([("deal_candidates_x.csv", [
@@ -166,13 +165,13 @@ class DealSectionTests(unittest.TestCase):
         self.assertEqual(html.count("<article"), 2)
         self.assertLess(html.index("주식회사 대상"), html.index("(주)하이브"))
         self.assertLess(html.index("2026.12.11"), html.index("2026.12.14"))
-        self.assertIn("2026.12.11 주식매매계약 체결 · 계약(펀드·비히클 기준) · 지분 인수가 1,258억원", html)
+        self.assertIn("2026.12.11 주식매매계약 체결 · 지분 인수가 1,258억원", html)
         self.assertIn("공개매수 예정 최대 금액 1,609억원(계산)", html)
         self.assertIn("처분 수량 2주 × 처분 단가 3원 = 8,141억원(계산)", html)
-        self.assertIn("2021.06.29 시간외매매 체결 · 전량회수(펀드·비히클 기준)", html)
+        self.assertIn("2021.06.29 시간외매매 체결 · 전량회수", html)
         self.assertIn('펀드 <a href="/funds.html?fund=326">스틱스페셜시츄에이션</a>', html)
         self.assertIn('펀드 <a href="/funds.html?fund=18899">', html)
-        self.assertIn('>DART 원문 ↗</a>', html)
+        self.assertIn('title="DART 원문">공시 ↗</a>', html)
         self.assertIn("<span class=\"kpef-status\">매도</span>", html)
 
     def test_joint_purchase_heading_and_notes_shown_once_per_deal(self):
@@ -188,7 +187,8 @@ class DealSectionTests(unittest.TestCase):
     def test_fund_word_only_with_fss_id(self):
         fund_vehicle = section([row(fss_fund_id="", vehicle_named_in_source="스틱한투인프라 사모투자합자회사",
                                     public_note="매수인 지위 이전")])
-        self.assertNotIn("펀드", fund_vehicle.replace("펀드·비히클", ""))
+        rows_only = fund_vehicle[fund_vehicle.index("<article"):]  # the scope line above may say 펀드
+        self.assertNotIn("펀드", rows_only)
         self.assertNotIn("금감원 공시 전", fund_vehicle)
         spc = section([row(fss_fund_id="", vehicle_named_in_source="스카이레이크 롱텀 스트래티직인베스트먼트 (주)",
                            public_note="여러 출자자")])
@@ -197,7 +197,7 @@ class DealSectionTests(unittest.TestCase):
                                  public_note="n")])
         self.assertIn("투자목적회사 X인베스트먼트3호 주식회사 ·", explained)
         indirect = section([row(fss_fund_id="")])  # "A → B": no single vehicle to name
-        self.assertNotIn("투자목적회사", indirect)
+        self.assertNotIn("투자목적회사", indirect[indirect.index("<article"):])
         unknown_fund = section([row(fss_fund_id="99999")], {"18899": "다른 이름"})
         self.assertNotIn("funds.html", unknown_fund)
 
@@ -205,6 +205,20 @@ class DealSectionTests(unittest.TestCase):
         html = section([row(amount_krw_100mn="2545.1", amount_meaning="잠정 매매대금 254,514,651,494원(조정 예정)")])
         self.assertIn("잠정 매매대금 2,545억원 ·", html)
         self.assertNotIn("494원", html)
+
+    def test_deal_amounts_keep_eok_precision(self):
+        self.assertEqual(deals.deal_amount_label(20700.0), "2조 700억원")
+        self.assertEqual(deals.deal_amount_label(14513.6), "1조 4,514억원")
+        self.assertEqual(deals.deal_amount_label(20000.0), "2조원")
+        self.assertEqual(deals.deal_amount_label(9142.0), "9,142억원")
+
+    def test_basis_said_once_and_vehicle_named_once_per_deal(self):
+        vehicle = "하임 주식회사"
+        html = section([row(deal_candidate_id=f"v{i}", event_date=f"2026-12-1{i}", fss_fund_id="",
+                            vehicle_named_in_source=vehicle, public_note="n") for i in range(3)])
+        self.assertEqual(html.count(f"투자목적회사 {vehicle}"), 1)
+        self.assertNotIn("(펀드·비히클 기준)", html)
+        self.assertEqual(html.count("명의의 공시입니다"), 1)
 
     def test_no_rows_no_section(self):
         self.assertEqual(section([]), "")

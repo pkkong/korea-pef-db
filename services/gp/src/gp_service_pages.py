@@ -947,20 +947,18 @@ def _is_deal_news(row: dict[str, object]) -> bool:
 
 
 def _render_directory_controls(period_options_html: str, count_label: str, as_of_label: str) -> str:
-    """List controls on the shared parts: one summary line, the 기준일 dropdown
-    (many quarters, so not chips), and chip groups for 집계 기준 and 정렬."""
+    """List controls on the shared parts: one summary line, then one scrolling row with
+    the 기준일 dropdown (many quarters, so not chips) and chips for 집계 기준 and 정렬."""
     return f"""    <h1 class="kpef-sr-only">PEF 운용사 목록</h1>
     <section class="gp-control-panel" aria-label="운용사 필터">
       <p class="result-summary gp-directory-summary"><span id="gpAsOfNote">{_e(as_of_label)}</span> · <span id="gpVisibleCount">{_e(count_label)}</span></p>
-      <div class="gp-controls">
+      <div class="kpef-chips gp-filters">
         <label class="gp-period-control">
-          <span>기준일</span>
+          <span class="kpef-sr-only">기준일</span>
           <select id="gpPeriod" aria-label="기준일">
 {period_options_html}
           </select>
         </label>
-      </div>
-      <div class="kpef-chips gp-filter-chips">
         <div class="gp-chip-group" id="gpScope" role="group" aria-label="집계 기준">
           <button class="kpef-chip active" type="button" data-value="active" aria-pressed="true">운용중</button>
           <button class="kpef-chip" type="button" data-value="cumulative" aria-pressed="false">누적·공동 GP 포함</button>
@@ -995,7 +993,7 @@ def _render_empty_directory(report_date: str, message: str) -> str:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Korea PEF GP 디렉토리</title>
+  <title>PEF 운용사 목록 - GP</title>
 {_app_head_meta()}
   {_base_styles()}
 </head>
@@ -1056,23 +1054,40 @@ def _bar_width(value: object, maximum: float) -> str:
     return f"{width:.1f}%"
 
 
+def _quarter_index(label: object) -> int | None:
+    matched = re.fullmatch(r"(\d{4})Q([1-4])", _clean(label))
+    return int(matched.group(1)) * 4 + int(matched.group(2)) - 1 if matched else None
+
+
 def _render_market_trend_chart(periods: list[dict[str, object]]) -> str:
-    rows = periods[-8:]
+    rows = [row for row in periods if _quarter_index(row.get("period_label")) is not None]
+    rows = sorted(rows, key=lambda row: _quarter_index(row.get("period_label")) or 0)[-6:]
     if not rows:
         return """      <div class="market-chart market-trend-chart" aria-label="출자약정액 추이">
         <div class="market-chart-empty">표시할 시장 추이가 없습니다.</div>
       </div>"""
     max_commitment = max(_as_float(row.get("commitment_amount_krw_mn")) for row in rows)
-    bars = "\n".join(
-        f"""          <div class="market-chart-bar">
-            <span>{_e(row.get("period_label"))}</span>
+    items = []
+    previous = None
+    for row in rows:
+        index = _quarter_index(row.get("period_label")) or 0
+        if previous is not None and index - previous > 1:
+            # Quarters with no FSS bulletin in the registry: a visible gap, never an estimate.
+            items.append(f"""          <div class="market-chart-gap" aria-label="{index - previous - 1}개 분기 자료 없음">
+            <span>{index - previous - 1}개 분기<br>자료 없음</span>
+          </div>""")
+        previous = index
+        label = _clean(row.get("period_label"))
+        trn = _as_float(row.get("commitment_amount_krw_mn")) / 1000000
+        items.append(f"""          <div class="market-chart-bar">
+            <strong>{trn:,.1f}</strong>
             <i style="height:{_bar_width(row.get("commitment_amount_krw_mn"), max_commitment)}"></i>
-            <strong>{_e(_format_trn_krw_as_100mn(_as_float(row.get("commitment_amount_krw_mn")) / 1000000))}</strong>
-          </div>"""
-        for row in rows
-    )
-    return f"""      <div class="market-chart market-trend-chart" aria-label="출자약정액 추이">
-{bars}
+            <span>{_e(label[:4])}년<br>{_e(label[-1])}분기</span>
+          </div>""")
+    items_html = "\n".join(items)
+    return f"""      <p class="market-chart-unit">출자약정액, 조원</p>
+      <div class="market-chart market-trend-chart" aria-label="출자약정액 추이(조원)">
+{items_html}
       </div>"""
 
 
@@ -1129,7 +1144,7 @@ def _render_market_page(report_date: str, context: dict[str, object]) -> str:
     )
     period_html = "\n".join(
         f"""          <div class="market-row market-period-row">
-            <span>{_e(row.get("period_label"))}</span>
+            <span>{_e(_format_period_label(row.get("period_label")))}</span>
             <span>{_e(_format_int(row.get("fund_count")))}</span>
             <span>{_e(_format_int(row.get("primary_gp_count")))}</span>
             <span>{_e(_format_trn_krw_as_100mn(_as_float(row.get("commitment_amount_krw_mn")) / 1000000))}</span>
@@ -1155,7 +1170,7 @@ def _render_market_page(report_date: str, context: dict[str, object]) -> str:
     ) or _empty_table_row("표시할 신규 결성 이력이 없습니다.")
     new_quarter_html = "\n".join(
         f"""          <div class="market-row market-new-row">
-            <span>{_e(row.get("established_quarter"))}</span>
+            <span>{_e(_format_period_label(row.get("established_quarter")))}</span>
             <span>{_e(_format_int(row.get("new_fund_count")))}</span>
             <span>{_e(_format_trn_krw_as_100mn(row.get("first_seen_commitment_trn_krw")))}</span>
           </div>"""
@@ -1163,7 +1178,7 @@ def _render_market_page(report_date: str, context: dict[str, object]) -> str:
     ) or _empty_table_row("표시할 분기별 결성 이력이 없습니다.")
     disappeared_html = "\n".join(
         f"""          <div class="market-row market-new-row">
-            <span>{_e(row.get("absent_period"))}</span>
+            <span>{_e(_format_period_label(row.get("absent_period")))}</span>
             <span>{_e(_format_int(row.get("fund_count")))}</span>
             <span>{_e(_format_trn_krw_as_100mn(row.get("commitment_trn_krw")))}</span>
           </div>"""
@@ -1171,14 +1186,13 @@ def _render_market_page(report_date: str, context: dict[str, object]) -> str:
     ) or _empty_table_row("표시할 이탈 추정 이력이 없습니다.")
     source_html = "\n".join(
         f"""          <li>
-            <a href="{_e(row.get("source_url"))}" target="_blank" rel="noreferrer">{_e(row.get("period_label"))}</a>
+            <a href="{_e(row.get("source_url"))}" target="_blank" rel="noreferrer">{_e(_format_period_label(row.get("period_label")))}</a>
             <span>{_e(_format_date_dot(row.get("as_of_date")))}</span>
           </li>"""
         for row in sources
     ) or "          <li><span>기준 자료 없음</span></li>"
     metric_note_html = f"""      <p class="market-metric-note">
-        운용 GP는 {_e(latest_period)} 기준 각 펀드의 대표 운용사 집계입니다.
-        프로필/제휴 기준의 전체 GP 수와 다를 수 있습니다.
+        운용 GP 수는 펀드별 대표 운용사 집계입니다.
       </p>"""
 
     return f"""<!doctype html>
@@ -1186,7 +1200,7 @@ def _render_market_page(report_date: str, context: dict[str, object]) -> str:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Korea PEF Market</title>
+  <title>PEF 시장 - GP</title>
 {_app_head_meta()}
   {_base_styles()}
 </head>
@@ -1196,7 +1210,7 @@ def _render_market_page(report_date: str, context: dict[str, object]) -> str:
     <header class="gp-hero market-hero">
       <div class="gp-hero-copy">
         <h1>시장 개요</h1>
-        <p>{_e(latest_period)} · {latest_date} 금감원 공개 운용현황 기준</p>
+        <p>{_e(_format_period_label(latest_period))} · {latest_date} 금감원 공개 운용현황 기준</p>
       </div>
     </header>
 
@@ -1278,7 +1292,7 @@ def _render_directory_page(report_date: str, gps: list[dict[str, object]]) -> st
     latest_date = _latest_gp_as_of_date(gps) or report_date
     period_options = _gp_period_options(gps)
     period_options_html = "\n".join(
-        f'            <option value="{_e(period)}"{ " selected" if index == 0 else ""} title="{_e(_format_date_dot(as_of))}">{_e(period)}</option>'
+        f'            <option value="{_e(period)}"{ " selected" if index == 0 else ""} title="{_e(_format_date_dot(as_of))}">{_e(_format_period_label(period))}</option>'
         for index, (period, as_of) in enumerate(period_options)
     ) or f'            <option value="{_e(_clean(gps[0].get("latest_period_label")) if gps else "")}" selected>{_e(_format_date_dot(latest_date) or latest_date)}</option>'
 
@@ -1289,7 +1303,7 @@ def _render_directory_page(report_date: str, gps: list[dict[str, object]]) -> st
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Korea PEF GP 디렉토리</title>
+  <title>PEF 운용사 목록 - GP</title>
 {_app_head_meta()}
   {_base_styles()}
 </head>
@@ -1340,7 +1354,7 @@ def _render_fund_directory_page(report_date: str, funds: list[dict[str, object]]
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Korea PEF 펀드 탐색</title>
+  <title>PEF 펀드 목록 - GP</title>
 {_app_head_meta()}
   {_base_styles()}
   <style>{fund_directory.FUND_CSS}</style>
@@ -1364,7 +1378,7 @@ def _render_gp_card(gp: dict[str, object], has_profile_page: bool) -> str:
     avatar_label = _avatar_label(name)
     active_funds = _format_int(gp.get("latest_primary_active_fund_count"))
     aum = _format_krw_100mn(gp.get("latest_primary_aum_proxy_krw_100mn"))
-    representative = _clean(gp.get("representative_name"))
+    representative = _people_list(gp.get("representative_name"))
     homepage = _safe_url(gp.get("homepage_url"))
     avatar_markup = _avatar_markup(homepage, avatar_label, name, name)
     profile_url = _gp_page_name(gp_id) if has_profile_page else ""
@@ -1446,7 +1460,7 @@ def _render_gp_profile_page(report_date: str, gp: dict[str, object]) -> str:
     fund_rows = _render_profile_preview_fund_rows(funds)
     activity_section = _render_profile_preview_activity_section(gp)
     deal_section = deal_events.render_deal_section(
-        list(gp.get("deal_events", [])), dict(gp.get("deal_fund_names") or {}), fund_directory.amount_label
+        list(gp.get("deal_events", [])), dict(gp.get("deal_fund_names") or {})
     )
     description = _profile_summary(gp)
     description_html = f'<p class="gp-profile-preview-description">{_e(description)}</p>' if description else ""
@@ -1536,8 +1550,8 @@ def _render_profile_preview_company_rows(gp: dict[str, object], homepage: str) -
     )
     facts = [
         ("법인명", _clean(gp.get("legal_entity_name_ko")) or _clean(gp.get("legal_entity_name_en"))),
-        ("대표", _clean(gp.get("representative_name"))),
-        ("설립", _clean(gp.get("firm_founded_year")) or _clean(gp.get("firm_founded_date")) or _clean(gp.get("established_date"))),
+        ("대표", _people_list(gp.get("representative_name"))),
+        ("설립", _format_date_dot(gp.get("firm_founded_date")) or _clean(gp.get("firm_founded_year")) or _format_date_dot(gp.get("established_date"))),
         ("다른 표기", _clean(gp.get("alias_names")) or _clean(gp.get("raw_name_variants"))),
         ("홈페이지", homepage_link, True),
     ]
@@ -1571,7 +1585,7 @@ def _render_profile_preview_activity_section(gp: dict[str, object]) -> str:
                     [
                         _clean(signal.get("lp_name")) or _clean(signal.get("lp_code")),
                         _lp_event_label(signal.get("event_type")),
-                        _short_date(signal.get("event_date") or signal.get("announced_date")),
+                        _format_date_dot(signal.get("event_date") or signal.get("announced_date")),
                     ]
                 ),
                 "".join(_render_lp_formation(item) for item in signal.get("formations") or []),
@@ -1586,7 +1600,7 @@ def _render_profile_preview_activity_section(gp: dict[str, object]) -> str:
                 "관련 딜",
                 _clean(item.get("title")) or "관련 기사",
                 _safe_url(item.get("source_url")),
-                _join_values([_clean(item.get("publisher")), _short_date(item.get("published_at") or item.get("discovered_at"))]),
+                _join_values([_clean(item.get("publisher")), _format_date_dot(item.get("published_at") or item.get("discovered_at"))]),
             )
         )
     news_row_count = len(deal_items)
@@ -1601,7 +1615,7 @@ def _render_profile_preview_activity_section(gp: dict[str, object]) -> str:
                 "관련 기사",
                 _clean(item.get("title")) or "관련 기사",
                 url,
-                _join_values([_clean(item.get("publisher")), _short_date(item.get("published_at") or item.get("discovered_at"))]),
+                _join_values([_clean(item.get("publisher")), _format_date_dot(item.get("published_at") or item.get("discovered_at"))]),
             )
         )
         news_row_count += 1
@@ -1640,18 +1654,17 @@ def _render_profile_preview_fund_rows(fund_rows: list[dict[str, object]]) -> str
         title = f'<a href="{_e(url)}" target="_blank" rel="noreferrer">{_e(name)}</a>' if url else _e(name)
         active = _as_bool(fund.get("active_in_latest_period"))
         state = "active" if active else "historical"
-        state_label = "운용중" if active else "최근 공시에 없음"
         # The last disclosed commitment, as on funds.html; a one-quarter peak is not the fund size.
         amount = _format_trn_krw_as_100mn(
             fund.get("latest_commitment_trn_krw") or fund.get("max_commitment_trn_krw")
         )
-        established = _short_date(fund.get("established_date"))
+        established = _format_date_dot(fund.get("established_date"))
         last_seen = _format_period_label(fund.get("last_seen_period"))
         meta = _join_values(
             [
                 f"설정 {established}" if established else "설정일 미확인",
                 # Active funds are in the latest filing named in the header; only older ones need a date.
-                f"최근 확인 {last_seen}" if last_seen and not active else "",
+                f"마지막 공시 {last_seen}" if last_seen and not active else ("최근 공시에 없음" if not active else ""),
             ]
         )
         rows.append(
@@ -1661,7 +1674,6 @@ def _render_profile_preview_fund_rows(fund_rows: list[dict[str, object]]) -> str
             <p>{_e(meta or "금감원 공개 운용 현황 기준")}</p>
           </div>
           <div class="gp-profile-preview-fund-amount">
-            <span class="kpef-status gp-profile-preview-fund-state">{state_label}</span>
             <strong>{_e(amount)}</strong>
           </div>
         </article>"""
@@ -1931,8 +1943,8 @@ def _render_person_source_section(source_rows: list[dict[str, object]]) -> str:
 
 
 def _format_person_role_period(start_date: object, end_date: object) -> str:
-    start = _short_date(start_date)
-    end = _short_date(end_date)
+    start = _format_date_dot(start_date)
+    end = _format_date_dot(end_date)
     if start and end:
         return f"{start} - {end}"
     return start or end
@@ -1975,9 +1987,9 @@ def _render_profile_facts(gp: dict[str, object], homepage_link: str) -> str:
     facts = [
         ("운용사명", _gp_name(gp)),
         ("법인명", _clean(gp.get("legal_entity_name_ko")) or _clean(gp.get("legal_entity_name_en"))),
-        ("대표", _clean(gp.get("representative_name"))),
+        ("대표", _people_list(gp.get("representative_name"))),
         ("홈페이지", homepage_link, True),
-        ("설립", _clean(gp.get("firm_founded_year")) or _clean(gp.get("firm_founded_date")) or _clean(gp.get("established_date"))),
+        ("설립", _format_date_dot(gp.get("firm_founded_date")) or _clean(gp.get("firm_founded_year")) or _format_date_dot(gp.get("established_date"))),
         ("본점/주소", _clean(gp.get("headquarters_address"))),
         ("인허가", _join_values([_public_code_label(gp.get("license_type")), _public_code_label(gp.get("license_status"))])),
         ("최근 기준 기간", _clean(gp.get("latest_period_label")) or _clean(gp.get("house_last_seen_period"))),
@@ -2030,7 +2042,7 @@ def _render_fund_rows(fund_rows: list[dict[str, object]]) -> str:
         meta = _join_values(
             [
                 active_label,
-                _short_date(fund.get("established_date")) if fund.get("established_date") else "설정일 미확인",
+                _format_date_dot(fund.get("established_date")) if fund.get("established_date") else "설정일 미확인",
                 f"최근 확인 {period_label}" if period_label else "",
             ]
         )
@@ -2053,7 +2065,7 @@ def _render_lp_signal_rows(signal_rows: list[dict[str, object]]) -> str:
         url = _safe_url(signal.get("notice_url"))
         linked_title = f'<a href="{_e(url)}" target="_blank" rel="noreferrer">{_e(title)}</a>' if url else _e(title)
         lp_name = _clean(signal.get("lp_name")) or _clean(signal.get("lp_code")) or "LP"
-        date = _short_date(signal.get("event_date") or signal.get("announced_date"))
+        date = _format_date_dot(signal.get("event_date") or signal.get("announced_date"))
         amount = _format_krw_100mn(signal.get("allocation_amount_krw_100mn") or signal.get("commitment_amount_krw_100mn"))
         meta = _join_values(
             [
@@ -2100,7 +2112,7 @@ def _render_lp_formation(item: dict[str, object]) -> str:
     text = _join_values(["결성 완료 " + date if date else "결성 완료", amount_text])
     fund_name = _clean(item.get("fund_name"))
     if fund_name and item.get("fund_name_is_legal") is False:
-        fund_name += " (원문에 법적 펀드명 없음 — 리그 이름)"
+        fund_name += " (원문에 법적 펀드명 없음 — 부문 이름)"
     title_attr = f' title="{_e(fund_name)}"' if fund_name else ""
     source_label = LP_FORMATION_SOURCE_LABELS.get(_clean(item.get("source_kind")), "결성 원문")
     return (
@@ -2128,7 +2140,7 @@ def _render_news_timeline(news_rows: list[dict[str, object]], empty_label: str =
         title = _clean(item.get("title")) or "뉴스"
         url = _safe_url(item.get("source_url"))
         publisher = _clean(item.get("publisher")) or _clean(item.get("source_domain")) or "언론"
-        date = _short_date(item.get("published_at") or item.get("discovered_at"))
+        date = _format_date_dot(item.get("published_at") or item.get("discovered_at"))
         excerpt = _clean(item.get("excerpt_text"))
         linked_title = (
             f'<a href="{_e(url)}" target="_blank" rel="noreferrer">{_e(title)}</a>'
@@ -2184,6 +2196,10 @@ def _avatar_label(value: object, fallback: str = "GP") -> str:
     return mark_label(_clean(value)) or fallback
 
 
+# Official icons that are themselves a dark filled square; in a 40px circle they read as a tile.
+_FILLED_TILE_ICONS = {"hcompany.com"}
+
+
 def _symbol_logo(homepage_url: object, label: object) -> str:
     """Brand logo URL only when it reads at icon size; wide wordmarks return ''."""
     logo_url = _brand_logo_url(homepage_url, label)
@@ -2192,6 +2208,10 @@ def _symbol_logo(homepage_url: object, label: object) -> str:
     key = brand_key_for_domain(preferred_domain(_safe_url(homepage_url), label))
     mark = BRAND_MARKS.get(key, {}) if key else {}
     if not logo_is_symbol(logo_url, mark.get("image_width", ""), mark.get("image_height", "")):
+        return ""
+    # One white circle (docs/design_system.md): a logo that needs a coloured disc
+    # behind it, or whose icon is itself a filled tile, shows the monogram instead.
+    if mark.get("monogram") == "true" or mark.get("background") or key in _FILLED_TILE_ICONS:
         return ""
     return logo_url
 
@@ -2391,8 +2411,8 @@ def _directory_script() -> str:
       const formatAum100mn = (value) => {
         const parsed = Number(value);
         if (!Number.isFinite(parsed) || parsed <= 0) return "-";
-        if (parsed >= 10000) return `${(parsed / 10000).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}조`;
-        return `${Math.round(parsed).toLocaleString("ko-KR")}억`;
+        if (parsed >= 10000) return `${(parsed / 10000).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}조원`;
+        return `${Math.round(parsed).toLocaleString("ko-KR")}억원`;
       };
 
       const syncMetrics = () => {
@@ -2795,26 +2815,6 @@ def _base_styles() -> str:
       font-size: 22px;
       line-height: 1.15;
       overflow-wrap: anywhere;
-    }
-    .gp-filter-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-    }
-    .gp-filter-row button {
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      padding: 6px 10px;
-      background: var(--surface);
-      color: var(--secondary);
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .gp-filter-row button.active {
-      border-color: var(--accent);
-      background: var(--accent);
-      color: #fff;
     }
     .gp-directory-table {
       overflow: hidden;
@@ -3507,13 +3507,6 @@ def _base_styles() -> str:
       h1 { font-size: 28px; line-height: 1.12; }
       .gp-hero-copy p,
       .gp-detail-hero p { font-size: 14px; line-height: 1.58; }
-      .gp-filter-row {
-        width: 100%;
-        flex-wrap: wrap;
-        overflow-x: visible;
-        padding-bottom: 0;
-      }
-      .gp-filter-row button { flex: 0 0 auto; }
       .gp-detail-kpis,
       .gp-metrics,
       .gp-signal-strip,
@@ -3595,25 +3588,6 @@ def _base_styles() -> str:
       color: var(--secondary);
       font-size: 14px;
       line-height: 1.58;
-    }
-    .gp-filter-row {
-      gap: 5px;
-      margin-top: 0;
-    }
-    .gp-filter-row button {
-      border-color: var(--line);
-      border-radius: 999px;
-      padding: 5px 9px;
-      background: var(--surface);
-      color: var(--secondary);
-      font-size: 11.5px;
-      font-weight: 700;
-      box-shadow: none;
-    }
-    .gp-filter-row button.active {
-      border-color: var(--text);
-      background: var(--text);
-      color: #fff;
     }
     .gp-control-meta {
       color: var(--secondary);
@@ -4270,10 +4244,9 @@ def _base_styles() -> str:
       font-weight: 700;
       line-height: 1.25;
     }
-    .gp-filter-row,
     .gp-chips,
-    .gp-signal-strip,
-    .gp-meta-line {
+.gp-signal-strip,
+.gp-meta-line {
       display: none !important;
     }
     @media (max-width: 620px) {
@@ -4323,29 +4296,29 @@ def _base_styles() -> str:
       }
     }
 
-    /* List controls on the shared parts (result-summary, kpef-chips). */
+    /* List controls on the shared parts (result-summary, kpef-chips): one row that scrolls sideways. */
     .gp-control-panel { margin: 12px 0 10px; }
-    .gp-directory-summary { margin: 0 0 10px; }
-    .gp-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-    .gp-period-control {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--secondary);
-      font-size: 12.5px;
-      font-weight: 500;
+    .gp-directory-summary { margin: 0 0 8px; }
+    .gp-directory-summary a { text-decoration: underline; text-decoration-color: var(--separator-strong); text-underline-offset: 2px; }
+    .gp-filters {
+      flex-wrap: nowrap;
+      gap: 6px 12px;
+      margin: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
+    .gp-filters::-webkit-scrollbar { display: none; }
+    .gp-period-control { display: inline-flex; flex: 0 0 auto; }
     .gp-period-control select {
-      height: 32px;
-      padding: 0 8px;
+      height: 28px;
+      padding: 0 6px;
       border: 1px solid var(--separator);
-      border-radius: 8px;
+      border-radius: 999px;
       background: var(--surface);
       color: var(--text);
-      font-size: 13px;
+      font-size: 12.5px;
     }
-    .gp-filter-chips { gap: 6px 14px; }
-    .gp-chip-group { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+    .gp-chip-group { display: inline-flex; flex: 0 0 auto; gap: 6px; }
     /* Shared GP profile layout. */
     .gp-profile-preview {
       width: min(calc(100% - 32px), 760px);
@@ -4374,11 +4347,17 @@ def _base_styles() -> str:
       content: "";
       transform: rotate(45deg);
     }
+    .gp-detail-logo {
+      width: 56px;
+      height: 56px;
+      flex-basis: 56px;
+    }
+    .gp-detail-logo > span { font-size: 15px; }
     .gp-profile-preview-hero {
       display: grid;
-      grid-template-columns: var(--logo-size) minmax(0, 1fr);
-      gap: 12px;
-      align-items: start;
+      grid-template-columns: 56px minmax(0, 1fr);
+      gap: 14px;
+      align-items: center;
     }
     .gp-profile-title { margin-top: 0; }
     .gp-profile-preview-description {
@@ -4839,6 +4818,53 @@ def _base_styles() -> str:
       box-shadow: none;
     }
     .gp-directory-head { background: transparent; }
+    /* Market: plain tables and one chart line, like the shared table part. */
+    .market-chart,
+    .market-table {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+    .market-table { border-top: 1px solid var(--text); }
+    .market-head { background: transparent; font-weight: 500; }
+    .market-row { font-weight: 400; }
+    .market-chart-unit { margin: 0 0 4px; color: var(--secondary); font-size: 12px; }
+    .market-trend-chart {
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+      min-height: 0;
+      padding: 4px 0 0;
+      border-bottom: 1px solid var(--separator);
+    }
+    .market-chart-bar {
+      display: grid;
+      flex: 1 1 0;
+      grid-template-rows: 16px 96px 30px;
+      gap: 4px;
+      height: auto;
+      align-items: end;
+      font-weight: 500;
+      line-height: 1.2;
+    }
+    .market-chart-bar i { border-radius: 2px 2px 0 0; }
+    .market-chart-bar strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .market-chart-gap {
+      display: grid;
+      flex: 0 0 40px;
+      place-items: center;
+      align-self: stretch;
+      border-left: 1px dashed var(--separator-strong);
+      border-right: 1px dashed var(--separator-strong);
+      color: var(--tertiary);
+      font-size: 9.5px;
+      line-height: 1.3;
+      text-align: center;
+    }
+    @media (min-width: 760px) {
+      .market-chart-bar { grid-template-rows: 16px 132px 30px; }
+      .market-chart-gap { flex-basis: 64px; font-size: 10.5px; }
+    }
   </style>"""
 
 
@@ -4886,9 +4912,10 @@ def _format_krw_100mn(value: object) -> str:
     parsed = _as_float(value)
     if parsed <= 0:
         return "-"
+    # 표기 규칙: 1조 이상은 소수 첫째 자리 조원, 미만은 억원 (docs/design_system.md).
     if parsed >= 10000:
-        return f"{parsed / 10000:,.1f}조"
-    return f"{round(parsed):,}억"
+        return f"{parsed / 10000:,.1f}조원"
+    return f"{round(parsed):,}억원"
 
 
 def _format_trn_krw_as_100mn(value: object) -> str:
@@ -4896,14 +4923,19 @@ def _format_trn_krw_as_100mn(value: object) -> str:
     return _format_krw_100mn(parsed * 10000) if parsed > 0 else "-"
 
 
+def _people_list(value: object) -> str:
+    """Several names read "진대제, 민현기"; the source separator ";" is not shown."""
+    return ", ".join(part.strip() for part in re.split(r"[;；]", _clean(value)) if part.strip())
+
+
 def _format_pct(value: object) -> str:
     parsed = _as_float(value)
-    return f"{parsed:.2f}%" if parsed > 0 else "-"
+    return f"{parsed:.1f}%" if parsed > 0 else "-"
 
 
 def _format_date_dot(value: object) -> str:
     text = _short_date(value)
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+    if re.fullmatch(r"\d{4}-\d{2}(?:-\d{2})?", text):  # 2005-03-02 or 2005-03
         return text.replace("-", ".")
     return text
 
@@ -4942,7 +4974,7 @@ def _format_delta_trn(current_krw_mn: object, previous_krw_mn: object) -> str:
     if abs(delta_trn) < 0.05:
         return "전년 동일"
     sign = "+" if delta_trn > 0 else "-"
-    return f"전년 대비 {sign}{abs(delta_trn):,.1f}조"
+    return f"전년 대비 {sign}{abs(delta_trn):,.1f}조원"
 
 
 def _short_date(value: object) -> str:

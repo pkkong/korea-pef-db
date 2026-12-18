@@ -57,7 +57,7 @@ def amount_label(value_100mn: float | None) -> str:
     if value_100mn is None:
         return "—"
     if value_100mn >= 10000:
-        return f"{value_100mn / 10000:,.1f}조원".replace(".0조", "조")
+        return f"{value_100mn / 10000:,.1f}조원"
     return f"{value_100mn:,.0f}억원"
 
 
@@ -163,24 +163,25 @@ def _row_html(fund: dict[str, object], sources: dict[str, str]) -> str:
         for gp in gps
     )
     joint = '<em class="fund-joint">공동운용</em>' if len(gps) > 1 else ""
-    state = "운용중" if fund["active"] else "최근 공시에 없음"
     year = str(fund["established"])[:4]
     amount = fund["amount_100mn"]
-    period = period_label(fund["period"])
-    # One FSS bulletin per quarter: rows name the quarter, the page maps it to
-    # the bulletin URL once (see sources_json) instead of repeating it.
-    source = (f'<a class="fund-source" data-src="{_e(fund["period"])}" target="_blank" rel="noreferrer">공시 원문</a>'
-              if fund["period"] in sources else "")
+    # The latest filing is named once in the summary line. Only a fund missing from it
+    # says which quarter last listed it, linked to that bulletin (see sources_json).
+    last_seen = ""
+    if not fund["active"]:
+        quarter = _e(period_label(fund["period"]))
+        quarter_html = (f'<a class="fund-source" data-src="{_e(fund["period"])}" target="_blank" rel="noreferrer">{quarter}</a>'
+                        if fund["period"] in sources else quarter)
+        last_seen = f'<p class="fund-last-seen">마지막 공시 {quarter_html}</p>'
+    established = fund["established"].replace("-", ".") if fund["established"] else "—"
     return (
         f'<article class="fund-row" data-fund-id="{_e(fund["fund_id"])}" data-year="{_e(year)}" '
         f'data-active="{1 if fund["active"] else 0}" data-amount="{amount or 0}" '
         f'data-established="{_e(fund["established"])}">'
         f'<div class="fund-main"><h3>{_e(fund["name"])}</h3>'
-        f'<p class="fund-gps">{gp_html}{joint}</p>{_lp_links_html(fund.get("lp_links") or [])}</div>'
-        f'<div class="fund-cell fund-established"><span>설정일</span>{_e(fund["established"].replace("-", ".") if fund["established"] else "—")}</div>'
-        f'<div class="fund-cell fund-amount"><span>약정총액</span><strong>{_e(amount_label(amount))}</strong></div>'
-        f'<div class="fund-cell fund-period"><span>공시 기준</span>{_e(period)}'
-        f'<small class="fund-state{"" if fund["active"] else " absent"}">{state}</small>{source}</div>'
+        f'<p class="fund-gps">{gp_html}{joint}</p>{_lp_links_html(fund.get("lp_links") or [])}{last_seen}</div>'
+        f'<div class="fund-cell fund-established"><span>설정 </span>{_e(established)}</div>'
+        f'<div class="fund-cell fund-amount"><strong>{_e(amount_label(amount))}</strong></div>'
         "</article>"
     )
 
@@ -192,20 +193,21 @@ def render_fund_directory_body(funds: list[dict[str, object]], latest_period: st
     sources = period_sources(funds)
     rows = "\n".join(_row_html(f, sources) for f in funds)
     sources_json = json.dumps(sources, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
+    latest_label = _e(period_label(latest_period))
+    latest_html = (f'<a class="fund-source" data-src="{_e(latest_period)}" target="_blank" rel="noreferrer">{latest_label}</a>'
+                   if latest_period in sources else latest_label)
     return f"""    <h1 class="kpef-sr-only">PEF 펀드 탐색</h1>
     <section class="gp-control-panel fund-control-panel" aria-label="펀드 필터">
-      <p class="result-summary gp-directory-summary">{_e(period_label(latest_period))} 금감원 공시 기준 · <span id="fundVisibleCount">{active:,}개 표시</span></p>
+      <p class="result-summary gp-directory-summary">{latest_html} 금감원 공시 기준 · <span id="fundVisibleCount">{active:,}개</span></p>
       <label class="kpef-search fund-search">
         <span class="kpef-sr-only">검색</span>
         <input id="fundSearch" type="search" placeholder="펀드명·운용사 검색" autocomplete="off">
       </label>
-      <div class="fund-controls">
+      <div class="kpef-chips gp-filters">
         <label class="gp-period-control">
-          <span>설정연도</span>
-          <select id="fundYear" aria-label="설정연도"><option value="">전체 연도</option>{year_options}</select>
+          <span class="kpef-sr-only">설정연도</span>
+          <select id="fundYear" aria-label="설정연도"><option value="">설정연도 전체</option>{year_options}</select>
         </label>
-      </div>
-      <div class="kpef-chips gp-filter-chips">
         <div class="gp-chip-group" id="fundState" role="group" aria-label="공시 상태">
           <button class="kpef-chip active" type="button" data-value="active" aria-pressed="true">운용중</button>
           <button class="kpef-chip" type="button" data-value="" aria-pressed="false">전체</button>
@@ -221,7 +223,7 @@ def render_fund_directory_body(funds: list[dict[str, object]], latest_period: st
 
     <section class="fund-table" aria-label="펀드 목록">
       <div class="fund-head" aria-hidden="true">
-        <span>펀드 · 운용사</span><span>설정일</span><span>약정총액</span><span>공시 기준</span>
+        <span>펀드 · 운용사</span><span>설정일</span><span>약정총액</span>
       </div>
       <div class="fund-list" id="fundList">
 {rows}
@@ -238,39 +240,40 @@ def render_fund_directory_body(funds: list[dict[str, object]], latest_period: st
 
 
 FUND_CSS = """
-    .fund-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    .fund-table { border-top: 1px solid var(--line-strong); }
+    .fund-search { margin: 0 0 8px; }
+    .fund-table { border-top: 1px solid var(--text); }
     .fund-head, .fund-row {
-      display: grid; grid-template-columns: minmax(0, 1fr) 96px 112px 132px; gap: 12px; padding: 12px 10px;
+      display: grid; grid-template-columns: minmax(0, 1fr) 96px 112px; gap: 12px; padding: 12px 0;
     }
     .fund-head {
-      min-height: 40px; align-items: center; background: var(--surface-muted); color: var(--secondary);
-      font-size: 12px; font-weight: 700; border-bottom: 1px solid var(--line-strong); padding: 0 10px;
+      min-height: 36px; align-items: center; color: var(--secondary);
+      font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--separator); padding: 0;
     }
     .fund-head span:not(:first-child) { text-align: right; }
-    .fund-row { border-bottom: 1px solid var(--line); align-items: start; }
+    .fund-row { border-bottom: 1px solid var(--separator); align-items: start; }
     .fund-row[hidden] { display: none; }
-    .fund-main h3 { margin: 0; font-size: 14px; line-height: 1.4; }
+    .fund-main { min-width: 0; }
+    .fund-main h3 { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 600; }
     .fund-gps { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 12px; color: var(--secondary); }
-    .fund-gps a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+    .fund-gps a { color: inherit; text-decoration: underline; text-decoration-color: var(--separator-strong); text-underline-offset: 2px; }
     .fund-lps { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--text); }
-    .fund-lps em { font-style: normal; font-weight: 700; font-size: 11px; color: var(--secondary); }
+    .fund-lps em { font-style: normal; font-weight: 600; font-size: 11px; color: var(--secondary); }
     .fund-lps a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
     .fund-lps .fund-lp-source { color: var(--secondary); }
-    .fund-joint { font-style: normal; font-size: 11px; font-weight: 700; color: var(--secondary); opacity: .8; }
-    .fund-cell { text-align: right; font-size: 13px; }
+    .fund-joint { font-style: normal; font-size: 11px; font-weight: 500; color: var(--secondary); }
+    .fund-last-seen { margin: 4px 0 0; font-size: 12px; color: var(--secondary); }
+    .fund-source { color: inherit; text-decoration: underline; text-decoration-color: var(--separator-strong); text-underline-offset: 2px; }
+    .fund-cell { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
     .fund-cell > span { display: none; }
-    .fund-amount strong { font-size: 14px; }
-    .fund-state { display: block; font-size: 11px; color: var(--secondary); margin-top: 2px; }
-    .fund-state.absent { opacity: .75; }
-    .fund-source { display: block; font-size: 11px; color: var(--secondary); margin-top: 2px; }
-    .fund-note { margin: 14px 2px 0; font-size: 12px; color: var(--secondary); line-height: 1.5; }
+    .fund-amount strong { font-size: 14px; font-weight: 600; }
+    .fund-note { margin: 14px 0 0; font-size: 12px; color: var(--secondary); line-height: 1.5; }
     @media (max-width: 720px) {
       .fund-head { display: none; }
-      .fund-row { grid-template-columns: 1fr 1fr 1fr; gap: 8px 10px; padding: 12px 2px; }
-      .fund-main { grid-column: 1 / -1; }
-      .fund-cell { text-align: left; font-size: 12px; }
-      .fund-cell > span { display: block; font-size: 11px; color: var(--secondary); }
+      .fund-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+      .fund-main { grid-column: 1; grid-row: 1; }
+      .fund-amount { grid-column: 2; grid-row: 1; }
+      .fund-established { grid-column: 1; grid-row: 2; text-align: left; font-size: 12px; color: var(--secondary); }
+      .fund-established > span { display: inline; }
     }
 """
 
@@ -354,7 +357,7 @@ def fund_directory_script() -> str:
         const shown = new Set(matched.slice((page - 1) * PAGE, page * PAGE));
         rows.forEach((row) => { row.hidden = !shown.has(row); });
         matched.forEach((row) => list.append(row));
-        count.textContent = `${matched.length.toLocaleString("ko-KR")}개 표시`;
+        count.textContent = `${matched.length.toLocaleString("ko-KR")}개`;
         empty.hidden = matched.length > 0;
         pageState.textContent = `${page} / ${pages}`;
         prev.disabled = page <= 1;

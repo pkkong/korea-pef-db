@@ -64,7 +64,7 @@ class FundDirectoryReadTests(unittest.TestCase):
         self.assertIsNone(self.by_id["F3"]["amount_100mn"])
         self.assertIsNone(self.by_id["F4"]["amount_100mn"])
         self.assertEqual(fd.amount_label(45000.0), "4.5조원")
-        self.assertEqual(fd.amount_label(20000.0), "2조원")
+        self.assertEqual(fd.amount_label(20000.0), "2.0조원")
         self.assertEqual(fd.amount_label(1234.5), "1,234억원")
         self.assertEqual(fd.amount_label(None), "—")
 
@@ -101,7 +101,12 @@ class FundDirectoryRenderTests(unittest.TestCase):
 
     def test_hero_counts_active_funds_in_latest_period(self) -> None:
         # Default chip is 운용중, so the first count is the latest-period active funds.
-        self.assertIn('2025년 4분기 금감원 공시 기준 · <span id="fundVisibleCount">3개 표시</span>', self.body)
+        self.assertIn('2025년 4분기</a> 금감원 공시 기준 · <span id="fundVisibleCount">3개</span>', self.body)
+
+    def test_period_named_once_and_only_dropped_funds_say_when(self) -> None:
+        self.assertEqual(self.body.count('data-src="2025Q4"'), 1)  # the summary line only
+        self.assertIn('마지막 공시 <a class="fund-source" data-src="2025Q3"', self.body)
+        self.assertNotIn("공시 원문", self.body)
 
     def test_profile_link_joint_badge_and_source_map(self) -> None:
         self.assertIn('<a href="gp-283.html">엠비케이파트너스</a>', self.body)
@@ -150,7 +155,7 @@ class FundDirectoryFlagTests(unittest.TestCase):
         funds = fd.read_fund_directory(fund_db(ROWS), {})
         with patch.dict(os.environ, {fd.FUND_DIRECTORY_FLAG: "1"}):
             page = gp_service_pages._render_fund_directory_page("2026-12-11", funds)
-        self.assertIn("<title>Korea PEF 펀드 탐색</title>", page)
+        self.assertIn("<title>PEF 펀드 목록 - GP</title>", page)
         self.assertIn('class="gp-shell"', page)
         self.assertIn("PEF 펀드 탐색", page)
 

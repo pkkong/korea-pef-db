@@ -126,8 +126,8 @@ class GPLPContextTests(unittest.TestCase):
         self.assertEqual(fund_links, 0)  # no FSS ID: never a fund-directory row
         self.assertEqual([f["fund_name"] for f in signals["2"][0]["formations"]], ["스케일업 리그 펀드"])
         html = activity({"lp_signals": signals["2"]})
-        self.assertIn('<p class="gp-lp-formation" title="스케일업 리그 펀드 (원문에 법적 펀드명 없음 — 리그 이름)">'
-                      '결성 완료 2026.11.30 · 결성 총액 1조원 · ', html)
+        self.assertIn('<p class="gp-lp-formation" title="스케일업 리그 펀드 (원문에 법적 펀드명 없음 — 부문 이름)">'
+                      '결성 완료 2026.11.30 · 결성 총액 1.0조원 · ', html)
         self.assertIn('rel="noreferrer">정부 발표 원문 ↗</a>', html)
         self.assertNotIn("스케일업 리그 펀드</", html)  # the name stays out of the visible text
         self.assertIn('href="https://www.fsc.go.kr/po010101/88289"', html)
