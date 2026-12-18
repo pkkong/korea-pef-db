@@ -14,7 +14,6 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from services.shared.src.brand_assets import (
-    BRAND_MARKS,
     brand_key_for_domain,
     brand_logo_url,
     brand_style_attr,
@@ -27,6 +26,7 @@ from services.shared.web.identity_marks import mark_label
 from services.shared.src.daily_news_common import normalize_url
 from services.gp.src import gp_fund_directory as fund_directory
 from services.gp.src import gp_deal_events as deal_events
+from services.gp.src.gp_logo_display import READABLE_LOGO_KEYS
 
 
 MARKET_REQUIRED_TABLES = ("v_period_summary", "source_document")
@@ -66,6 +66,7 @@ APP_ICON_FILE = "apple-touch-icon.png"
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FSS_SOURCE_REGISTRY = REPO_ROOT / "data" / "source_registry_fss_pef.csv"
 DEAL_DATA_DIR = REPO_ROOT / "data"
+BRAND_ASSET_PREFIX = "assets/brand-marks/"  # prepare_brand_asset_cache default
 OFFICIAL_PEOPLE_SOURCE_GRADES = (
     "official",
     "official_exchange_disclosure",
@@ -2203,18 +2204,16 @@ def _avatar_label(value: object, fallback: str = "GP") -> str:
 
 # Official icons that are themselves a dark filled square; in a 40px circle they read as a tile.
 def _symbol_logo(homepage_url: object, label: object) -> str:
-    """Official brand logo URL for the white circle; "" only when there is none.
+    """Official logo URL for the white circle, or "" for the monogram.
 
-    Verified official marks always stay; the monogram is the fallback (CEO
-    2026-12-18). Marks drawn on their own coloured tile (MBK, IMM, 한앤) sit
-    inside the white circle as they are: the circle itself stays white.
+    Only marks a person judged readable at 40px (gp_logo_display) and that the
+    build keeps locally are shown; everything else is the monogram.
     """
     logo_url = _brand_logo_url(homepage_url, label)
-    if not logo_url:
+    if not logo_url or not logo_url.startswith(BRAND_ASSET_PREFIX):
         return ""
     key = brand_key_for_domain(preferred_domain(_safe_url(homepage_url), label))
-    mark = BRAND_MARKS.get(key, {}) if key else {}
-    if mark.get("monogram") == "true":
+    if key not in READABLE_LOGO_KEYS:
         return ""
     return logo_url
 
@@ -2268,42 +2267,6 @@ def _fact_row(label: str, value: object, raw: bool = False) -> str:
           </div>"""
 
 
-# Some official marks are drawn white for a dark site header and vanish in the
-# white circle. When a same-origin mark loads with almost no dark pixels, show
-# the monogram instead. Cross-origin marks cannot be read and are left as they are.
-_LOGO_CONTRAST_SCRIPT = """  <script>
-    (() => {
-      const check = (img) => {
-        const slot = img.closest(".kpef-logo");
-        if (!slot || slot.classList.contains("mono") || !img.naturalWidth) return;
-        try {
-          const canvas = document.createElement("canvas");
-          canvas.width = canvas.height = 32;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, 32, 32);
-          const data = ctx.getImageData(0, 0, 32, 32).data;
-          let seen = 0, dark = 0;
-          for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] < 40) continue;
-            seen += 1;
-            if (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2] < 215) dark += 1;
-          }
-          if (seen && dark / seen < 0.01) {
-            slot.classList.add("mono");
-            slot.removeAttribute("style");
-          }
-        } catch (error) { /* cross-origin mark: keep it */ }
-      };
-      document.addEventListener("load", (event) => {
-        if (event.target instanceof HTMLImageElement) check(event.target);
-      }, true);
-      document.addEventListener("DOMContentLoaded", () => {
-        Array.from(document.images).forEach((img) => { if (img.complete) check(img); });
-      });
-    })();
-  </script>"""
-
-
 def _render_service_header(active_tab: str = "gp") -> str:
     market_active = " active" if active_tab == "market" else ""
     market_current = ' aria-current="page"' if active_tab == "market" else ""
@@ -2333,8 +2296,7 @@ def _render_service_header(active_tab: str = "gp") -> str:
         <a class="brief-section-tab{market_active}" href="market.html"{market_current}>시장</a>
         <a class="brief-section-tab{gp_active}" href="gps.html"{gp_current}>운용사</a>{fund_tab}
       </nav>
-    </header>
-{_LOGO_CONTRAST_SCRIPT}"""
+    </header>"""
 
 
 def _render_bottom_nav() -> str:
