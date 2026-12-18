@@ -1,0 +1,32 @@
+{
+  "services/lp/src/lp_program_service.py": {
+    ".bottom-nav": 4
+  },
+  "services/lp/src/lp_sample.css": {
+    ".app-header": 4,
+    ".bottom-nav": 4,
+    ".brief-section-tab": 1,
+    ".result-summary": 1,
+    ".section-title": 2
+  },
+  "services/gp/src/gp_service_pages.py": {
+    "--accent": 2,
+    "--bg": 2,
+    "--secondary": 2,
+    "--surface": 2,
+    "--surface-muted": 2,
+    "--tertiary": 2,
+    "--text": 2,
+    ".app-header": 1,
+    ".bottom-nav": 19,
+    ".brief-section-tab": 4,
+    ".brief-section-tabs": 2,
+    ".nav-dot": 12,
+    ".nav-icon-brief": 1,
+    ".nav-icon-gp": 1,
+    ".nav-icon-lp": 1,
+    ".service-actions": 2,
+    ".service-bar": 3,
+    ".service-title": 2
+  }
+}

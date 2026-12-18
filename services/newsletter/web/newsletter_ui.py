@@ -159,7 +159,7 @@ def render_app(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Korea PEF Intelligence Daily</title>
+  <title>브리프 · Korea PEF Intelligence</title>
 {app_head_meta()}
   <link rel="stylesheet" href="assets/service.css?v={asset_version}">
 </head>
@@ -168,10 +168,9 @@ def render_app(
 {product_header}
     <header class="app-header">
       <div class="service-bar">
-        <strong class="service-title">Daily Brief</strong>
+        <strong class="service-title">브리프</strong>
         <section class="search-area" id="searchArea" aria-label="기사 검색">
-          <label class="search-box">
-            <span aria-hidden="true"></span>
+          <label class="kpef-search">
             <input id="clipSearch" type="search" placeholder="{html_escape(search_placeholder)}" autocomplete="off">
           </label>
           <button class="search-close" id="searchClose" type="button" aria-label="검색 닫기"></button>
@@ -181,8 +180,8 @@ def render_app(
         </div>
       </div>
       <nav class="brief-section-tabs" aria-label="뉴스레터 메뉴">
-        <button class="brief-section-tab active" type="button" aria-current="page">Daily</button>
-        <button class="brief-section-tab" type="button" disabled>Weekly</button>
+        <button class="brief-section-tab active" type="button" aria-current="page">데일리</button>
+        <button class="brief-section-tab" type="button" disabled>위클리</button>
         <button class="brief-section-tab" type="button" disabled>출자공고</button>
       </nav>
       <div class="date-control" aria-label="브리프 날짜 탐색">

@@ -392,6 +392,78 @@ def check_start_docs_size() -> list[str]:
     return errors
 
 
+SHARED_STYLESHEET = REPO_ROOT / "services" / "shared" / "web" / "kpef_base.css"
+SHARED_STYLE_BASELINE = REPO_ROOT / "scripts" / "shared_style_baseline.json"
+SHARED_STYLE_CONSUMERS = (REPO_ROOT / "services" / "lp", REPO_ROOT / "services" / "gp")
+# Modifier and state classes are combined with shared classes, not components.
+SHARED_STYLE_MODIFIERS = {"active", "mono", "small", "action", "num", "search-open"}
+CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
+CSS_CLASS_RE = re.compile(r"\.([A-Za-z][\w-]*)")
+CSS_TOKEN_DECLARATION_RE = re.compile(r"(?<![\w-])(--[A-Za-z][\w-]*)\s*:")
+
+
+def shared_style_names() -> tuple[set[str], set[str]]:
+    """Component classes and tokens that only kpef_base.css may declare."""
+    css = CSS_COMMENT_RE.sub("", SHARED_STYLESHEET.read_text(encoding="utf-8"))
+    css = re.sub(r"url\([^)]*\)", "", css)
+    classes: set[str] = set()
+    for prelude in re.findall(r"([^{}]*)\{", css):
+        if not prelude.strip().startswith("@"):
+            classes.update(CSS_CLASS_RE.findall(prelude))
+    return classes - SHARED_STYLE_MODIFIERS, set(CSS_TOKEN_DECLARATION_RE.findall(css))
+
+
+def shared_style_redeclarations() -> dict[str, dict[str, int]]:
+    """Count LP/GP style rules that re-declare a shared class or token, by file."""
+    classes, tokens = shared_style_names()
+    found: dict[str, dict[str, int]] = {}
+    for root in SHARED_STYLE_CONSUMERS:
+        for path in sorted([*root.rglob("*.py"), *root.rglob("*.css")]):
+            if "tests" in path.relative_to(root).parts:
+                continue
+            text = path.read_text(encoding="utf-8").replace("{{", "{").replace("}}", "}")
+            text = CSS_COMMENT_RE.sub("", re.sub(r"url\([^)]*\)", "", text))
+            counts: dict[str, int] = {}
+            for prelude in re.findall(r"([^{};]*)\{", text):
+                for name in set(CSS_CLASS_RE.findall(prelude)) & classes:
+                    counts["." + name] = counts.get("." + name, 0) + 1
+            for token in CSS_TOKEN_DECLARATION_RE.findall(text):
+                if token in tokens:
+                    counts[token] = counts.get(token, 0) + 1
+            if counts:
+                found[rel(path)] = dict(sorted(counts.items()))
+    return found
+
+
+def check_shared_style_contract() -> list[str]:
+    """kpef_base.css is the one place for shared styles.
+
+    service_assets.py must carry it byte for byte, and LP/GP may not add rules
+    that re-declare its classes or tokens. Rules that existed when the shared
+    sheet was introduced are listed in shared_style_baseline.json; each service
+    removes its entries when it moves onto the shared sheet, and none may grow.
+    """
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    try:
+        import sync_shared_styles
+    finally:
+        sys.path.pop(0)
+    violations: list[str] = []
+    assets = sync_shared_styles.ASSETS.read_text(encoding="utf-8")
+    try:
+        if sync_shared_styles.synced_assets(assets, SHARED_STYLESHEET.read_text(encoding="utf-8")) != assets:
+            violations.append("services/shared/web/service_assets.py:kpef_base_css_out_of_sync")
+    except ValueError as error:
+        violations.append(f"services/shared/web/service_assets.py:{error}")
+    baseline = json.loads(SHARED_STYLE_BASELINE.read_text(encoding="utf-8"))
+    for path, counts in shared_style_redeclarations().items():
+        allowed = baseline.get(path, {})
+        for name, count in counts.items():
+            if count > allowed.get(name, 0):
+                violations.append(f"{path}:redeclares_shared_style:{name}:{count}>{allowed.get(name, 0)}")
+    return violations
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check repository architecture contracts")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable result JSON")
@@ -407,6 +479,7 @@ def main() -> int:
         "start_docs_size": check_start_docs_size(),
         "workflow_references_exist": check_workflow_references_exist(),
         "evidence_cipher_installed": check_evidence_cipher_installed(),
+        "shared_style_contract": check_shared_style_contract(),
     }
     failures = {name: values for name, values in sections.items() if values}
     if args.json:

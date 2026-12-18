@@ -1,6 +1,6 @@
 # 공개 디자인 시스템
 
-최종 수정: 2026-11-13 KST (작성: Claude)
+최종 수정: 2026-12-18 KST (작성: Claude)
 
 이 문서는 공개 서비스의 UX/UI 기준이다. 코드가 이 문서와 다르면 코드 또는 문서를 바로 맞춘다. 사용자가 직접 확인할 때는 “브리프, LP, GP가 한 제품처럼 보이는지”, “공개 화면에 내부 운영 표현이 없는지”, “모바일에서도 표형 row가 무너지지 않는지”를 먼저 본다.
 
@@ -18,6 +18,58 @@
 - 흰 배경, 중립 색상, 얇은 border, 구조화된 row를 우선한다. shadow, heavy card, 큰 hero block은 기본 선택지가 아니다.
 - GP와 LP는 데이터 디렉토리다. 기본 형태는 카드 묶음이 아니라 table-like row다.
 - Wiki는 문서 서비스다. 기본 형태는 본문, 목차, anchor, 관련 참조 링크다.
+
+## 공통 스타일시트와 디자인 결정 (2026-12-18, 작성: Claude)
+
+대표 지적("브리프·LP·GP가 따로 놀고, 지저분하고, AI가 만든 티가 난다")에 따라 CEO가 정한 방향이다. 이 절이 아래 다른 절과 다르면 이 절을 따른다.
+
+공통 스타일은 `services/shared/web/kpef_base.css` 한 곳에서만 고친다.
+
+- 고친 뒤 `python3 scripts/sync_shared_styles.py`를 실행한다. 같은 바이트가 `service_assets.py`에 들어가고, 각 서비스는 그 파일을 자기 배포물에 포장한다. 런타임에 다른 서비스나 원격 파일을 부르지 않는다.
+- 브리프 `service.css`는 공통 시트 뒤에 브리프 전용 규칙(`BRIEF_CSS`)만 붙인다.
+- LP와 GP는 공통 시트의 토큰과 부품 클래스를 다시 선언하지 않는다. `check_architecture_contracts.py`의 `shared_style_contract`가 막는다.
+  - 공통 시트를 들이기 전부터 있던 재선언은 `scripts/shared_style_baseline.json`에 수를 적어 두었다. 이 수는 늘 수 없다.
+  - 2단계에서 각 팀이 공통 시트로 옮기며 자기 항목을 지운다.
+- LP 화면은 이미 `/assets/service.css`를 불러 머리말·탭·하단 메뉴를 쓴다. 그래서 공통 시트를 바꾸면 LP 앱을 다음에 배포할 때 LP에도 반영된다. GP는 아직 `_base_styles()` 인라인을 쓴다.
+
+결정:
+
+- 공개 화면 이름표는 모두 한글로 쓴다.
+  - 상단 서비스 이름은 하단 메뉴와 같은 `브리프 / LP / GP`다.
+  - 브리프 탭은 `데일리 / 위클리 / 출자공고`, GP 탭은 `시장 / 운용사 / 펀드`, LP 탭은 지금처럼 둔다.
+- 굵기 상한은 700이다. 본문·메타는 400/500, 행 제목 600, 서비스 이름·상세 제목 700이다. 숫자는 `tabular-nums`로 쓴다.
+- 색은 무채색만 쓴다.
+  - 강조색은 `--action` 하나이며, "접수 중"처럼 사용자가 행동해야 하는 상태에만 쓴다.
+  - 나머지 상태는 회색 글자(`.kpef-status`)로 둔다. 상태 점, 색 알약, 검은 알약 날짜는 쓰지 않는다.
+- 로고 슬롯은 하나다(`.kpef-logo`).
+  - 40px 원, 흰 바탕, 얇은 테두리다.
+  - 자산이 없거나 40px에서 안 읽히면 같은 원 안에 글자(`.kpef-logo-mono`)를 넣는다(`.mono`).
+  - 빈 원, 사각 타일, 색 타일은 금지다. `--logo-bg`는 흰 글자 로고를 받쳐야 할 때만 쓴다.
+- 검색과 필터는 한 부품이다. 검색칸 1개(`.kpef-search`)와 칩 줄(`.kpef-chips` / `.kpef-chip`)로 만든다. 드롭다운은 칩으로 표현할 수 없을 때만 쓴다.
+- 장식 아이콘, 그림자, 두꺼운 카드는 쓰지 않는다. 기능 아이콘(검색, 닫기, 하단 메뉴)만 둔다.
+
+공통 부품(`kpef_base.css`):
+
+| 부품 | 클래스 |
+| --- | --- |
+| 토큰 | `--bg --surface --surface-muted --text --text-body --secondary --tertiary --separator --separator-strong --accent --action --page-max --gutter --logo-size --font-sans` |
+| 머리말·탭 | `.app-header .service-bar .service-title .service-actions .brief-section-tabs .brief-section-tab`. 세 서비스가 이미 쓰는 이름을 그대로 공통 이름으로 쓴다. |
+| 검색·칩 | `.kpef-search .kpef-chips .kpef-chip` (`.active`, `[aria-pressed=true]`, 행 안의 작은 칩은 `.small`) |
+| 요약·절 | `.result-summary .section-title .kpef-band` |
+| 목록 행 | `.kpef-list .kpef-row .kpef-row-body .kpef-row-title .kpef-row-text .kpef-row-meta` |
+| 로고 | `.kpef-logo .kpef-logo-mono` (`.mono`) |
+| 상태 | `.kpef-status` (`.action`) |
+| 표 | `.kpef-table` (숫자 칸 `.num`) |
+| 상세 | `.kpef-detail-title .kpef-detail-sub .kpef-figures .kpef-figure` |
+| 하단 메뉴 | `.bottom-nav .nav-dot .nav-icon-brief .nav-icon-lp .nav-icon-gp` |
+| 보조 | `.kpef-sr-only .kpef-num` |
+
+1단계(이번)에는 브리프만 옮겼다. 2단계에서 LP와 GP가 각 팀에서 옮긴다.
+
+- 이때 `check_public_frontend.py`의 GP 탭 기대값(`MARKET/GP/FUND`)도 함께 바꾼다.
+- `services/shared/web/identity_marks.py`의 둥근 사각·색 타일도 이 결정에 맞춰 바꾼다.
+
+브리프 기사 절 이름(`AI & PE`, `Deal` 등)은 분류 체계(`news_taxonomy`)의 값이다. 한글화는 분류 체계 변경으로 따로 다룬다.
 
 ## 세 서비스 공통 틀 (2026-11-13)
 
@@ -77,7 +129,7 @@ shadow보다 border와 whitespace를 먼저 쓴다. 장식용 gradient, 큰 hero
 
 ## 공통 토큰
 
-- CSS variables: `--bg #f7f7f8`, `--surface #ffffff`, `--surface-muted #f7f7f8`, `--text #171717`, `--secondary #737373`, `--tertiary #a3a3a3`, `--separator #e5e5e5`, `--accent #171717`.
+- CSS variables: `--bg #ffffff`, `--surface #ffffff`, `--surface-muted #f7f7f8`, `--text #171717`, `--secondary #737373`, `--tertiary #a3a3a3`, `--separator #e5e5e5`, `--accent #171717`.
 - 모바일 page gutter: `14-16px`.
 - PC reading/list width: `860-900px`.
 - Row divider: `1px solid #e5e5e5` 또는 밀도가 높을 때 더 낮은 opacity.
@@ -200,6 +252,8 @@ python3 scripts/check_public_frontend.py --base-url https://pkkong.github.io/kpe
 ```
 
 ## 운용사·기관 아이콘 (2026-11-13, 작성: Claude)
+
+> 2026-12-18 결정으로 모양과 색 규칙(둥근 사각형, 8가지 색)은 폐기 예정이다. 2단계에서 40px 흰 원 + 회색 글자로 바꾼다. 글자 고르는 규칙과 로고 보관 방식은 유지한다.
 
 GP 목록·프로필과 LP 목록·기관 페이지는 같은 아이콘 규칙을 쓴다(`services/shared/web/identity_marks.py`).
 
