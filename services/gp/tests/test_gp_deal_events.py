@@ -173,17 +173,17 @@ class DealSectionTests(unittest.TestCase):
         self.assertIn('펀드 <a href="/funds.html?fund=326">스틱스페셜시츄에이션</a>', html)
         self.assertIn('펀드 <a href="/funds.html?fund=18899">', html)
         self.assertIn('>DART 원문 ↗</a>', html)
-        self.assertIn("<span>매도</span>", html)
+        self.assertIn("<span class=\"kpef-status\">매도</span>", html)
 
     def test_joint_purchase_heading_and_notes_shown_once_per_deal(self):
         html = section([row(), row(deal_candidate_id="a-tender", event_date="2026-12-14",
                                    public_note=JOINT + ". 공개매수 진행 중")])
-        self.assertIn("<span>공동 매수</span>", html)
+        self.assertIn("<span class=\"kpef-status\">공동 매수</span>", html)
         self.assertEqual(html.count(JOINT), 1)
         self.assertIn('<p class="gp-deal-note">공개매수 진행 중</p>', html)
         self.assertNotIn("검토 메모", html)  # reviewer notes are never shown
         gp_total = section([row(stage_basis="GP 합계 기준", public_note="한국투자PE와 공동")])
-        self.assertIn("<span>매수</span>", gp_total)
+        self.assertIn("<span class=\"kpef-status\">매수</span>", gp_total)
 
     def test_fund_word_only_with_fss_id(self):
         fund_vehicle = section([row(fss_fund_id="", vehicle_named_in_source="스틱한투인프라 사모투자합자회사",

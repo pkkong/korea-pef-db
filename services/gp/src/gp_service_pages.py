@@ -21,7 +21,8 @@ from services.shared.src.brand_assets import (
     preferred_domain,
     prepare_brand_asset_cache,
 )
-from services.shared.web.identity_marks import logo_is_symbol, mark_css, mark_label, mark_tone
+from services.shared.web.service_assets import kpef_base_css
+from services.shared.web.identity_marks import logo_is_symbol, mark_label
 from services.shared.src.daily_news_common import normalize_url
 from services.gp.src import gp_fund_directory as fund_directory
 from services.gp.src import gp_deal_events as deal_events
@@ -945,9 +946,37 @@ def _is_deal_news(row: dict[str, object]) -> bool:
     return any(keyword in haystack for keyword in DEAL_KEYWORDS)
 
 
+def _render_directory_controls(period_options_html: str, count_label: str, as_of_label: str) -> str:
+    """List controls on the shared parts: one summary line, the 기준일 dropdown
+    (many quarters, so not chips), and chip groups for 집계 기준 and 정렬."""
+    return f"""    <h1 class="kpef-sr-only">PEF 운용사 목록</h1>
+    <section class="gp-control-panel" aria-label="운용사 필터">
+      <p class="result-summary gp-directory-summary"><span id="gpAsOfNote">{_e(as_of_label)}</span> · <span id="gpVisibleCount">{_e(count_label)}</span></p>
+      <div class="gp-controls">
+        <label class="gp-period-control">
+          <span>기준일</span>
+          <select id="gpPeriod" aria-label="기준일">
+{period_options_html}
+          </select>
+        </label>
+      </div>
+      <div class="kpef-chips gp-filter-chips">
+        <div class="gp-chip-group" id="gpScope" role="group" aria-label="집계 기준">
+          <button class="kpef-chip active" type="button" data-value="active" aria-pressed="true">운용중</button>
+          <button class="kpef-chip" type="button" data-value="cumulative" aria-pressed="false">누적·공동 GP 포함</button>
+        </div>
+        <div class="gp-chip-group" id="gpSort" role="group" aria-label="정렬">
+          <button class="kpef-chip active" type="button" data-value="aum" aria-pressed="true">약정액순</button>
+          <button class="kpef-chip" type="button" data-value="funds" aria-pressed="false">펀드수순</button>
+          <button class="kpef-chip" type="button" data-value="name" aria-pressed="false">이름순</button>
+        </div>
+      </div>
+    </section>"""
+
+
 def _render_empty_directory(report_date: str, message: str) -> str:
     empty_card = f"""      <article class="gp-card">
-        <span class="gp-avatar gp-avatar-fallback" aria-hidden="true">GP</span>
+        <span class="kpef-logo mono" aria-hidden="true"><span class="kpef-logo-mono">GP</span></span>
         <div class="gp-card-main">
           <div class="gp-card-title">
             <h2>표시할 운용사가 없습니다</h2>
@@ -959,6 +988,8 @@ def _render_empty_directory(report_date: str, message: str) -> str:
           <div><dt>펀드수</dt><dd>-</dd></div>
         </dl>
       </article>"""
+    period_option = f'            <option value="{_e(report_date)}" selected>{_e(_format_date_dot(report_date) or report_date)}</option>'
+    controls = _render_directory_controls(period_option, "0개 표시", "금감원 공개 운용현황 기준")
     return f"""<!doctype html>
 <html lang="ko">
 <head>
@@ -971,41 +1002,7 @@ def _render_empty_directory(report_date: str, message: str) -> str:
 <body>
   <main class="gp-shell">
     {_render_service_header("gp")}
-    <header class="gp-hero">
-      <div class="gp-hero-copy">
-        <h1 class="gp-directory-title"><span>PEF GP 디렉토리</span></h1>
-        <p>금감원 공개 운용현황 기준</p>
-      </div>
-    </header>
-
-    <section class="gp-control-panel" aria-label="GP 필터">
-      <div class="gp-control-head">
-        <span id="gpVisibleCount">0개 표시</span>
-      </div>
-      <div class="gp-controls">
-        <label>
-          <span>기준일</span>
-          <select id="gpPeriod" aria-label="기준일">
-            <option value="{_e(report_date)}" selected>{_e(_format_date_dot(report_date) or report_date)}</option>
-          </select>
-        </label>
-        <label>
-          <span>집계 기준</span>
-          <select id="gpScope" aria-label="복수 GP 반영 누적 또는 운용중">
-            <option value="active" selected>운용중</option>
-            <option value="cumulative">누적 (공동 GP 포함)</option>
-          </select>
-        </label>
-        <label>
-          <span>정렬기준</span>
-          <select id="gpSort" aria-label="정렬기준">
-            <option value="aum" selected>약정액 높은순</option>
-            <option value="funds">펀드수 많은순</option>
-            <option value="name">운용사명순</option>
-          </select>
-        </label>
-      </div>
-    </section>
+{controls}
 
     <section class="gp-directory-table" aria-label="GP 목록">
       <div class="gp-directory-head" aria-hidden="true">
@@ -1285,6 +1282,8 @@ def _render_directory_page(report_date: str, gps: list[dict[str, object]]) -> st
         for index, (period, as_of) in enumerate(period_options)
     ) or f'            <option value="{_e(_clean(gps[0].get("latest_period_label")) if gps else "")}" selected>{_e(_format_date_dot(latest_date) or latest_date)}</option>'
 
+    as_of_label = f"{_format_date_dot(latest_date) or latest_date} 금감원 공개 운용현황 기준"
+    controls = _render_directory_controls(period_options_html, f"{len(gps):,}개 표시", as_of_label)
     return f"""<!doctype html>
 <html lang="ko">
 <head>
@@ -1297,41 +1296,7 @@ def _render_directory_page(report_date: str, gps: list[dict[str, object]]) -> st
 <body>
   <main class="gp-shell">
     {_render_service_header("gp")}
-    <header class="gp-hero">
-      <div class="gp-hero-copy">
-        <h1 class="gp-directory-title"><span>PEF GP 디렉토리</span></h1>
-        <p id="gpAsOfNote">{_e(_format_date_dot(latest_date) or latest_date)} 금감원 공개 운용현황 기준</p>
-      </div>
-    </header>
-
-    <section class="gp-control-panel" aria-label="GP 필터">
-      <div class="gp-control-head">
-        <span id="gpVisibleCount">{len(gps):,}개 표시</span>
-      </div>
-      <div class="gp-controls">
-        <label>
-          <span>기준일</span>
-          <select id="gpPeriod" aria-label="기준일">
-{period_options_html}
-          </select>
-        </label>
-        <label>
-          <span>집계 기준</span>
-          <select id="gpScope" aria-label="복수 GP 반영 누적 또는 운용중">
-            <option value="active" selected>운용중</option>
-            <option value="cumulative">누적 (공동 GP 포함)</option>
-          </select>
-        </label>
-        <label>
-          <span>정렬기준</span>
-          <select id="gpSort" aria-label="정렬기준">
-            <option value="aum" selected>약정액 높은순</option>
-            <option value="funds">펀드수 많은순</option>
-            <option value="name">운용사명순</option>
-          </select>
-        </label>
-      </div>
-    </section>
+{controls}
 
     <section class="gp-directory-table" aria-label="GP 목록">
       <div class="gp-directory-head" aria-hidden="true">
@@ -1469,15 +1434,7 @@ def _render_gp_profile_page(report_date: str, gp: dict[str, object]) -> str:
     """Render the shared public profile layout for every source-backed GP."""
     name = _gp_name(gp)
     homepage = _safe_url(gp.get("homepage_url"))
-    logo_url = _symbol_logo(homepage, name)
-    avatar_label = _avatar_label(name)
-    avatar_tone = _identity_tone(name)
-    avatar_style = _brand_logo_style_attr(homepage, name) if logo_url else ""
-    avatar_logo = (
-        f'<img src="{logo_url}" alt="" loading="lazy" onerror="this.parentElement.classList.add(\'fallback-only\'); this.remove()">'
-        if logo_url
-        else ""
-    )
+    avatar_markup = _avatar_markup(homepage, _avatar_label(name), name, name, extra_class="gp-detail-logo")
     funds = list(gp.get("funds", []))
     people = list(gp.get("people", []))
     active_fund_count = sum(1 for fund in funds if _as_bool(fund.get("active_in_latest_period")))
@@ -1509,43 +1466,24 @@ def _render_gp_profile_page(report_date: str, gp: dict[str, object]) -> str:
   <main class="gp-shell gp-profile-preview">
     {_render_service_header("gp")}
     <nav class="gp-profile-preview-back" aria-label="경로">
-      <a href="gps.html">GP 목록</a>
+      <a href="gps.html">운용사 목록</a>
     </nav>
 
     <header class="gp-profile-preview-hero">
-      <span class="gp-detail-logo gp-profile-preview-logo{' has-logo' if logo_url else ''}" data-tone="{avatar_tone}" data-label-length="{len(avatar_label)}" aria-hidden="true"{avatar_style}>{avatar_logo}<span>{_e(avatar_label)}</span></span>
+      {avatar_markup}
       <div>
-        <span class="gp-profile-preview-kicker">PEF 운용사</span>
-        <h1>{_e(name)}</h1>
-        <p>{_e(period_label)} 운용 현황</p>
+        <h1 class="kpef-detail-title gp-profile-title">{_e(name)}</h1>
+        <p class="kpef-detail-sub">{_e(source_note)}</p>
         {description_html}
       </div>
     </header>
 
-    <section class="gp-profile-preview-metrics" aria-label="핵심 통계">
-      <dl>
-        <div>
-          <dt>최신 약정액</dt>
-          <dd>{_e(_format_krw_100mn(gp.get("latest_primary_aum_proxy_krw_100mn")))}</dd>
-          <span>{_e(period_label)}</span>
-        </div>
-        <div>
-          <dt>누적 약정액</dt>
-          <dd>{_e(_format_krw_100mn(gp.get("cumulative_primary_commitment_proxy_krw_100mn")))}</dd>
-          <span>펀드 이력 기준</span>
-        </div>
-        <div>
-          <dt>연결 펀드</dt>
-          <dd>{len(funds):,}개</dd>
-          <span>금감원 확인 이력</span>
-        </div>
-        <div>
-          <dt>최신 순위</dt>
-          <dd>{_e(_format_rank(gp.get("latest_primary_rank")))}</dd>
-          <span>{_e(period_label)} 약정액 기준</span>
-        </div>
-      </dl>
-    </section>
+    <dl class="kpef-figures gp-profile-preview-figures" aria-label="핵심 수치">
+      <div class="kpef-figure"><dt>약정액</dt><dd>{_e(_format_krw_100mn(gp.get("latest_primary_aum_proxy_krw_100mn")))}</dd></div>
+      <div class="kpef-figure"><dt>약정액 순위</dt><dd>{_e(_format_rank(gp.get("latest_primary_rank")))}</dd></div>
+      <div class="kpef-figure"><dt>누적 약정액</dt><dd>{_e(_format_krw_100mn(gp.get("cumulative_primary_commitment_proxy_krw_100mn")))}</dd></div>
+      <div class="kpef-figure"><dt>확인 펀드</dt><dd>{len(funds):,}개</dd></div>
+    </dl>
 
     <section class="gp-profile-preview-section" aria-labelledby="gpCompanyInfo">
       <div class="gp-profile-preview-section-head">
@@ -1566,10 +1504,10 @@ def _render_gp_profile_page(report_date: str, gp: dict[str, object]) -> str:
         </div>
         <strong>{len(funds):,}개</strong>
       </div>
-      <div class="gp-profile-preview-filter" role="group" aria-label="펀드 상태">
-        <button class="active" type="button" data-fund-filter="all" aria-pressed="true">전체 {len(funds):,}</button>
-        <button type="button" data-fund-filter="active" aria-pressed="false">운용중 {active_fund_count:,}</button>
-        <button type="button" data-fund-filter="historical" aria-pressed="false">최근 공시에 없음 {historical_fund_count:,}</button>
+      <div class="kpef-chips gp-profile-preview-filter" role="group" aria-label="펀드 상태">
+        <button class="kpef-chip active" type="button" data-fund-filter="all" aria-pressed="true">전체 {len(funds):,}</button>
+        <button class="kpef-chip" type="button" data-fund-filter="active" aria-pressed="false">운용중 {active_fund_count:,}</button>
+        <button class="kpef-chip" type="button" data-fund-filter="historical" aria-pressed="false">최근 공시에 없음 {historical_fund_count:,}</button>
       </div>
       <div class="gp-profile-preview-fund-list">
 {fund_rows}
@@ -1581,9 +1519,6 @@ def _render_gp_profile_page(report_date: str, gp: dict[str, object]) -> str:
 
 {activity_section}
 
-    <footer class="gp-profile-preview-source">
-      <p>{source_note}</p>
-    </footer>
   </main>
   {_render_bottom_nav()}
   {_service_header_script(redirect_search=True)}
@@ -1715,7 +1650,8 @@ def _render_profile_preview_fund_rows(fund_rows: list[dict[str, object]]) -> str
         meta = _join_values(
             [
                 f"설정 {established}" if established else "설정일 미확인",
-                f"최근 확인 {last_seen}" if last_seen else "",
+                # Active funds are in the latest filing named in the header; only older ones need a date.
+                f"최근 확인 {last_seen}" if last_seen and not active else "",
             ]
         )
         rows.append(
@@ -1725,7 +1661,7 @@ def _render_profile_preview_fund_rows(fund_rows: list[dict[str, object]]) -> str
             <p>{_e(meta or "금감원 공개 운용 현황 기준")}</p>
           </div>
           <div class="gp-profile-preview-fund-amount">
-            <span class="gp-profile-preview-fund-state {state}">{state_label}</span>
+            <span class="kpef-status gp-profile-preview-fund-state">{state_label}</span>
             <strong>{_e(amount)}</strong>
           </div>
         </article>"""
@@ -2248,10 +2184,6 @@ def _avatar_label(value: object, fallback: str = "GP") -> str:
     return mark_label(_clean(value)) or fallback
 
 
-def _identity_tone(value: object) -> int:
-    return mark_tone(_clean(value))
-
-
 def _symbol_logo(homepage_url: object, label: object) -> str:
     """Brand logo URL only when it reads at icon size; wide wordmarks return ''."""
     logo_url = _brand_logo_url(homepage_url, label)
@@ -2280,18 +2212,21 @@ def _brand_logo_style_attr(homepage_url: object, label: object) -> str:
     return brand_style_attr(_safe_url(homepage_url), label)
 
 
-def _avatar_markup(homepage_url: object, label: str, seed: object, brand_label: object = "") -> str:
-    tone = _identity_tone(seed or label)
+def _avatar_markup(homepage_url: object, label: str, seed: object = "", brand_label: object = "", extra_class: str = "") -> str:
+    """One logo slot (the shared kpef-logo part): a 40px white circle with the official
+    symbol when it reads at that size, otherwise the monogram in the same circle."""
     logo_url = _symbol_logo(homepage_url, brand_label)
-    length = f' data-label-length="{len(label)}"'
+    classes = "kpef-logo" + (f" {extra_class}" if extra_class else "")
+    mono = f'<span class="kpef-logo-mono">{_e(label)}</span>'
     if logo_url:
         style_attr = _brand_logo_style_attr(homepage_url, brand_label)
         return (
-            f'<span class="gp-avatar has-logo" data-tone="{tone}"{length} aria-hidden="true"{style_attr}>'
-            f'<img src="{logo_url}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.add(\'fallback-only\'); this.remove()">'
-            f'<span>{_e(label)}</span></span>'
+            f'<span class="{classes}" aria-hidden="true"{style_attr}>'
+            f'<img src="{logo_url}" alt="" loading="lazy" referrerpolicy="no-referrer" '
+            f'onerror="this.parentElement.classList.add(\'mono\'); this.parentElement.removeAttribute(\'style\'); this.remove()">'
+            f'{mono}</span>'
         )
-    return f'<span class="gp-avatar" data-tone="{tone}"{length} aria-hidden="true"><span>{_e(label)}</span></span>'
+    return f'<span class="{classes} mono" aria-hidden="true">{mono}</span>'
 
 
 def _card_status_label(latest_rank: str, has_profile_page: bool) -> str:
@@ -2316,10 +2251,10 @@ def _render_service_header(active_tab: str = "gp") -> str:
         fund_active = " active" if active_tab == "fund" else ""
         fund_current = ' aria-current="page"' if active_tab == "fund" else ""
         fund_tab = (f'\n        <a class="brief-section-tab{fund_active}" href="{fund_directory.FUND_PAGE}"'
-                    f'{fund_current}>FUND</a>')
+                    f'{fund_current}>펀드</a>')
     return f"""    <header class="app-header gp-app-header">
       <div class="service-bar">
-        <strong class="service-title">GP</strong>
+        <strong class="service-title gp-hide-when-search">GP</strong>
         <section class="search-area" id="searchArea" aria-label="GP 검색">
           <label class="search-box">
             <span aria-hidden="true"></span>
@@ -2327,13 +2262,13 @@ def _render_service_header(active_tab: str = "gp") -> str:
           </label>
           <button class="search-close" id="searchClose" type="button" aria-label="검색 닫기"></button>
         </section>
-        <div class="service-actions" aria-label="GP 도구">
+        <div class="service-actions gp-hide-when-search" aria-label="GP 도구">
           <button class="header-icon search-toggle" id="searchToggle" type="button" aria-label="검색 열기" aria-expanded="false"></button>
         </div>
       </div>
       <nav class="brief-section-tabs gp-section-tabs" aria-label="GP 메뉴">
-        <a class="brief-section-tab{market_active}" href="market.html"{market_current}>MARKET</a>
-        <a class="brief-section-tab{gp_active}" href="gps.html"{gp_current}>GP</a>{fund_tab}
+        <a class="brief-section-tab{market_active}" href="market.html"{market_current}>시장</a>
+        <a class="brief-section-tab{gp_active}" href="gps.html"{gp_current}>운용사</a>{fund_tab}
       </nav>
     </header>"""
 
@@ -2410,9 +2345,34 @@ def _directory_script() -> str:
     return """  <script>
     (() => {
       const input = document.getElementById("gpSearch");
+      // Chip groups answer like a <select> (value, options, change) so the list logic stays one path.
+      const chipControl = (id) => {
+        const group = document.getElementById(id);
+        if (!group || group.tagName === "SELECT") return group;
+        const chips = Array.from(group.querySelectorAll("[data-value]"));
+        const listeners = [];
+        const choose = (value) => chips.forEach((chip) => {
+          const on = chip.dataset.value === value;
+          chip.classList.toggle("active", on);
+          chip.setAttribute("aria-pressed", String(on));
+        });
+        chips.forEach((chip) => chip.addEventListener("click", () => {
+          if (chip.getAttribute("aria-pressed") === "true") return;
+          choose(chip.dataset.value);
+          listeners.forEach((listener) => listener());
+        }));
+        return {
+          options: chips.map((chip) => ({ value: chip.dataset.value })),
+          get value() {
+            return (chips.find((chip) => chip.getAttribute("aria-pressed") === "true") || chips[0])?.dataset.value || "";
+          },
+          set value(value) { choose(value); },
+          addEventListener: (type, listener) => { if (type === "change") listeners.push(listener); },
+        };
+      };
       const periodSelect = document.getElementById("gpPeriod");
-      const scopeSelect = document.getElementById("gpScope");
-      const sort = document.getElementById("gpSort");
+      const scopeSelect = chipControl("gpScope");
+      const sort = chipControl("gpSort");
       const list = document.getElementById("gpDirectory");
       const visible = document.getElementById("gpVisibleCount");
       const pagination = document.getElementById("gpPagination");
@@ -2609,18 +2569,13 @@ def _directory_script() -> str:
 
 
 def _base_styles() -> str:
+    # The shared sheet (services/shared/web/kpef_base.css) goes first; GP-only rules follow.
     return """  <style>
+""" + kpef_base_css() + """
     :root {
-      --bg: #ffffff;
-      --surface: #ffffff;
-      --surface-muted: #f7f7f8;
-      --text: #171717;
-      --secondary: #737373;
-      --tertiary: #a3a3a3;
-      --line: #e5e5e5;
-      --line-strong: #d4d4d4;
-      --accent: #171717;
-      --accent-soft: #f5f5f5;
+      --line: var(--separator);
+      --line-strong: var(--separator-strong);
+      --accent-soft: var(--surface-muted);
     }
     * { box-sizing: border-box; }
     body {
@@ -2636,39 +2591,8 @@ def _base_styles() -> str:
     input {
       font: inherit;
     }
-    .app-header {
-      display: grid;
-      gap: 0;
-      padding: 2px 0 10px;
-    }
-    .service-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      min-height: 40px;
-    }
-    .service-bar.search-open {
-      gap: 8px;
-    }
-    .service-bar.search-open .service-title,
-    .service-bar.search-open .service-actions {
+    .search-open > .gp-hide-when-search {
       display: none;
-    }
-    .service-title {
-      display: block;
-      min-width: 0;
-      margin: 0;
-      color: var(--text);
-      font-size: 21px;
-      line-height: 1.1;
-      font-weight: 800;
-      letter-spacing: 0;
-    }
-    .service-actions {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
     }
     .header-icon {
       display: inline-flex;
@@ -2783,120 +2707,11 @@ def _base_styles() -> str:
     .search-close::after {
       transform: rotate(-45deg);
     }
-    .brief-section-tabs {
-      display: flex;
-      min-height: 36px;
-      align-items: center;
-      gap: 18px;
-      margin: 0 -14px;
-      padding: 0 14px;
-      border-bottom: 1px solid var(--line);
-    }
-    .brief-section-tabs::after {
-      content: "";
-      flex: 1 1 auto;
-    }
-    .brief-section-tab {
-      display: inline-flex;
-      position: relative;
-      height: 36px;
-      align-items: center;
-      align-self: stretch;
-      border: 0;
-      border-bottom: 2px solid transparent;
-      background: transparent;
-      color: var(--secondary);
-      font-size: 13px;
-      line-height: 1;
-      font-weight: 600;
-      letter-spacing: 0;
-      white-space: nowrap;
-      cursor: default;
-      -webkit-text-fill-color: currentColor;
-    }
-    .brief-section-tab.active {
-      border-bottom-color: var(--text);
-      color: var(--text);
-      font-weight: 800;
-    }
-    .brief-section-tab:disabled {
-      opacity: 1;
-      color: #b8b8bd;
-      -webkit-text-fill-color: currentColor;
-    }
     .gp-shell {
       width: min(1180px, calc(100% - 32px));
       margin: 0 auto;
       padding: 0 0 calc(94px + env(safe-area-inset-bottom));
     }
-    .bottom-nav {
-      position: fixed;
-      left: 50%;
-      bottom: 0;
-      z-index: 30;
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      width: min(100vw, 1180px);
-      max-width: 100vw;
-      transform: translateX(-50%);
-      border-top: 1px solid var(--line);
-      padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
-      background: rgba(255,255,255,0.94);
-      backdrop-filter: blur(22px);
-      box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.04);
-    }
-    .bottom-nav a {
-      display: flex;
-      min-width: 0;
-      min-height: 48px;
-      overflow: hidden;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      border: 0;
-      background: transparent;
-      color: var(--secondary);
-      font-size: 11px;
-      line-height: 1.1;
-      text-decoration: none;
-    }
-    .bottom-nav strong {
-      max-width: 100%;
-      overflow: hidden;
-      font-weight: 700;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .bottom-nav .active { color: var(--text); }
-    .nav-dot {
-      display: inline-flex;
-      width: 24px;
-      height: 24px;
-      flex: 0 0 24px;
-      align-items: center;
-      justify-content: center;
-      opacity: 0.72;
-    }
-    .nav-dot::before {
-      content: "";
-      width: 22px;
-      height: 22px;
-      background: currentColor;
-    }
-    .nav-icon-brief::before {
-      -webkit-mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M4 5.5h16v13H4v-13Zm3 4h10M7 13h10M7 16h6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
-      mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M4 5.5h16v13H4v-13Zm3 4h10M7 13h10M7 16h6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
-    }
-    .nav-icon-lp::before {
-      -webkit-mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M5 6.5h14M5 12h14M5 17.5h14M7 4.5v15M17 4.5v15' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
-      mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M5 6.5h14M5 12h14M5 17.5h14M7 4.5v15M17 4.5v15' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
-    }
-    .nav-icon-gp::before {
-      -webkit-mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M4 18.5 9.5 13l3 3L20 7.5M14 7.5h6v6' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
-      mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M4 18.5 9.5 13l3 3L20 7.5M14 7.5h6v6' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
-    }
-    .bottom-nav .active .nav-dot { opacity: 1; }
     .gp-hero {
       display: grid;
       gap: 8px;
@@ -2911,58 +2726,19 @@ def _base_styles() -> str:
       align-items: center;
     }
     .gp-detail-title-head p { grid-column: 1 / -1; }
-    .gp-detail-logo {
-      position: relative;
-      display: inline-grid;
-      width: 54px;
-      height: 54px;
-      box-sizing: border-box;
-      place-items: center;
-      overflow: hidden;
-      border: 1px solid #dde3ea;
-      border-radius: 50%;
-      background: #f4f6f8;
-      color: var(--text);
-      font-size: 12px;
-      font-weight: 900;
-      box-shadow: none;
-    }
-    .gp-detail-logo.has-logo {
-      border-color: var(--logo-border, #e2e5ea);
-      background: var(--logo-bg, #fff);
-    }
-    .gp-detail-logo.has-logo.fallback-only {
-      border-color: #dde3ea;
-      background: #f4f6f8;
-    }
-    .gp-detail-logo > span {
-      position: relative;
-      z-index: 1;
-    }
-    .gp-detail-logo img {
-      position: relative;
-      z-index: 2;
-      width: var(--logo-detail-img-width, var(--logo-img-width, 38px));
-      height: var(--logo-detail-img-height, var(--logo-img-height, 38px));
-      mix-blend-mode: normal;
-      object-fit: contain;
-    }
-    .gp-detail-logo.has-logo > span { display: none; }
-    .gp-detail-logo.fallback-only > span { display: inline; }
-    .gp-detail-logo[data-tone] { color: var(--text); }
     .gp-hero-copy > span,
     .gp-detail-title-head div > span,
     .gp-empty > span {
       width: fit-content;
       color: var(--secondary);
       font-size: 12.5px;
-      font-weight: 850;
+      font-weight: 700;
     }
     h1 {
       margin: 0;
       color: var(--text);
       font-size: 24px;
-      font-weight: 860;
+      font-weight: 700;
       line-height: 1.16;
       letter-spacing: 0;
     }
@@ -2980,12 +2756,11 @@ def _base_styles() -> str:
       gap: 8px;
     }
     .gp-detail-kpis div,
-    .gp-detail-card,
-    .gp-control-panel,
-    .gp-card,
-    .gp-panel,
-    .gp-disclaimer,
-    .gp-empty {
+.gp-detail-card,
+.gp-card,
+.gp-panel,
+.gp-disclaimer,
+.gp-empty {
       border: 1px solid var(--line);
       border-radius: 8px;
       background: var(--surface);
@@ -3011,7 +2786,7 @@ def _base_styles() -> str:
       display: block;
       color: var(--secondary);
       font-size: 11.5px;
-      font-weight: 850;
+      font-weight: 700;
     }
     .gp-detail-kpis strong {
       display: block;
@@ -3020,43 +2795,6 @@ def _base_styles() -> str:
       font-size: 22px;
       line-height: 1.15;
       overflow-wrap: anywhere;
-    }
-    .gp-control-panel {
-      display: grid;
-      gap: 10px;
-      margin: 12px 0 14px;
-      border: 0;
-      border-top: 1px solid var(--line);
-      border-bottom: 1px solid var(--line);
-      border-radius: 0;
-      padding: 14px 0;
-      background: transparent;
-      box-shadow: none;
-    }
-    .gp-control-head {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-      color: var(--secondary);
-      font-size: 12px;
-      font-weight: 800;
-    }
-    .gp-controls {
-      display: grid;
-      gap: 8px;
-    }
-    .gp-controls input,
-    .gp-controls select {
-      width: 100%;
-      min-height: 42px;
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      padding: 8px 11px;
-      background: var(--surface);
-      color: var(--text);
-      font: inherit;
-      font-size: 14px;
     }
     .gp-filter-row {
       display: flex;
@@ -3070,19 +2808,13 @@ def _base_styles() -> str:
       background: var(--surface);
       color: var(--secondary);
       font-size: 12px;
-      font-weight: 800;
+      font-weight: 700;
       cursor: pointer;
     }
     .gp-filter-row button.active {
       border-color: var(--accent);
       background: var(--accent);
       color: #fff;
-    }
-    .gp-control-panel p {
-      margin: 0;
-      color: var(--secondary);
-      font-size: 12px;
-      line-height: 1.45;
     }
     .gp-directory-table {
       overflow: hidden;
@@ -3102,7 +2834,7 @@ def _base_styles() -> str:
       background: var(--surface-muted);
       color: var(--secondary);
       font-size: 12px;
-      font-weight: 850;
+      font-weight: 700;
       text-align: right;
       letter-spacing: 0;
     }
@@ -3134,48 +2866,6 @@ def _base_styles() -> str:
       padding: 10px;
       box-shadow: none;
     }
-    .gp-avatar {
-      position: relative;
-      display: inline-grid;
-      width: 40px;
-      height: 40px;
-      grid-column: 1;
-      grid-row: 1;
-      box-sizing: border-box;
-      place-items: center;
-      overflow: hidden;
-      border: 1px solid #dde3ea;
-      border-radius: 50%;
-      background: #f4f6f8;
-      color: var(--text);
-      font-size: 10px;
-      font-weight: 900;
-      letter-spacing: 0;
-      box-shadow: none;
-    }
-    .gp-avatar.has-logo {
-      border-color: var(--logo-border, #e2e5ea);
-      background: var(--logo-bg, #fff);
-    }
-    .gp-avatar.has-logo.fallback-only {
-      border-color: #dde3ea;
-      background: #f4f6f8;
-    }
-    .gp-avatar > span {
-      position: relative;
-      z-index: 1;
-    }
-    .gp-avatar img {
-      position: relative;
-      z-index: 2;
-      width: var(--logo-img-width, 27px);
-      height: var(--logo-img-height, 27px);
-      mix-blend-mode: normal;
-      object-fit: contain;
-    }
-    .gp-avatar.has-logo > span { display: none; }
-    .gp-avatar.fallback-only > span { display: inline; }
-    .gp-avatar[data-tone] { color: var(--text); }
     .gp-card:last-child { border-bottom: 0; }
     .gp-card[hidden] { display: none; }
     .gp-card-main {
@@ -3192,7 +2882,7 @@ def _base_styles() -> str:
     .gp-card-title > span {
       color: var(--tertiary);
       font-size: 11px;
-      font-weight: 850;
+      font-weight: 700;
     }
     .gp-card h2 {
       margin: 0;
@@ -3222,7 +2912,7 @@ def _base_styles() -> str:
       background: var(--surface-muted);
       color: var(--text);
       font-size: 11px;
-      font-weight: 850;
+      font-weight: 700;
     }
     .gp-chips span.strong {
       border-color: var(--line-strong);
@@ -3250,14 +2940,14 @@ def _base_styles() -> str:
     .gp-metrics dt {
       color: var(--secondary);
       font-size: 10.5px;
-      font-weight: 850;
+      font-weight: 700;
       white-space: nowrap;
     }
     .gp-metrics dd {
       margin: 4px 0 0;
       color: var(--text);
       font-size: 14px;
-      font-weight: 850;
+      font-weight: 700;
       line-height: 1.2;
       overflow-wrap: anywhere;
     }
@@ -3274,7 +2964,7 @@ def _base_styles() -> str:
       background: var(--surface-muted);
       color: var(--secondary);
       font-size: 11px;
-      font-weight: 850;
+      font-weight: 700;
       line-height: 1.25;
       white-space: nowrap;
     }
@@ -3288,14 +2978,14 @@ def _base_styles() -> str:
       gap: 7px;
       color: var(--secondary);
       font-size: 12px;
-      font-weight: 750;
+      font-weight: 700;
       line-height: 1.4;
     }
     .gp-meta-line a,
     .gp-detail-card a {
       color: var(--accent);
       text-decoration: none;
-      font-weight: 850;
+      font-weight: 700;
     }
     .gp-pagination {
       display: flex;
@@ -3305,7 +2995,7 @@ def _base_styles() -> str:
       margin: 12px 0 4px;
       color: var(--secondary);
       font-size: 12px;
-      font-weight: 800;
+      font-weight: 700;
     }
     .gp-pagination[hidden] {
       display: none;
@@ -3319,7 +3009,7 @@ def _base_styles() -> str:
       color: var(--text);
       font: inherit;
       font-size: 12px;
-      font-weight: 800;
+      font-weight: 700;
       cursor: pointer;
     }
     .gp-pagination button:disabled {
@@ -3340,7 +3030,7 @@ def _base_styles() -> str:
     .gp-news-row a {
       color: var(--text);
       text-decoration: none;
-      font-weight: 800;
+      font-weight: 700;
     }
     .gp-disclaimer {
       margin-top: 12px;
@@ -3364,7 +3054,7 @@ def _base_styles() -> str:
       flex: 0 0 auto;
       color: var(--secondary);
       font-size: 12px;
-      font-weight: 760;
+      font-weight: 700;
     }
     .gp-disclaimer p {
       margin: 0;
@@ -3380,7 +3070,7 @@ def _base_styles() -> str:
       margin-bottom: 12px;
       color: var(--secondary);
       font-size: 12px;
-      font-weight: 800;
+      font-weight: 700;
     }
     .gp-breadcrumb a { color: var(--accent); text-decoration: none; }
     .gp-breadcrumb span::before { content: "/"; margin-right: 7px; color: var(--tertiary); }
@@ -3428,7 +3118,7 @@ def _base_styles() -> str:
       color: var(--secondary);
       font-size: 11.5px;
       font-style: normal;
-      font-weight: 850;
+      font-weight: 700;
       line-height: 1.35;
     }
     .gp-signal-bar strong {
@@ -3470,7 +3160,7 @@ def _base_styles() -> str:
       margin: 4px 0 0;
       color: var(--text);
       font-size: 13px;
-      font-weight: 750;
+      font-weight: 700;
       line-height: 1.48;
       overflow-wrap: anywhere;
     }
@@ -3500,19 +3190,19 @@ def _base_styles() -> str:
       margin: 0;
       color: var(--text);
       font-size: 14px;
-      font-weight: 800;
+      font-weight: 700;
       line-height: 1.4;
     }
     .gp-person-row h3 span {
       color: var(--secondary);
       font-size: 11.5px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .gp-person-row p {
       margin: 4px 0 0;
       color: var(--secondary);
       font-size: 12px;
-      font-weight: 650;
+      font-weight: 600;
       line-height: 1.4;
     }
     .gp-person-row-link {
@@ -3552,14 +3242,14 @@ def _base_styles() -> str:
     .gp-lp-row a {
       color: var(--text);
       text-decoration: none;
-      font-weight: 850;
+      font-weight: 700;
     }
     .gp-fund-row span,
     .gp-lp-row span {
       display: block;
       color: var(--secondary);
       font-size: 11.5px;
-      font-weight: 850;
+      font-weight: 700;
       line-height: 1.4;
     }
     .gp-fund-row span small {
@@ -3567,7 +3257,7 @@ def _base_styles() -> str:
       margin-bottom: 1px;
       color: var(--tertiary);
       font-size: 10.5px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .gp-fund-row p {
       margin: 0;
@@ -3586,7 +3276,7 @@ def _base_styles() -> str:
     .gp-news-row span {
       color: var(--secondary);
       font-size: 11.5px;
-      font-weight: 850;
+      font-weight: 700;
     }
     .gp-news-row span a {
       color: inherit;
@@ -3629,7 +3319,7 @@ def _base_styles() -> str:
     .gp-peer-row span {
       color: var(--secondary);
       text-align: right;
-      font-weight: 850;
+      font-weight: 700;
     }
     .gp-alias-box {
       margin-top: 12px;
@@ -3641,7 +3331,7 @@ def _base_styles() -> str:
       margin-bottom: 7px;
       color: var(--secondary);
       font-size: 11.5px;
-      font-weight: 850;
+      font-weight: 700;
     }
     .gp-alias-box p {
       display: flex;
@@ -3658,7 +3348,7 @@ def _base_styles() -> str:
       padding: 4px 7px;
       background: var(--surface-muted);
       color: var(--text);
-      font-weight: 800;
+      font-weight: 700;
     }
     .gp-empty {
       display: grid;
@@ -3679,7 +3369,6 @@ def _base_styles() -> str:
     }
     @media (min-width: 720px) {
       .gp-hero { grid-template-columns: minmax(0, 1.2fr) minmax(360px, 0.8fr); }
-      .gp-controls { grid-template-columns: minmax(0, 1fr) 210px 150px; }
       .gp-card-main { grid-template-columns: minmax(0, 1fr); align-items: start; }
       .gp-detail-hero { grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.8fr); }
       .gp-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -3694,35 +3383,6 @@ def _base_styles() -> str:
     }
     @media (min-width: 760px) {
       .gp-shell { padding-bottom: calc(106px + env(safe-area-inset-bottom)); }
-      .bottom-nav {
-        bottom: 18px;
-        display: grid;
-        width: min(720px, calc(100vw - 96px));
-        border: 1px solid rgba(21, 32, 43, 0.10);
-        border-radius: 999px;
-        padding: 5px;
-        background: rgba(255,255,255,0.94);
-        box-shadow: 0 18px 60px rgba(15,23,42,0.15);
-      }
-      .bottom-nav a {
-        min-height: 36px;
-        flex-direction: row;
-        gap: 6px;
-        border-radius: 999px;
-        font-size: 12px;
-      }
-      .bottom-nav .active {
-        background: var(--surface-muted);
-      }
-      .nav-dot {
-        width: 18px;
-        height: 18px;
-        flex-basis: 18px;
-      }
-      .nav-dot::before {
-        width: 17px;
-        height: 17px;
-      }
     }
     @media (min-width: 960px) {
       .gp-shell {
@@ -3731,14 +3391,8 @@ def _base_styles() -> str:
       h1 {
         font-size: 38px;
       }
-      .bottom-nav {
-        display: grid;
-      }
       .gp-detail-kpis {
         grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
-      .gp-control-panel {
-        margin: 16px 0;
       }
       .gp-directory-head {
         display: grid;
@@ -3751,7 +3405,7 @@ def _base_styles() -> str:
         background: #f0f1f2;
         color: var(--secondary);
         font-size: 12px;
-        font-weight: 850;
+        font-weight: 700;
         text-align: left;
       }
       .gp-directory-head span {
@@ -3789,10 +3443,6 @@ def _base_styles() -> str:
       .gp-card-main {
         grid-column: 2;
         grid-row: 1;
-      }
-      .gp-avatar {
-        width: 40px;
-        height: 40px;
       }
       .gp-meta-line {
         grid-column: 3;
@@ -3870,38 +3520,11 @@ def _base_styles() -> str:
       .gp-signal-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .gp-peer-row { grid-template-columns: minmax(0, 1fr) 56px; }
       .gp-peer-row span:last-child { display: none; }
-      .bottom-nav {
-        padding-right: 6px;
-        padding-left: 6px;
-      }
-      .bottom-nav a {
-        min-height: 50px;
-        font-size: 10.5px;
-      }
-      .nav-dot {
-        width: 22px;
-        height: 22px;
-        flex-basis: 22px;
-      }
-      .nav-dot::before {
-        width: 20px;
-        height: 20px;
-      }
     }
 
     /* Newsletter-aligned GP public UI contract. Keep this block as the final
        override so GP follows the shared public visual language. */
     :root {
-      --bg: #ffffff;
-      --surface: #ffffff;
-      --surface-muted: #f7f7f8;
-      --text: #171717;
-      --secondary: #737373;
-      --tertiary: #a3a3a3;
-      --line: #e5e5e5;
-      --line-strong: #d4d4d4;
-      --accent: #171717;
-      --accent-soft: #f7f7f8;
       --shell: 1080px;
     }
     html {
@@ -3949,21 +3572,21 @@ def _base_styles() -> str:
       padding-left: 0;
       color: var(--secondary);
       font-size: 12px;
-      font-weight: 650;
+      font-weight: 600;
     }
     h1 {
       font-size: 26px;
-      font-weight: 820;
+      font-weight: 700;
       line-height: 1.14;
     }
     .gp-hero h1 {
       font-size: 16px;
-      font-weight: 800;
+      font-weight: 700;
       line-height: 1.35;
     }
     .gp-detail-title-head h1 {
       font-size: 23px;
-      font-weight: 820;
+      font-weight: 700;
       line-height: 1.18;
     }
     .gp-hero-copy p,
@@ -3972,41 +3595,6 @@ def _base_styles() -> str:
       color: var(--secondary);
       font-size: 14px;
       line-height: 1.58;
-    }
-    .gp-control-panel {
-      margin: 0 0 10px;
-      border-top: 0;
-      border-bottom: 1px solid var(--line);
-      padding: 0 0 10px;
-    }
-    .gp-control-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 8px;
-      color: var(--secondary);
-      font-size: 12px;
-      font-weight: 650;
-      line-height: 1.35;
-    }
-    .gp-controls {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-    .gp-controls input {
-      grid-column: 1 / -1;
-    }
-    .gp-controls input,
-    .gp-controls select {
-      min-height: 40px;
-      border-color: var(--line);
-      border-radius: 6px;
-      color: var(--text);
-      font-size: 13.5px;
-      box-shadow: none;
-      outline-color: var(--accent);
     }
     .gp-filter-row {
       gap: 5px;
@@ -4027,8 +3615,7 @@ def _base_styles() -> str:
       background: var(--text);
       color: #fff;
     }
-    .gp-control-meta,
-    .gp-control-panel p {
+    .gp-control-meta {
       color: var(--secondary);
       font-size: 12px;
       line-height: 1.45;
@@ -4080,18 +3667,6 @@ def _base_styles() -> str:
       background: var(--surface);
     }
     .gp-card:last-child { border-bottom: 0; }
-    .gp-avatar {
-      width: 40px;
-      height: 40px;
-      margin-top: 2px;
-      border-color: #dde3ea;
-      font-size: 10px;
-      box-shadow: none;
-    }
-    .gp-avatar img {
-      width: var(--logo-img-width, 27px);
-      height: var(--logo-img-height, 27px);
-    }
     .gp-card-title {
       gap: 2px;
     }
@@ -4119,12 +3694,12 @@ def _base_styles() -> str:
     .gp-metrics dt {
       color: var(--secondary);
       font-size: 10.5px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .gp-metrics dd {
       color: var(--text);
       font-size: 12.5px;
-      font-weight: 740;
+      font-weight: 700;
     }
     .gp-signal-strip {
       display: none !important;
@@ -4132,7 +3707,7 @@ def _base_styles() -> str:
     .gp-meta-line {
       color: var(--secondary);
       font-size: 12px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .gp-pagination {
       margin: 12px 0 2px;
@@ -4151,27 +3726,17 @@ def _base_styles() -> str:
       margin: 14px 0 12px;
       color: var(--secondary);
       font-size: 12px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .gp-detail-title-head {
       grid-template-columns: 50px minmax(0, 1fr);
       gap: 12px;
     }
-    .gp-detail-logo {
-      width: 50px;
-      height: 50px;
-      border-color: #dde3ea;
-      box-shadow: none;
-    }
-    .gp-detail-logo img {
-      width: var(--logo-detail-img-width, var(--logo-img-width, 35px));
-      height: var(--logo-detail-img-height, var(--logo-img-height, 35px));
-    }
     .gp-detail-card {
       margin-top: 8px;
       color: var(--secondary);
       font-size: 12.5px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .gp-detail-kpis,
     .gp-signal-bar {
@@ -4190,14 +3755,14 @@ def _base_styles() -> str:
     .gp-fact-list dt {
       color: var(--secondary);
       font-size: 11.5px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .gp-detail-kpis strong,
     .gp-signal-bar strong {
       margin-top: 4px;
       color: var(--text);
       font-size: 17px;
-      font-weight: 760;
+      font-weight: 700;
     }
     .gp-panel,
     .gp-disclaimer {
@@ -4214,7 +3779,7 @@ def _base_styles() -> str:
     .gp-disclaimer h2 {
       margin-bottom: 10px;
       font-size: 15px;
-      font-weight: 760;
+      font-weight: 700;
       line-height: 1.35;
     }
     .gp-fact-list div,
@@ -4226,14 +3791,14 @@ def _base_styles() -> str:
     .gp-fact-list dd {
       color: var(--text);
       font-size: 13px;
-      font-weight: 620;
+      font-weight: 600;
       line-height: 1.5;
     }
     .gp-fund-row h3,
     .gp-lp-row h3,
     .gp-news-row h3 {
       font-size: 14px;
-      font-weight: 720;
+      font-weight: 700;
       line-height: 1.45;
     }
     .gp-fund-row span,
@@ -4254,7 +3819,7 @@ def _base_styles() -> str:
     .gp-alias-box span {
       border-color: var(--line);
       background: var(--surface-muted);
-      font-weight: 650;
+      font-weight: 600;
     }
     .gp-disclaimer {
       margin-top: 6px;
@@ -4265,71 +3830,9 @@ def _base_styles() -> str:
       font-size: 12.5px;
       line-height: 1.58;
     }
-    .bottom-nav {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      width: min(100vw, 520px);
-      padding: 7px 10px calc(7px + env(safe-area-inset-bottom));
-      border-top: 1px solid rgba(0,0,0,0.08);
-      background: rgba(255,255,255,0.92);
-      box-shadow: none;
-      backdrop-filter: blur(18px);
-    }
-    .bottom-nav a {
-      min-height: auto;
-      gap: 3px;
-      color: var(--secondary);
-      font-size: 11px;
-      line-height: 1.1;
-    }
-    .bottom-nav strong {
-      font-weight: 620;
-    }
-    .bottom-nav .active {
-      color: var(--text);
-    }
-    .nav-dot {
-      width: 23px;
-      height: 23px;
-      flex-basis: 23px;
-      opacity: 0.68;
-    }
-    .nav-dot::before {
-      width: 21px;
-      height: 21px;
-    }
-    .bottom-nav .active .nav-dot { opacity: 1; }
     @media (min-width: 760px) {
       .gp-shell {
         padding-bottom: calc(106px + env(safe-area-inset-bottom));
-      }
-      .bottom-nav {
-        bottom: 18px;
-        width: min(640px, calc(100vw - 96px));
-        border: 1px solid rgba(0,0,0,0.07);
-        border-radius: 999px;
-        padding: 5px;
-        background: rgba(255,255,255,0.96);
-        box-shadow: 0 8px 28px rgba(15,23,42,0.08);
-      }
-      .bottom-nav a {
-        min-height: 36px;
-        flex-direction: row;
-        justify-content: center;
-        gap: 6px;
-        border-radius: 999px;
-        font-size: 12px;
-      }
-      .bottom-nav .active {
-        background: var(--surface-muted);
-      }
-      .nav-dot {
-        width: 18px;
-        height: 18px;
-        flex-basis: 18px;
-      }
-      .nav-dot::before {
-        width: 17px;
-        height: 17px;
       }
     }
     @media (min-width: 960px) {
@@ -4342,10 +3845,6 @@ def _base_styles() -> str:
       .gp-hero {
         margin-top: 22px;
         margin-bottom: 16px;
-      }
-      .gp-controls {
-        grid-template-columns: 190px 140px;
-        justify-content: start;
       }
       .gp-directory-head {
         grid-template-columns: 48px minmax(230px, 1.15fr) minmax(130px, 0.56fr) minmax(300px, 1.34fr) minmax(170px, 0.74fr);
@@ -4363,14 +3862,6 @@ def _base_styles() -> str:
         gap: 16px;
         min-height: 72px;
         padding: 12px 16px;
-      }
-      .gp-avatar {
-        width: 40px;
-        height: 40px;
-      }
-      .gp-avatar img {
-        width: var(--logo-img-width, 27px);
-        height: var(--logo-img-height, 27px);
       }
       .gp-meta-line {
         display: grid;
@@ -4402,12 +3893,12 @@ def _base_styles() -> str:
         background: transparent;
         color: var(--secondary);
         font-size: 11px;
-        font-weight: 650;
+        font-weight: 600;
       }
       .gp-signal-strip strong {
         color: var(--text);
         font-size: 12px;
-        font-weight: 740;
+        font-weight: 700;
       }
       .gp-detail-hero {
         display: grid;
@@ -4444,14 +3935,11 @@ def _base_styles() -> str:
         font-size: 15px;
       }
     }
-    .brief-section-tab {
-      text-decoration: none;
-    }
     .market-hero .gp-hero-copy p {
       margin-top: 3px;
       color: var(--secondary);
       font-size: 12.5px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .market-kpis {
       display: grid;
@@ -4471,7 +3959,7 @@ def _base_styles() -> str:
       color: var(--secondary);
       font-size: 11.5px;
       font-style: normal;
-      font-weight: 650;
+      font-weight: 600;
       line-height: 1.35;
     }
     .market-kpis strong {
@@ -4479,14 +3967,14 @@ def _base_styles() -> str:
       margin: 4px 0 3px;
       color: var(--text);
       font-size: 18px;
-      font-weight: 780;
+      font-weight: 700;
       line-height: 1.15;
     }
     .market-metric-note {
       margin: 10px 0 0;
       color: var(--secondary);
       font-size: 11.5px;
-      font-weight: 620;
+      font-weight: 600;
       line-height: 1.5;
     }
     .market-chart {
@@ -4512,7 +4000,7 @@ def _base_styles() -> str:
       height: 136px;
       color: var(--secondary);
       font-size: 10.5px;
-      font-weight: 650;
+      font-weight: 600;
       text-align: center;
     }
     .market-chart-bar i {
@@ -4520,13 +4008,13 @@ def _base_styles() -> str:
       width: 100%;
       min-height: 8px;
       border-radius: 4px 4px 0 0;
-      background: #3182f6;
+      background: var(--text);
     }
     .market-chart-bar strong {
       overflow: hidden;
       color: var(--text);
       font-size: 10.5px;
-      font-weight: 720;
+      font-weight: 700;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
@@ -4537,7 +4025,7 @@ def _base_styles() -> str:
       place-items: center;
       color: var(--secondary);
       font-size: 12px;
-      font-weight: 650;
+      font-weight: 600;
       text-align: center;
     }
     .market-rank-chart {
@@ -4552,7 +4040,7 @@ def _base_styles() -> str:
       align-items: center;
       min-height: 24px;
       font-size: 11.5px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .market-rank-bar span {
       overflow: hidden;
@@ -4571,12 +4059,12 @@ def _base_styles() -> str:
       display: block;
       height: 100%;
       border-radius: inherit;
-      background: #3182f6;
+      background: var(--text);
     }
     .market-rank-bar strong {
       color: var(--secondary);
       font-size: 11px;
-      font-weight: 720;
+      font-weight: 700;
       text-align: right;
     }
     .market-section {
@@ -4613,14 +4101,14 @@ def _base_styles() -> str:
       margin: 0;
       color: var(--text);
       font-size: 15px;
-      font-weight: 780;
+      font-weight: 700;
       line-height: 1.35;
     }
     .market-section-head p {
       margin: 0;
       color: var(--secondary);
       font-size: 11.5px;
-      font-weight: 620;
+      font-weight: 600;
       line-height: 1.4;
       text-align: right;
     }
@@ -4644,11 +4132,11 @@ def _base_styles() -> str:
     .market-head {
       background: var(--surface-muted);
       color: var(--secondary);
-      font-weight: 720;
+      font-weight: 700;
     }
     .market-row {
       color: var(--text);
-      font-weight: 650;
+      font-weight: 600;
     }
     .market-row:last-child {
       border-bottom: 0;
@@ -4668,7 +4156,7 @@ def _base_styles() -> str:
       min-width: 0;
       color: var(--text);
       font-size: 13px;
-      font-weight: 760;
+      font-weight: 700;
       text-align: left;
       word-break: keep-all;
       overflow-wrap: anywhere;
@@ -4703,7 +4191,7 @@ def _base_styles() -> str:
       margin-bottom: 6px;
       color: var(--text);
       font-size: 13px;
-      font-weight: 760;
+      font-weight: 700;
     }
     .market-source-note ul {
       display: grid;
@@ -4719,59 +4207,9 @@ def _base_styles() -> str:
     }
     .market-source-note a {
       color: var(--text);
-      font-weight: 650;
-    }
-    .gp-directory-title {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 4px 6px;
-      font-size: 19px !important;
-      line-height: 1.35;
-    }
-    .gp-directory-title strong {
-      color: #8a6a56;
-      font-size: 17px;
-      font-weight: 820;
-    }
-    .gp-directory-title span {
-      color: var(--text);
-      font-weight: 780;
-    }
-    .gp-directory-title em {
-      color: var(--secondary);
-      font-size: 12px;
-      font-style: normal;
-      font-weight: 620;
-    }
-    .gp-controls {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-      align-items: end;
-      margin: 0;
-    }
-    .gp-controls label {
-      display: grid;
-      gap: 5px;
-      min-width: 0;
-    }
-    .gp-controls label > span {
-      color: var(--secondary);
-      font-size: 11.5px;
-      font-weight: 650;
-    }
-    .gp-control-head {
-      margin: 8px 0 0;
-      font-size: 11.5px;
-      font-weight: 620;
+      font-weight: 600;
     }
     @media (max-width: 959px) {
-      .gp-controls { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.8fr) minmax(0, 1fr); gap: 6px; }
-      .gp-controls label > span {
-        position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
-      }
-      .gp-controls select { height: 38px; min-height: 38px; padding: 0 22px 0 9px; font-size: 13px; background-position: right 7px center; }
       .gp-hero { margin-bottom: 8px; }
     }
     .gp-directory-head,
@@ -4805,7 +4243,7 @@ def _base_styles() -> str:
     }
     .gp-card h2 {
       font-size: 14.5px;
-      font-weight: 720;
+      font-weight: 700;
       line-height: 1.36;
     }
     .gp-metrics {
@@ -4829,7 +4267,7 @@ def _base_styles() -> str:
       margin: 0;
       color: var(--text);
       font-size: 12.5px;
-      font-weight: 740;
+      font-weight: 700;
       line-height: 1.25;
     }
     .gp-filter-row,
@@ -4867,10 +4305,6 @@ def _base_styles() -> str:
         padding: 0 14px;
         font-size: 13px;
       }
-      .gp-controls {
-        grid-template-columns: minmax(180px, 1fr) minmax(150px, 0.8fr) minmax(180px, 1fr) !important;
-        justify-content: stretch;
-      }
       .gp-directory-head,
       .gp-card {
         grid-template-columns: 48px minmax(260px, 1fr) minmax(112px, 0.42fr) minmax(76px, 0.28fr) !important;
@@ -4889,6 +4323,29 @@ def _base_styles() -> str:
       }
     }
 
+    /* List controls on the shared parts (result-summary, kpef-chips). */
+    .gp-control-panel { margin: 12px 0 10px; }
+    .gp-directory-summary { margin: 0 0 10px; }
+    .gp-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    .gp-period-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+    .gp-period-control select {
+      height: 32px;
+      padding: 0 8px;
+      border: 1px solid var(--separator);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .gp-filter-chips { gap: 6px 14px; }
+    .gp-chip-group { display: inline-flex; flex-wrap: wrap; gap: 6px; }
     /* Shared GP profile layout. */
     .gp-profile-preview {
       width: min(calc(100% - 32px), 760px);
@@ -4906,7 +4363,7 @@ def _base_styles() -> str:
       display: inline-flex;
       align-items: center;
       min-height: 28px;
-      color: #4e5968;
+      color: var(--text-body);
     }
     .gp-profile-preview-back a::before {
       width: 8px;
@@ -4919,95 +4376,22 @@ def _base_styles() -> str:
     }
     .gp-profile-preview-hero {
       display: grid;
-      grid-template-columns: 64px minmax(0, 1fr);
-      gap: 15px;
-      align-items: center;
-      padding: 0 0 26px;
+      grid-template-columns: var(--logo-size) minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
     }
-    .gp-profile-preview-logo {
-      width: 64px;
-      height: 64px;
-      border-color: #e5e8eb;
-      background: #fff;
-      border-radius: 18px;
-    }
-    .gp-profile-preview-logo img {
-      width: var(--logo-detail-img-width, var(--logo-img-width, 45px));
-      height: var(--logo-detail-img-height, var(--logo-img-height, 45px));
-    }
-    .gp-profile-preview-kicker {
-      display: block;
-      margin-bottom: 4px;
-      color: #6b7684;
-      font-size: 13px;
-      font-weight: 650;
-      line-height: 1.3;
-    }
-    .gp-profile-preview-hero h1 {
-      color: #191f28;
-      font-size: 25px;
-      font-weight: 780;
-      line-height: 1.22;
-    }
-    .gp-profile-preview-hero p {
-      margin: 6px 0 0;
-      color: #6b7684;
-      font-size: 13px;
-      font-weight: 600;
-      line-height: 1.4;
-    }
+    .gp-profile-title { margin-top: 0; }
     .gp-profile-preview-description {
       max-width: 620px;
-      color: #4e5968 !important;
-      line-height: 1.5 !important;
+      margin: 8px 0 0;
+      color: var(--text-body);
+      font-size: 13px;
+      line-height: 1.55;
     }
-    .gp-profile-preview-metrics {
-      border-top: 1px solid #e5e8eb;
-      border-bottom: 1px solid #e5e8eb;
-      padding: 0;
-    }
-    .gp-profile-preview-metrics dl {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0;
-      margin: 0;
-    }
-    .gp-profile-preview-metrics div {
-      min-width: 0;
-      padding: 18px 12px 16px 0;
-    }
-    .gp-profile-preview-metrics div:nth-child(even) {
-      padding-right: 0;
-      padding-left: 12px;
-    }
-    .gp-profile-preview-metrics div:nth-child(n + 3) {
-      border-top: 1px solid #f2f4f6;
-    }
-    .gp-profile-preview-metrics dt {
-      color: #6b7684;
-      font-size: 12px;
-      font-weight: 650;
-      line-height: 1.35;
-    }
-    .gp-profile-preview-metrics dd {
-      margin: 7px 0 3px;
-      color: #191f28;
-      font-size: 22px;
-      font-weight: 780;
-      line-height: 1.18;
-      letter-spacing: 0;
-      overflow-wrap: anywhere;
-    }
-    .gp-profile-preview-metrics span {
-      display: block;
-      color: #8b95a1;
-      font-size: 11px;
-      font-weight: 600;
-      line-height: 1.35;
-    }
+    .gp-profile-preview-filter { margin: 0 0 4px; }
     .gp-profile-preview-section {
       margin: 0 -16px;
-      border-top: 8px solid #f2f4f6;
+      border-top: 8px solid var(--separator);
       padding: 24px 16px 0;
     }
     .gp-profile-preview-section-head {
@@ -5019,9 +4403,9 @@ def _base_styles() -> str:
     }
     .gp-profile-preview-section-head h2 {
       margin: 0;
-      color: #191f28;
+      color: var(--text);
       font-size: 18px;
-      font-weight: 760;
+      font-weight: 700;
       line-height: 1.35;
     }
     .gp-profile-preview-info-list {
@@ -5033,23 +4417,26 @@ def _base_styles() -> str:
       gap: 16px;
       min-height: 53px;
       align-items: center;
-      border-top: 1px solid #f2f4f6;
+      border-top: 1px solid var(--separator);
     }
     .gp-profile-preview-info-row dt {
-      color: #6b7684;
+      color: var(--secondary);
       font-size: 14px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .gp-profile-preview-info-row dd {
       margin: 0;
-      color: #333d4b;
+      color: var(--text-body);
       font-size: 14px;
-      font-weight: 650;
+      font-weight: 600;
       line-height: 1.45;
       overflow-wrap: anywhere;
     }
     .gp-profile-preview-info-row a {
-      color: #3182f6;
+      color: var(--text);
+      text-decoration: underline;
+      text-decoration-color: var(--separator-strong);
+      text-underline-offset: 3px;
     }
     .gp-profile-preview-people {
       padding-bottom: 4px;
@@ -5061,7 +4448,7 @@ def _base_styles() -> str:
       display: inline-flex;
       align-items: center;
       min-height: 30px;
-      color: #3182f6;
+      color: var(--text);
       font-size: 13px;
       font-weight: 700;
       white-space: nowrap;
@@ -5090,19 +4477,19 @@ def _base_styles() -> str:
       gap: 12px;
       align-items: start;
       min-height: 62px;
-      border-top: 1px solid #f2f4f6;
+      border-top: 1px solid var(--separator);
       padding: 12px 0;
     }
     .gp-profile-preview-activity-row > span {
       padding-top: 2px;
-      color: #8b95a1;
+      color: var(--secondary);
       font-size: 11px;
       font-weight: 700;
       line-height: 1.4;
     }
     .gp-profile-preview-activity-row h3 {
       margin: 0;
-      color: #333d4b;
+      color: var(--text-body);
       font-size: 14px;
       font-weight: 700;
       line-height: 1.45;
@@ -5113,33 +4500,31 @@ def _base_styles() -> str:
     }
     .gp-profile-preview-activity-row p {
       margin: 4px 0 0;
-      color: #8b95a1;
+      color: var(--secondary);
       font-size: 12px;
       font-weight: 600;
       line-height: 1.4;
     }
-    .gp-profile-deals .gp-deal-scope {
-      margin: 0 0 4px;
-      color: #8b95a1;
-      font-size: 12px;
-      font-weight: 600;
-      line-height: 1.45;
+    /* 투자·회수 on the shared row parts (kpef-list / kpef-row / kpef-status). */
+    .gp-profile-deals .gp-deal-scope { margin: 0 0 2px; }
+    .gp-deal-row { grid-template-columns: minmax(0, 1fr); }
+    .gp-deal-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
     }
-    .gp-profile-preview-activity-row p.gp-deal-event {
-      color: #4e5968;
-      font-weight: 600;
-      line-height: 1.5;
-    }
-    .gp-profile-preview-activity-row p.gp-deal-event a {
+    .gp-deal-event,
+    .gp-deal-note { margin: 0; }
+    .gp-deal-note { color: var(--secondary); }
+    .gp-deal-row .gp-deal-event a {
       color: inherit;
       text-decoration: underline;
+      text-decoration-color: var(--separator-strong);
       text-underline-offset: 2px;
     }
-    .gp-profile-preview-activity-row p.gp-deal-note {
-      color: #8b95a1;
-    }
     .gp-profile-preview-activity-row p.gp-lp-formation {
-      color: #4e5968;
+      color: var(--text-body);
       font-weight: 700;
     }
     .gp-profile-preview-activity-row p.gp-lp-formation a {
@@ -5151,7 +4536,7 @@ def _base_styles() -> str:
       display: flex;
       align-items: center;
       min-height: 64px;
-      border-top: 1px solid #f2f4f6;
+      border-top: 1px solid var(--separator);
       padding: 12px 0;
     }
     .gp-profile-preview-person-link {
@@ -5169,19 +4554,19 @@ def _base_styles() -> str:
       align-items: baseline;
       gap: 4px 7px;
       margin: 0;
-      color: #333d4b;
+      color: var(--text-body);
       font-size: 15px;
-      font-weight: 730;
+      font-weight: 700;
       line-height: 1.35;
     }
     .gp-profile-preview-person-row h3 span {
-      color: #6b7684;
+      color: var(--secondary);
       font-size: 12px;
       font-weight: 600;
     }
     .gp-profile-preview-person-row p {
       margin: 5px 0 0;
-      color: #8b95a1;
+      color: var(--secondary);
       font-size: 12px;
       font-weight: 600;
       line-height: 1.35;
@@ -5195,41 +4580,17 @@ def _base_styles() -> str:
     }
     .gp-profile-preview-fund-head p {
       margin: 5px 0 0;
-      color: #6b7684;
+      color: var(--secondary);
       font-size: 12px;
       font-weight: 600;
       line-height: 1.45;
     }
     .gp-profile-preview-fund-head > strong {
       padding-top: 2px;
-      color: #4e5968;
+      color: var(--text-body);
       font-size: 14px;
       font-weight: 700;
       white-space: nowrap;
-    }
-    .gp-profile-preview-filter {
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      margin: 0 -2px 10px;
-      padding: 0 2px 4px;
-      scrollbar-width: none;
-    }
-    .gp-profile-preview-filter::-webkit-scrollbar { display: none; }
-    .gp-profile-preview-filter button {
-      flex: 0 0 auto;
-      min-height: 34px;
-      border: 0;
-      border-radius: 8px;
-      padding: 0 11px;
-      background: #f2f4f6;
-      color: #6b7684;
-      font-size: 12px;
-      font-weight: 700;
-    }
-    .gp-profile-preview-filter button.active {
-      background: #191f28;
-      color: #fff;
     }
     .gp-profile-preview-fund-list {
       display: grid;
@@ -5240,14 +4601,14 @@ def _base_styles() -> str:
       gap: 16px;
       align-items: center;
       min-height: 84px;
-      border-top: 1px solid #f2f4f6;
+      border-top: 1px solid var(--separator);
       padding: 14px 0;
     }
     .gp-profile-preview-fund-row[hidden] { display: none; }
     .gp-profile-preview-fund-copy { min-width: 0; }
     .gp-profile-preview-fund-copy h3 {
       margin: 0;
-      color: #333d4b;
+      color: var(--text-body);
       font-size: 14px;
       font-weight: 700;
       line-height: 1.45;
@@ -5256,7 +4617,7 @@ def _base_styles() -> str:
     .gp-profile-preview-fund-copy a { color: inherit; }
     .gp-profile-preview-fund-copy p {
       margin: 5px 0 0;
-      color: #8b95a1;
+      color: var(--secondary);
       font-size: 12px;
       font-weight: 600;
       line-height: 1.4;
@@ -5267,53 +4628,19 @@ def _base_styles() -> str:
       gap: 6px;
       min-width: 72px;
     }
-    .gp-profile-preview-fund-state {
-      display: inline-flex;
-      align-items: center;
-      min-height: 22px;
-      border-radius: 6px;
-      padding: 0 7px;
-      background: #e8f3ff;
-      color: #3182f6;
-      font-size: 11px;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-    .gp-profile-preview-fund-state.historical {
-      background: #f2f4f6;
-      color: #6b7684;
-    }
     .gp-profile-preview-fund-amount strong {
-      color: #333d4b;
+      color: var(--text-body);
       font-size: 13px;
-      font-weight: 750;
+      font-weight: 700;
       line-height: 1.3;
       text-align: right;
       white-space: nowrap;
     }
     .gp-profile-preview-empty {
       margin: 16px 0;
-      color: #6b7684;
+      color: var(--secondary);
       font-size: 13px;
       font-weight: 600;
-    }
-    .gp-profile-preview-source {
-      margin: 0 -16px;
-      border-top: 8px solid #f2f4f6;
-      padding: 18px 16px 0;
-    }
-    .gp-profile-preview-source p {
-      margin: 0;
-      color: #8b95a1;
-      font-size: 12px;
-      font-weight: 600;
-      line-height: 1.5;
-    }
-    .gp-profile-preview-source a {
-      margin-left: 2px;
-      color: #6b7684;
-      text-decoration: underline;
-      text-underline-offset: 2px;
     }
     .person-profile {
       width: min(calc(100% - 32px), 760px);
@@ -5324,17 +4651,17 @@ def _base_styles() -> str:
       flex-wrap: wrap;
       gap: 7px;
       margin: 14px 0 18px;
-      color: #6b7684;
+      color: var(--secondary);
       font-size: 12px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .person-profile-back a {
-      color: #3182f6;
+      color: var(--text);
       text-decoration: none;
     }
     .person-profile-back span::before {
       margin-right: 7px;
-      color: #b0b8c1;
+      color: var(--tertiary);
       content: "/";
     }
     .person-profile-hero {
@@ -5350,42 +4677,42 @@ def _base_styles() -> str:
       height: 58px;
       place-items: center;
       border-radius: 50%;
-      background: #e8f3ff;
-      color: #3182f6;
+      background: var(--surface-muted);
+      color: var(--text);
       font-size: 14px;
-      font-weight: 800;
+      font-weight: 700;
     }
     .person-profile-kicker {
       display: block;
       margin-bottom: 4px;
-      color: #6b7684;
+      color: var(--secondary);
       font-size: 12px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .person-profile-hero h1 {
       margin: 0;
-      color: #191f28;
+      color: var(--text);
       font-size: 25px;
-      font-weight: 800;
+      font-weight: 700;
       line-height: 1.2;
     }
     .person-profile-english {
       margin: 4px 0 0;
-      color: #6b7684;
+      color: var(--secondary);
       font-size: 13px;
       font-weight: 600;
       line-height: 1.4;
     }
     .person-profile-hero > div > p:last-child {
       margin: 6px 0 0;
-      color: #4e5968;
+      color: var(--text-body);
       font-size: 13px;
-      font-weight: 650;
+      font-weight: 600;
       line-height: 1.45;
     }
     .person-profile-section {
       margin: 0 -16px;
-      border-top: 8px solid #f2f4f6;
+      border-top: 8px solid var(--separator);
       padding: 24px 16px 0;
     }
     .person-profile-section-head {
@@ -5393,9 +4720,9 @@ def _base_styles() -> str:
     }
     .person-profile-section-head h2 {
       margin: 0;
-      color: #191f28;
+      color: var(--text);
       font-size: 18px;
-      font-weight: 760;
+      font-weight: 700;
       line-height: 1.35;
     }
     .person-profile-info-list { margin: 0; }
@@ -5405,23 +4732,23 @@ def _base_styles() -> str:
       gap: 16px;
       min-height: 53px;
       align-items: center;
-      border-top: 1px solid #f2f4f6;
+      border-top: 1px solid var(--separator);
     }
     .person-profile-info-row:first-child { border-top: 0; }
     .person-profile-info-row dt {
-      color: #6b7684;
+      color: var(--secondary);
       font-size: 14px;
-      font-weight: 650;
+      font-weight: 600;
     }
     .person-profile-info-row dd {
       margin: 0;
-      color: #333d4b;
+      color: var(--text-body);
       font-size: 14px;
-      font-weight: 650;
+      font-weight: 600;
       line-height: 1.45;
       overflow-wrap: anywhere;
     }
-    .person-profile-info-row a { color: #3182f6; text-decoration: none; }
+    .person-profile-info-row a { color: var(--text); text-decoration: underline; text-decoration-color: var(--separator-strong); text-underline-offset: 3px; }
     .person-profile-list { display: grid; }
     .person-profile-row {
       display: grid;
@@ -5429,26 +4756,26 @@ def _base_styles() -> str:
       gap: 14px;
       align-items: center;
       min-height: 62px;
-      border-top: 1px solid #f2f4f6;
+      border-top: 1px solid var(--separator);
       padding: 11px 0;
     }
     .person-profile-row:first-child { border-top: 0; padding-top: 0; }
     .person-profile-row h3 {
       margin: 0;
-      color: #333d4b;
+      color: var(--text-body);
       font-size: 15px;
-      font-weight: 730;
+      font-weight: 700;
       line-height: 1.4;
     }
     .person-profile-row p {
       margin: 4px 0 0;
-      color: #6b7684;
+      color: var(--secondary);
       font-size: 12px;
       font-weight: 600;
       line-height: 1.4;
     }
     .person-profile-row > span {
-      color: #8b95a1;
+      color: var(--secondary);
       font-size: 11.5px;
       font-weight: 600;
       white-space: nowrap;
@@ -5461,48 +4788,36 @@ def _base_styles() -> str:
       gap: 10px;
       min-height: 54px;
       align-items: center;
-      border-top: 1px solid #f2f4f6;
-      color: #333d4b;
+      border-top: 1px solid var(--separator);
+      color: var(--text-body);
       font-size: 14px;
-      font-weight: 650;
+      font-weight: 600;
       text-decoration: none;
     }
     .person-profile-source-row:first-child { border-top: 0; }
     .person-profile-source-row i {
       width: 7px;
       height: 7px;
-      border-top: 1.5px solid #6b7684;
-      border-right: 1.5px solid #6b7684;
+      border-top: 1.5px solid var(--secondary);
+      border-right: 1.5px solid var(--secondary);
       transform: rotate(45deg);
     }
     .person-profile-source-note {
       margin: 0 -16px;
-      border-top: 8px solid #f2f4f6;
+      border-top: 8px solid var(--separator);
       padding: 18px 16px 0;
     }
     .person-profile-source-note p {
       margin: 0;
-      color: #8b95a1;
+      color: var(--secondary);
       font-size: 12px;
       font-weight: 600;
       line-height: 1.5;
     }
     @media (min-width: 700px) {
       .gp-profile-preview { width: min(calc(100% - 48px), 760px); }
-      .gp-profile-preview-hero { grid-template-columns: 72px minmax(0, 1fr); padding-bottom: 30px; }
-      .gp-profile-preview-logo { width: 72px; height: 72px; }
-      .gp-profile-preview-hero h1 { font-size: 28px; }
-      .gp-profile-preview-metrics dl { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .gp-profile-preview-metrics div,
-      .gp-profile-preview-metrics div:nth-child(even) { padding: 21px 14px 19px; }
-      .gp-profile-preview-metrics div:first-child { padding-left: 0; }
-      .gp-profile-preview-metrics div:last-child { padding-right: 0; }
-      .gp-profile-preview-metrics div:nth-child(n + 3) { border-top: 0; }
-      .gp-profile-preview-metrics div + div { border-left: 1px solid #f2f4f6; }
-      .gp-profile-preview-section,
-      .gp-profile-preview-source { margin-right: 0; margin-left: 0; padding-right: 0; padding-left: 0; }
+      .gp-profile-preview-section { margin-right: 0; margin-left: 0; padding-right: 0; padding-left: 0; }
       .gp-profile-preview-section { padding-top: 28px; }
-      .gp-profile-preview-source { padding-top: 20px; }
       .person-profile { width: min(calc(100% - 48px), 760px); }
       .person-profile-section,
       .person-profile-source-note { margin-right: 0; margin-left: 0; padding-right: 0; padding-left: 0; }
@@ -5515,14 +4830,15 @@ def _base_styles() -> str:
     .gp-profile-preview,
     .person-profile { width: min(calc(100% - 28px), 900px); }
     .gp-app-header { max-width: none; }
-    /* Identity tiles shared with LP (services/shared/web/identity_marks.py). */
-    """ + mark_css(".gp-avatar") + mark_css(".gp-profile-preview-logo", size=64, radius=18, scope=".gp-profile-preview") + """
-    .gp-profile-preview .gp-profile-preview-logo { font-size: 18px; }
-    .gp-profile-preview .gp-profile-preview-logo[data-label-length="3"],
-    .gp-profile-preview .gp-profile-preview-logo[data-label-length="4"] { font-size: 15px; }
-    @media (min-width: 700px) {
-      .gp-profile-preview .gp-profile-preview-logo { width: 72px; height: 72px; }
+    /* The list reads like the shared table: one top rule, no box, no tinted header. */
+    .gp-directory-table,
+    .gp-directory-table:hover {
+      border: 0;
+      border-top: 1px solid var(--text);
+      border-radius: 0;
+      box-shadow: none;
     }
+    .gp-directory-head { background: transparent; }
   </style>"""
 
 
@@ -5666,35 +4982,8 @@ def _empty_table_row(message: str) -> str:
 
 
 def _profile_summary(gp: dict[str, object]) -> str:
-    public_description = _public_firm_description(gp.get("firm_description"))
-    if public_description:
-        return public_description
-
-    period = _clean(gp.get("latest_period_label")) or _clean(gp.get("last_seen_period"))
-    period_prefix = f"{period} 기준 " if period else ""
-    facts = []
-    latest_rank = _format_rank(gp.get("latest_primary_rank"))
-    active_funds = _format_int(gp.get("latest_primary_active_fund_count"))
-    aum = _format_krw_100mn(gp.get("latest_primary_aum_proxy_krw_100mn"))
-    if latest_rank != "-":
-        facts.append(f"최신 순위 {latest_rank}")
-    if active_funds != "-":
-        facts.append(f"운용중 펀드 {active_funds}개")
-    if aum != "-":
-        facts.append(f"약정액 기준 {aum}")
-    if facts:
-        return f"금감원 PEF 운용 현황에서 {period_prefix}{', '.join(facts)}으로 확인됩니다."
-
-    news_count = int(gp.get("news_count") or 0)
-    lp_count = int(gp.get("lp_signal_count") or 0)
-    if news_count or lp_count:
-        parts = []
-        if news_count:
-            parts.append(f"관련 뉴스 {news_count:,}건")
-        if lp_count:
-            parts.append(f"출자 연결 {lp_count:,}건")
-        return f"공개자료에서 {_join_values(parts)}이 확인됩니다."
-    return ""
+    """Only a sourced firm description; the figures below already say the rest."""
+    return _public_firm_description(gp.get("firm_description"))
 
 
 def _public_firm_description(value: object) -> str:

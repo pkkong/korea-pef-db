@@ -100,7 +100,8 @@ class FundDirectoryRenderTests(unittest.TestCase):
         self.assertEqual(self.body.count('<article class="fund-row"'), 4)
 
     def test_hero_counts_active_funds_in_latest_period(self) -> None:
-        self.assertIn("최신 2025년 4분기 운용중 3개", self.body)
+        # Default chip is 운용중, so the first count is the latest-period active funds.
+        self.assertIn('2025년 4분기 금감원 공시 기준 · <span id="fundVisibleCount">3개 표시</span>', self.body)
 
     def test_profile_link_joint_badge_and_source_map(self) -> None:
         self.assertIn('<a href="gp-283.html">엠비케이파트너스</a>', self.body)
@@ -134,7 +135,7 @@ class FundDirectoryFlagTests(unittest.TestCase):
         with patch.dict(os.environ, {fd.FUND_DIRECTORY_FLAG: "1"}):
             self.assertTrue(fd.fund_directory_enabled())
             header = gp_service_pages._render_service_header("fund")
-        self.assertIn('href="funds.html" aria-current="page">FUND</a>', header)
+        self.assertIn('href="funds.html" aria-current="page">펀드</a>', header)
 
     def test_unique_profile_pages_skips_shared_names(self) -> None:
         gps = [

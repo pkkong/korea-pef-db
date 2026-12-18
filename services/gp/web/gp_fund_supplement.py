@@ -27,7 +27,7 @@ DEFAULT_PATH = Path(__file__).resolve().parent / "last_good" / "gp-fund-suppleme
 _REQUIRED_MARKUP = ('id="fundSearch"', 'id="fundYear"', 'id="fundState"', 'id="fundSort"', 'id="fundList"')
 _PROFILE_HREF_RE = re.compile(r'href="((?:gp|person)-[0-9]+\.html)"')
 _GP_TABS_RE = re.compile(r'(<nav class="brief-section-tabs gp-section-tabs"[^>]*>)(.*?)(</nav>)', re.DOTALL)
-_FUND_TAB = '\n        <a class="brief-section-tab" href="/funds.html">FUND</a>\n      '
+_FUND_TAB = '\n        <a class="brief-section-tab" href="/funds.html">{label}</a>\n      '
 _CACHE: dict[str, object] = {"key": None, "supplement": None}
 _LOCK = RLock()
 
@@ -95,12 +95,18 @@ def load_supplement(base: dict | None) -> dict | None:
 
 
 def add_fund_tab(page_html: str) -> str:
-    """Append the FUND tab to the GP section tabs once; other markup is unchanged."""
+    """Append the fund tab to the GP section tabs once; other markup is unchanged.
+
+    The label follows the snapshot's own tabs: 펀드 next to 시장/운용사, FUND next to
+    the older MARKET/GP pages, so a page never mixes the two.
+    """
     match = _GP_TABS_RE.search(page_html)
     # Called on served HTML, after rewrite_gp_navigation made links root-relative.
-    if not match or not re.search(r'href="/?gps\.html"', match.group(2)) or ">FUND<" in match.group(2):
+    tabs_html = match.group(2) if match else ""
+    if not match or not re.search(r'href="/?gps\.html"', tabs_html) or ">FUND<" in tabs_html or ">펀드<" in tabs_html:
         return page_html
-    tabs = match.group(2).rstrip() + _FUND_TAB
+    label = "FUND" if ">MARKET<" in tabs_html else "펀드"
+    tabs = tabs_html.rstrip() + _FUND_TAB.format(label=label)
     return page_html[: match.start(2)] + tabs + page_html[match.end(2):]
 
 

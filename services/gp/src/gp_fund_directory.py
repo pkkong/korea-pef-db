@@ -192,42 +192,30 @@ def render_fund_directory_body(funds: list[dict[str, object]], latest_period: st
     sources = period_sources(funds)
     rows = "\n".join(_row_html(f, sources) for f in funds)
     sources_json = json.dumps(sources, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
-    return f"""    <header class="gp-hero">
-      <div class="gp-hero-copy">
-        <h1 class="gp-directory-title"><span>PEF 펀드 탐색</span></h1>
-        <p>금감원 기관전용 사모펀드 공시 기준 · 최신 {_e(period_label(latest_period))} 운용중 {active:,}개</p>
-      </div>
-    </header>
-
+    return f"""    <h1 class="kpef-sr-only">PEF 펀드 탐색</h1>
     <section class="gp-control-panel fund-control-panel" aria-label="펀드 필터">
-      <div class="gp-control-head">
-        <span id="fundVisibleCount">{len(funds):,}개 표시</span>
-      </div>
-      <div class="gp-controls fund-controls">
-        <label class="fund-search">
-          <span>검색</span>
-          <input id="fundSearch" type="search" placeholder="펀드명·운용사" autocomplete="off">
-        </label>
-        <label>
+      <p class="result-summary gp-directory-summary">{_e(period_label(latest_period))} 금감원 공시 기준 · <span id="fundVisibleCount">{active:,}개 표시</span></p>
+      <label class="kpef-search fund-search">
+        <span class="kpef-sr-only">검색</span>
+        <input id="fundSearch" type="search" placeholder="펀드명·운용사 검색" autocomplete="off">
+      </label>
+      <div class="fund-controls">
+        <label class="gp-period-control">
           <span>설정연도</span>
           <select id="fundYear" aria-label="설정연도"><option value="">전체 연도</option>{year_options}</select>
         </label>
-        <label>
-          <span>공시 상태</span>
-          <select id="fundState" aria-label="공시 상태">
-            <option value="active" selected>최신 공시 운용중</option>
-            <option value="">전체</option>
-            <option value="absent">최근 공시에 없음</option>
-          </select>
-        </label>
-        <label>
-          <span>정렬기준</span>
-          <select id="fundSort" aria-label="정렬기준">
-            <option value="amount" selected>약정총액 높은순</option>
-            <option value="established">설정일 최신순</option>
-            <option value="name">펀드명순</option>
-          </select>
-        </label>
+      </div>
+      <div class="kpef-chips gp-filter-chips">
+        <div class="gp-chip-group" id="fundState" role="group" aria-label="공시 상태">
+          <button class="kpef-chip active" type="button" data-value="active" aria-pressed="true">운용중</button>
+          <button class="kpef-chip" type="button" data-value="" aria-pressed="false">전체</button>
+          <button class="kpef-chip" type="button" data-value="absent" aria-pressed="false">최근 공시에 없음</button>
+        </div>
+        <div class="gp-chip-group" id="fundSort" role="group" aria-label="정렬">
+          <button class="kpef-chip active" type="button" data-value="amount" aria-pressed="true">약정총액순</button>
+          <button class="kpef-chip" type="button" data-value="established" aria-pressed="false">설정일순</button>
+          <button class="kpef-chip" type="button" data-value="name" aria-pressed="false">이름순</button>
+        </div>
       </div>
     </section>
 
@@ -250,18 +238,14 @@ def render_fund_directory_body(funds: list[dict[str, object]], latest_period: st
 
 
 FUND_CSS = """
-    .gp-control-panel .gp-controls.fund-controls { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) !important; }
-    .fund-search input {
-      width: 100%; min-height: 36px; border: 1px solid var(--line); border-radius: 10px;
-      padding: 0 10px; font: inherit; font-size: 13px; background: var(--surface);
-    }
+    .fund-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .fund-table { border-top: 1px solid var(--line-strong); }
     .fund-head, .fund-row {
       display: grid; grid-template-columns: minmax(0, 1fr) 96px 112px 132px; gap: 12px; padding: 12px 10px;
     }
     .fund-head {
       min-height: 40px; align-items: center; background: var(--surface-muted); color: var(--secondary);
-      font-size: 12px; font-weight: 850; border-bottom: 1px solid var(--line-strong); padding: 0 10px;
+      font-size: 12px; font-weight: 700; border-bottom: 1px solid var(--line-strong); padding: 0 10px;
     }
     .fund-head span:not(:first-child) { text-align: right; }
     .fund-row { border-bottom: 1px solid var(--line); align-items: start; }
@@ -273,7 +257,7 @@ FUND_CSS = """
     .fund-lps em { font-style: normal; font-weight: 700; font-size: 11px; color: var(--secondary); }
     .fund-lps a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
     .fund-lps .fund-lp-source { color: var(--secondary); }
-    .fund-joint { font-style: normal; font-size: 11px; font-weight: 750; color: var(--secondary); opacity: .8; }
+    .fund-joint { font-style: normal; font-size: 11px; font-weight: 700; color: var(--secondary); opacity: .8; }
     .fund-cell { text-align: right; font-size: 13px; }
     .fund-cell > span { display: none; }
     .fund-amount strong { font-size: 14px; }
@@ -282,8 +266,6 @@ FUND_CSS = """
     .fund-source { display: block; font-size: 11px; color: var(--secondary); margin-top: 2px; }
     .fund-note { margin: 14px 2px 0; font-size: 12px; color: var(--secondary); line-height: 1.5; }
     @media (max-width: 720px) {
-      .gp-control-panel .gp-controls.fund-controls { grid-template-columns: 1fr 1fr !important; }
-      .fund-search { grid-column: 1 / -1; }
       .fund-head { display: none; }
       .fund-row { grid-template-columns: 1fr 1fr 1fr; gap: 8px 10px; padding: 12px 2px; }
       .fund-main { grid-column: 1 / -1; }
@@ -300,8 +282,34 @@ def fund_directory_script() -> str:
       const list = document.getElementById("fundList");
       const search = document.getElementById("fundSearch");
       const year = document.getElementById("fundYear");
-      const state = document.getElementById("fundState");
-      const sort = document.getElementById("fundSort");
+      // Chip groups answer like a <select> (value, options, input events) so filtering stays one path.
+      const chipControl = (id) => {
+        const group = document.getElementById(id);
+        if (!group || group.tagName === "SELECT") return group;
+        const chips = Array.from(group.querySelectorAll("[data-value]"));
+        const listeners = [];
+        const choose = (value) => chips.forEach((chip) => {
+          const on = chip.dataset.value === value;
+          chip.classList.toggle("active", on);
+          chip.setAttribute("aria-pressed", String(on));
+        });
+        chips.forEach((chip) => chip.addEventListener("click", () => {
+          if (chip.getAttribute("aria-pressed") === "true") return;
+          choose(chip.dataset.value);
+          listeners.forEach((listener) => listener());
+        }));
+        return {
+          options: chips.map((chip) => ({ value: chip.dataset.value })),
+          get value() {
+            const on = chips.find((chip) => chip.getAttribute("aria-pressed") === "true") || chips[0];
+            return on ? on.dataset.value : "";
+          },
+          set value(value) { choose(value); },
+          addEventListener: (type, listener) => { listeners.push(listener); },
+        };
+      };
+      const state = chipControl("fundState");
+      const sort = chipControl("fundSort");
       const count = document.getElementById("fundVisibleCount");
       const empty = document.getElementById("fundEmpty");
       const pageState = document.getElementById("fundPageState");

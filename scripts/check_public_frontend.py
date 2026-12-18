@@ -384,14 +384,14 @@ def check_generated_gp_contract(require_data: bool = False) -> list[str]:
 
     if '<header class="kpef-product-header' in gps_html:
         violations.append("kpef-product-header")
-    if '<strong class="service-title">GP</strong>' not in gps_html:
+    if not re.search(r'<strong class="service-title(?: [^"]*)?">GP</strong>', gps_html):
         raise CheckFailure("GP directory service title missing")
     for required_markup in ['class="gp-directory-table"', 'class="gp-directory-head"', 'id="gpDirectory"', 'class="gp-card"']:
         if required_markup not in gps_html:
             violations.append(f"gps.html:missing table-like directory markup {required_markup}")
     # funds.html and its FUND tab are built together (GP_FUND_DIRECTORY).
     funds_path = PUBLIC_DIR / "funds.html"
-    expected_tabs = ["MARKET", "GP", "FUND"] if funds_path.exists() else ["MARKET", "GP"]
+    expected_tabs = ["시장", "운용사", "펀드"] if funds_path.exists() else ["시장", "운용사"]
     tabs = gp_service_tabs(gps_html)
     if tabs != expected_tabs:
         raise CheckFailure(f"GP service tabs mismatch: expected {'/'.join(expected_tabs)}, got {tabs}")
@@ -408,7 +408,7 @@ def check_generated_gp_contract(require_data: bool = False) -> list[str]:
                 violations.append(f"funds.html:missing {required_markup}")
         violations.extend(f"funds.html:{needle}" for needle in forbidden if needle in funds_html)
     gps_text = strip_tags(gps_html)
-    if "PEF GP 디렉토리" not in gps_text:
+    if "PEF 운용사 목록" not in gps_text:
         raise CheckFailure("GP directory title missing")
     for required_control in ['id="gpPeriod"', 'id="gpScope"', 'id="gpSort"']:
         if required_control not in gps_html:

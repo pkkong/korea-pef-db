@@ -81,7 +81,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn('href="gp-2.html"', html)
         self.assertNotIn('href="gp-3.html"', html)  # 동명운용 has two cards
         self.assertNotIn('href="gp-9.html"', html)  # page not in the snapshot
-        self.assertIn(">FUND<", html)
+        self.assertIn(">펀드<", html)
 
     def test_supplement_is_bound_to_the_snapshot(self) -> None:
         supplement = self.build()
@@ -220,6 +220,13 @@ class TabTests(unittest.TestCase):
         self.assertEqual(supp.add_fund_tab(once), once)
         self.assertEqual(once.count(">FUND<"), 1)
         self.assertEqual(supp.add_fund_tab("<nav class=\"other\">x</nav>"), "<nav class=\"other\">x</nav>")
+
+    def test_fund_tab_label_follows_the_page_tabs(self) -> None:
+        korean = NAV.replace(">MARKET<", ">시장<").replace(">GP<", ">운용사<").replace('href="gps.html"', 'href="/gps.html"')
+        once = supp.add_fund_tab(korean)
+        self.assertEqual(once.count('href="/funds.html">펀드<'), 1)
+        self.assertNotIn(">FUND<", once)
+        self.assertEqual(supp.add_fund_tab(once), once)
 
 
 if __name__ == "__main__":

@@ -222,25 +222,29 @@ def render_deal_section(rows: list[dict[str, str]], fund_names: dict[str, str], 
                 parts.append(fund)
             parts.append(f'<a href="{_e(row["source_url"])}" target="_blank" rel="noreferrer">'
                          f'{_e(SOURCE_LABELS[row["source_grade"]])} ↗</a>')
-            lines.append(f'            <p class="gp-deal-event">{" · ".join(parts)}</p>')
+            lines.append(f'              <p class="gp-deal-event">{" · ".join(parts)}</p>')
             note = _new_note(row, shown_notes)
             if note:
-                lines.append(f'            <p class="gp-deal-note">{_e(note)}</p>')
+                lines.append(f'              <p class="gp-deal-note">{_e(note)}</p>')
         articles.append(
-            f"""        <article class="gp-profile-preview-activity-row" data-profile-activity="deal">
-          <span>{_e(kind)}</span>
-          <div>
-            <h3>{_e(items[0]["target_name"])}</h3>
+            f"""        <article class="kpef-row gp-deal-row" data-profile-activity="deal">
+          <div class="kpef-row-body">
+            <div class="gp-deal-head">
+              <h3 class="kpef-row-title">{_e(items[0]["target_name"])}</h3>
+              <span class="kpef-status">{_e(kind)}</span>
+            </div>
+            <div class="kpef-row-text">
 {chr(10).join(lines)}
+            </div>
           </div>
         </article>"""
         )
-    return f"""    <section class="gp-profile-preview-section gp-profile-preview-activity gp-profile-deals" aria-labelledby="gpDeals">
+    return f"""    <section class="gp-profile-preview-section gp-profile-deals" aria-labelledby="gpDeals">
       <div class="gp-profile-preview-section-head">
         <h2 id="gpDeals">투자·회수</h2>
       </div>
-      <p class="gp-deal-scope">DART·KIND 공시나 운용사 공식 원문으로 확인한 거래만 싣습니다. 보도로만 알려진 거래는 싣지 않습니다.</p>
-      <div class="gp-profile-preview-activity-list">
+      <p class="result-summary gp-deal-scope">DART·KIND 공시나 운용사 공식 원문으로 확인한 거래만 싣습니다. 보도로만 알려진 거래는 싣지 않습니다.</p>
+      <div class="kpef-list">
 {chr(10).join(articles)}
       </div>
     </section>"""
