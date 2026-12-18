@@ -921,6 +921,32 @@ BRIEF_CSS = """/* 브리프 전용. 공통 부품(머리말·탭·검색·칩·�
   cursor: pointer;
 }
 .tag-toggle[hidden] { display: none; }
+/* 같은 사건 기사 묶음: 첫 행 아래 '관련 기사 N건'으로 접는다(기본 접힘). */
+.related-stories { margin-top: 8px; }
+.related-stories summary {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  padding: 2px 10px;
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+.related-stories summary::-webkit-details-marker { display: none; }
+.related-stories[open] summary { color: var(--text); border-color: var(--text); }
+.related-stories ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.related-stories li a {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: 1px solid var(--separator);
+}
+.related-title { color: var(--text); font-size: 13.5px; line-height: 1.42; font-weight: 500; }
+.related-source { color: var(--secondary); font-size: 12px; line-height: 1.3; }
 .cell-tags.collapsed .tag-toggle { position: absolute; top: 0; right: 0; }
 .empty-state {
   display: none;
@@ -1352,58 +1378,90 @@ def service_js() -> str:
   };
 
   const issueStopwords = new Set([
+    "pe", "pef", "vc", "m&a", "사모펀드", "운용사", "펀드", "투자", "시그널", "마켓인", "fn마켓워치", "더벨", "딜사이트",
     "단독", "인터뷰", "인수", "매각", "매물", "품는다", "사들인다", "추진", "마무리", "엑시트",
     "리캡", "인수금융", "우선협상", "입찰", "지분", "지분매각", "회수", "전망", "기대감", "언급",
     "신규", "최종", "공식", "전략", "전문", "국내", "해외", "업계"
   ]);
 
+  // Story words come from the headline alone. GP/LP tags are left out because a
+  // firm named in both the headline and its tag counted twice and joined two
+  // different deals of the same firm; bracketed series labels such as
+  // [패밀리오피스의 부상] are left out because they join different articles.
   const issueTokens = (article) => {
-    const text = [
-      article.title,
-      Array.isArray(article.gpNames) ? article.gpNames.join(" ") : "",
-      Array.isArray(article.lpNames) ? article.lpNames.join(" ") : ""
-    ].join(" ");
+    const text = String(article.title || "").replace(/\\[[^\\]]*\\]/g, " ");
     return new Set(
       text
         .toLowerCase()
         .replace(/[()[\\]'"“”‘’….,·:：]/g, " ")
         .split(/\\s+/)
-        .map((token) => token.trim())
+        .map((token) => token.trim().replace(/^\\[|\\]$/g, ""))
+        .map((token) => (token.length >= 3 ? token.replace(/(와|과|의|이|가|은|는|을|를|에|도|로|으로|에서)$/, "") : token))
         .filter((token) => token.length >= 2 && !issueStopwords.has(token))
     );
   };
+
+  // '코오롱' and '코오롱인더' name the same company in two headlines.
+  const tokenMatches = (token, other) => token === other
+    || (Math.min(token.length, other.length) >= 3 && (token.startsWith(other) || other.startsWith(token)));
+
+  // Words such as 국민연금, MBK or 내년 appear in many briefs; a story match also
+  // needs one word that only a few briefs use (테일러메이드, 코오롱, 3.8조).
+  let tokenDateCounts = null;
+  const tokenDates = (token) => {
+    if (!tokenDateCounts) {
+      tokenDateCounts = new Map();
+      (archive.length ? archive : [activeBrief]).forEach((brief) => {
+        const seen = new Set();
+        (Array.isArray(brief.articles) ? brief.articles : []).forEach((article) => issueTokens(article).forEach((t) => seen.add(t)));
+        seen.forEach((t) => tokenDateCounts.set(t, (tokenDateCounts.get(t) || 0) + 1));
+      });
+    }
+    return tokenDateCounts.get(token) || 0;
+  };
+  const RARE_DATES = 3;
 
   const issueOverlap = (left, right) => {
     if (left.section !== right.section) return 0;
     const a = issueTokens(left);
     const b = issueTokens(right);
     let score = 0;
+    let specific = false;
     a.forEach((token) => {
-      if (b.has(token)) score += 1;
+      for (const other of b) {
+        if (tokenMatches(token, other)) {
+          score += 1;
+          if (Math.min(tokenDates(token), tokenDates(other)) <= RARE_DATES) specific = true;
+          break;
+        }
+      }
     });
-    return score;
+    return specific ? score : 0;
   };
 
-  const clusterOrder = (items) => {
+  // One issue's articles become story groups: a lead plus articles on the same story.
+  const clusterStories = (items) => {
     const remaining = items.slice().sort((a, b) => (a.sectionOrder - b.sectionOrder) || ((a.rank || 0) - (b.rank || 0)));
-    const ordered = [];
+    const clusters = [];
     while (remaining.length) {
       const seed = remaining.shift();
-      ordered.push(seed);
+      const cluster = [seed];
       for (let index = 0; index < remaining.length; index += 1) {
         if (issueOverlap(seed, remaining[index]) >= 2) {
-          ordered.push(remaining.splice(index, 1)[0]);
+          cluster.push(remaining.splice(index, 1)[0]);
           index -= 1;
         }
       }
+      clusters.push(cluster);
     }
-    return ordered;
+    return clusters;
   };
 
   const groupBySection = (items) => {
     const groups = new Map();
     if (queryText()) {
-      // Search spans the whole archive: newest issue first, one heading per date.
+      // Search spans the whole archive: newest issue first, one heading per date,
+      // every hit shown on its own row.
       items
         .slice()
         .sort((a, b) => String(b.reportDate || "").localeCompare(String(a.reportDate || ""))
@@ -1411,15 +1469,70 @@ def service_js() -> str:
         .forEach((article) => {
           const key = article.visibleDate || article.reportDate || "날짜 미상";
           if (!groups.has(key)) groups.set(key, []);
-          groups.get(key).push(article);
+          groups.get(key).push([article]);
         });
       return groups;
     }
-    clusterOrder(items).forEach((article) => {
-      if (!groups.has(article.section)) groups.set(article.section, []);
-      groups.get(article.section).push(article);
+    clusterStories(items).forEach((cluster) => {
+      const section = cluster[0].section;
+      if (!groups.has(section)) groups.set(section, []);
+      groups.get(section).push(cluster);
     });
     return groups;
+  };
+
+  // The lead row carries every GP/LP tag of its story group, each tag once.
+  const mergeTags = (cluster) => {
+    if (cluster.length === 1) return cluster[0];
+    const lead = { ...cluster[0] };
+    const all = (field) => cluster.flatMap((article) => (Array.isArray(article[field]) ? article[field] : []));
+    const uniqNames = (values) => [...new Set(values.filter(Boolean))];
+    const uniqLinks = (values) => {
+      const seen = new Set();
+      return values.filter((item) => {
+        if (!item || !item.name || !item.url) return false;
+        if (seen.has(item.url) || seen.has(item.name)) return false;
+        seen.add(item.url);
+        seen.add(item.name);
+        return true;
+      });
+    };
+    lead.gpNames = uniqNames(all("gpNames"));
+    lead.lpNames = uniqNames(all("lpNames"));
+    lead.gpProfileLinks = uniqLinks(all("gpProfileLinks"));
+    lead.lpProfileLinks = uniqLinks(all("lpProfileLinks"));
+    lead.programLinks = uniqLinks(all("programLinks"));
+    return lead;
+  };
+
+  // Folded by default; the reader opens "관련 기사 N건" to see the other articles.
+  const makeStory = (cluster) => {
+    const item = makeCell(mergeTags(cluster));
+    if (cluster.length < 2) return item;
+    const more = document.createElement("details");
+    more.className = "related-stories";
+    const summary = document.createElement("summary");
+    summary.textContent = `관련 기사 ${formatCount(cluster.length - 1)}건`;
+    const list = document.createElement("ul");
+    cluster.slice(1).forEach((article) => {
+      const row = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = article.url;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      const title = document.createElement("span");
+      title.className = "related-title";
+      title.textContent = article.title || "";
+      const source = document.createElement("span");
+      source.className = "related-source";
+      source.textContent = article.source || "출처 미확인";
+      link.append(title, source);
+      row.append(link);
+      list.append(row);
+    });
+    more.append(summary, list);
+    (item.querySelector(".kpef-row-body") || item).append(more);
+    return item;
   };
 
   const eventLabel = (value) => ({
@@ -1789,7 +1902,7 @@ def service_js() -> str:
       title.textContent = sectionLabel(section);
       const list = document.createElement("ul");
       list.className = "kpef-list";
-      groupItems.forEach((article) => list.append(makeCell(article)));
+      groupItems.forEach((cluster) => list.append(makeStory(cluster)));
       block.append(title, list);
       target.append(block);
     });
