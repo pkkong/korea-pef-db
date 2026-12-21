@@ -1349,10 +1349,10 @@ def service_js() -> str:
     }
     const activeCount = issueArticleCount(activeBrief);
     if (activeCount > 0) {
-      resultSummary.textContent = `${visibleDate} · 기사 ${formatCount(activeCount)}건`;
+      resultSummary.textContent = `기사 ${formatCount(activeCount)}건`;
       return;
     }
-    resultSummary.textContent = visibleDate ? `${visibleDate} · 발행 없음` : "브리프 준비 중";
+    resultSummary.textContent = visibleDate ? "발행 없음" : "브리프 준비 중";
   };
 
   const filteredLpMonitor = () => {
@@ -1740,8 +1740,13 @@ def service_js() -> str:
       const icon = document.createElement("img");
       icon.src = article.sourceIconUrl;
       icon.alt = "";
-      icon.loading = "lazy";
-      icon.addEventListener("error", () => mark.classList.add("mono"));
+      // The letters stay until the logo has loaded, so a slow or missing logo is never an empty circle.
+      mark.classList.add("mono");
+      if (article.sourceIconStyle) mark.removeAttribute("style");
+      icon.addEventListener("load", () => {
+        mark.classList.remove("mono");
+        if (article.sourceIconStyle) mark.setAttribute("style", article.sourceIconStyle);
+      });
       mark.append(icon, fallback);
     } else {
       mark.classList.add("mono");

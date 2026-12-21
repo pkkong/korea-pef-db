@@ -72,6 +72,17 @@ class BriefScriptTests(unittest.TestCase):
         self.assertIn("dateControl.hidden = Boolean(queryText());", script)
         self.assertIn(".date-control[hidden] { display: none; }", service_css())
 
+    def test_article_count_line_does_not_repeat_the_date(self):
+        script = service_js()
+        self.assertIn("resultSummary.textContent = `기사 ${formatCount(activeCount)}건`;", script)
+        self.assertNotIn("${visibleDate} · ", script)
+
+    def test_publisher_letters_stay_until_the_logo_loads(self):
+        script = service_js()
+        self.assertIn('icon.addEventListener("load", () => {', script)
+        # A hidden lazy image never loads, so the publisher logo must not be lazy.
+        self.assertNotIn('icon.loading = "lazy"', script)
+
     def test_summary_cleanup_is_display_only(self):
         script = service_js()
         self.assertIn("const displaySummary = (article) =>", script)
