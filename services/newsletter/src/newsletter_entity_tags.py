@@ -382,6 +382,35 @@ def article_stage(text: str) -> str:
     return ""
 
 
+# Words nearly every official program shares; a name made only of these
+# ("2026 블라인드 PEF", "2024년 국내 사모투자") cannot be told apart in the news.
+GENERIC_PROGRAM_WORD_RE = re.compile(
+    r"블라인드|메인|펀드|벤처|사모|대체|투자|국내|상품|위탁|운용사|선정|공고|계획|모집|출자|사업|정기|정시|수시|시행|일반|지원|전략|분야|전용"
+    r"|소형|중형|대형|주관|재공고|상반기|하반기|중앙회|노란우산|공제회?|산업은행|캠코|간접|매칭|ibk|kdb|pef?|vc|20\d{2}|\d{2}년|년도|년|\d+(?:차|호|월)|형|및|자|재",
+    re.IGNORECASE,
+)
+PROGRAM_ROUND_RE = re.compile(r"(\d+)\s*(차|호)(?!\s*(?:심사|관문|통과|클로징|마감|결성))|(상|하)반기")
+
+
+def program_name_words(name: str) -> list[str]:
+    """The words of an official name that tell this program from the others."""
+    words = [compact_key(word) for word in re.split(r"[\s·ㆍ∙,()\[\]【】/]+", name or "")]
+    return [word for word in dict.fromkeys(words) if len(GENERIC_PROGRAM_WORD_RE.sub("", word)) >= 2]
+
+
+def names_program(text: str, name: str) -> bool:
+    """The article states every identifying word, and no other round or half-year."""
+    words = program_name_words(name)
+    key = compact_key(text)
+    if not words or not all(word in key for word in words):
+        return False
+    written: dict[str, set[str]] = {}
+    for number, unit, half in PROGRAM_ROUND_RE.findall(text):
+        written.setdefault(unit or "반기", set()).add(number or half)
+    return all(not written.get(unit or "반기") or (number or half) in written[unit or "반기"]
+               for number, unit, half in PROGRAM_ROUND_RE.findall(name))
+
+
 def match_program(
     text: str,
     report_date: str,
@@ -391,7 +420,8 @@ def match_program(
 ) -> ProgramRef | None:
     """The one official program stage an article reports, or None.
 
-    Needs one linked LP, a stage the wording states, an official stage of that
+    Needs one linked LP, the words that identify the program's official name
+    (a generic name never links), a stage the wording states, an official stage of that
     family dated close to the article, a matching year when one is written,
     consistent credit/VC scope and, for results, no selected-manager conflict.
     Two or more candidates mean no link: the Brief never guesses.
@@ -411,6 +441,8 @@ def match_program(
         if program.lp_code != lp_codes[0]:
             continue
         if years and program.year not in years:
+            continue
+        if not names_program(text, program.name):
             continue
         if credit != program.credit or (vc_only and not program.mixed):
             continue
@@ -446,7 +478,11 @@ PE_CONTEXT_RE = re.compile(
     re.IGNORECASE,
 )
 PRIOR_ROLE_BEFORE_RE = re.compile(r"(?:^|[^가-힣])(?:전|前)\s*$")
-PRIOR_ROLE_AFTER_RE = re.compile(r"^\s*(?:출신|에서\s*독립)")
+# "A·B 출신": A is a former employer too. Only the middle dot joins such a list;
+# after a comma A is usually the subject ("MBK, 삼성 출신 영입").
+PRIOR_ROLE_AFTER_RE = re.compile(
+    r"^(?:\s*[·ㆍ∙]\s*[가-힣A-Za-z0-9&]{2,15}(?:\s?PE)?){0,4}\s*출신|^\s*에서\s*독립"
+)
 # LP aliases too generic to name one institution.
 LP_EXCLUDED_ALIASES = {
     "모태펀드", "국부펀드", "기금운용본부", "서울시 펀드", "콘텐츠펀드", "영화펀드", "스포츠산업펀드",
@@ -645,7 +681,7 @@ def _has_pe_context_near(text: str, start: int, end: int) -> bool:
 
 
 def _is_prior_role(text: str, start: int, end: int) -> bool:
-    return bool(PRIOR_ROLE_BEFORE_RE.search(text[max(0, start - 3):start]) or PRIOR_ROLE_AFTER_RE.search(text[end:end + 8]))
+    return bool(PRIOR_ROLE_BEFORE_RE.search(text[max(0, start - 3):start]) or PRIOR_ROLE_AFTER_RE.search(text[end:end + 80]))
 
 
 def tag_text(title: str, summary: str, catalog: TagCatalog, report_date: str = "") -> dict[str, list]:

@@ -90,6 +90,13 @@ class TagPrecision(unittest.TestCase):
         # 티스톤 inside 메티스톤에퀴티파트너스 is not 티스톤.
         self.assertEqual(self.tag("메티스톤에퀴티파트너스, 4호 결성")["gpNames"], ["메티스톤에퀴티파트너스"])
 
+    def test_every_name_in_a_former_employer_list_is_left_out(self) -> None:
+        self.assertEqual(self.tag("'MBK파트너스·IMM 출신 포진' 브룩필드, 국내 PE 투자 시동", "")["gpNames"], [])
+        # A comma does not join the list, and another mention as a party keeps the tag.
+        for title, summary in (("MBK파트너스, 삼성전자 출신 대표 영입", ""),
+                               ("MBK파트너스·IMM 출신 포진", "MBK파트너스가 회사를 인수했다.")):
+            self.assertEqual(len(self.tag(title, summary)["gpNames"]), 1, title)
+
     def test_former_employer_is_not_tagged(self) -> None:
         self.assertEqual(self.tag("전 MBK파트너스 부사장이 세운 고도파트너스", "MBK파트너스 출신이 설립했다.")["gpNames"], [])
 

@@ -7,6 +7,8 @@ Official originals (checked 2026-12-11):
 - 선정 결과 2024-06-28 https://www.geps.or.kr/notiCommunication_notice_center/34573
   (대형: 아이엠엠프라이빗에쿼티·엠비케이파트너스, 중형: 프랙시스캐피탈파트너스·프리미어파트너스)
 Published LP detail: https://kpef-lp.vercel.app/program-geps-2024-a055fa44d647e750.html
+Its name has only words every program shares, so it is never linked. The rules
+for a program link are tested with a made-up program, 미래소재 전환펀드.
 """
 from __future__ import annotations
 
@@ -57,7 +59,17 @@ def program(program_id, code, name, stages, selected=(), scope="PE", year=""):
     }
 
 
+NAMED_2024 = "geps-2024-named00000000000"
+NAMED = "2024년 미래소재 전환펀드"
 GEPS_PROGRAMS = [
+    program(
+        NAMED_2024, "geps", NAMED,
+        [("recruitment", "2024-05-21"), ("selection", "2024-06-28")], GEPS_2024_SELECTED,
+    ),
+    program(
+        "geps-2025-named00000000000", "geps", "2025년 미래소재 전환펀드",
+        [("recruitment", "2025-05-20"), ("selection", "2025-06-27")], ["엠비케이파트너스"],
+    ),
     program(
         GEPS_2024, "geps", "2024년 국내 사모대체 블라인드펀드(PEF)",
         [("recruitment", "2024-05-21"), ("recruitment", "2024-06-03"), ("selection", "2024-06-28")],
@@ -114,36 +126,51 @@ class GepsProgramLinks(unittest.TestCase):
             [link["url"] for link in result["gpProfileLinks"]],
             [f"{GP}/gp-9.html", f"{GP}/gp-2.html", f"{GP}/gp-165.html", f"{GP}/gp-283.html"],
         )
+        # Institution, stage and date fit, but nothing names the program.
+        self.assertEqual(result["programLinks"], [])
+
+    def test_article_naming_the_program_links_its_official_result(self) -> None:
+        result = self.tag("공무원연금, 미래소재 전환펀드 위탁운용사로 IMM PE·MBK파트너스 등 4곳 선정", "2024-06-28")
         self.assertEqual(
             result["programLinks"],
-            [{"id": GEPS_2024, "code": "geps", "name": "2024년 국내 사모대체 블라인드펀드(PEF)",
-              "stage": "선정 결과", "url": f"{LP}/program-{GEPS_2024}.html"}],
+            [{"id": NAMED_2024, "code": "geps", "name": NAMED, "stage": "선정 결과",
+              "url": f"{LP}/program-{NAMED_2024}.html"}],
         )
 
+    def test_name_in_the_summary_also_counts(self) -> None:
+        result = self.tag("공무원연금, PE 위탁운용사 4곳 선정", "2024-06-28", "미래소재 전환펀드를 맡는다.")
+        self.assertEqual([l["id"] for l in result["programLinks"]], [NAMED_2024])
+
+    def test_part_of_the_name_or_a_generic_name_is_not_enough(self) -> None:
+        for title in ("공무원연금, 미래소재 분야 위탁운용사 4곳 선정", "공무원연금, 국내 PE 위탁운용사 4곳 선정",
+                      "공무원연금, 2024년 국내 사모대체 블라인드펀드(PEF) 위탁운용사 4곳 선정"):
+            with self.subTest(title=title):
+                self.assertEqual(self.tag(title, "2024-06-28")["programLinks"], [])
+
     def test_recruitment_article_links_the_recruitment_stage(self) -> None:
-        result = self.tag("공무원연금, 1400억 규모 국내 사모대체 블라인드펀드 위탁운용사 선정 공고", "2024-05-22")
-        self.assertEqual([(l["id"], l["stage"]) for l in result["programLinks"]], [(GEPS_2024, "모집 공고")])
+        result = self.tag("공무원연금, 1400억 규모 미래소재 전환펀드 위탁운용사 선정 공고", "2024-05-22")
+        self.assertEqual([(l["id"], l["stage"]) for l in result["programLinks"]], [(NAMED_2024, "모집 공고")])
 
     def test_same_wording_a_year_later_links_the_later_program(self) -> None:
-        result = self.tag("공무원연금, 국내 PE 위탁운용사 MBK파트너스 선정", "2025-06-30")
-        self.assertEqual([l["id"] for l in result["programLinks"]], ["geps-2025-0000000000000000"])
+        result = self.tag("공무원연금, 미래소재 전환펀드 위탁운용사 MBK파트너스 선정", "2025-06-30")
+        self.assertEqual([l["id"] for l in result["programLinks"]], ["geps-2025-named00000000000"])
 
     def test_written_year_must_match_the_program(self) -> None:
-        result = self.tag("공무원연금, 2023년 국내 PE 위탁운용사 4곳 선정", "2024-06-28")
+        result = self.tag("공무원연금, 2023년 미래소재 전환펀드 위탁운용사 4곳 선정", "2024-06-28")
         self.assertEqual(result["programLinks"], [])
         self.assertEqual([l["code"] for l in result["lpProfileLinks"]], ["geps"])
 
     def test_article_far_from_any_official_stage_gets_no_program(self) -> None:
-        self.assertEqual(self.tag("공무원연금, 국내 PE 위탁운용사 4곳 선정", "2024-09-10")["programLinks"], [])
+        self.assertEqual(self.tag("공무원연금, 미래소재 전환펀드 위탁운용사 4곳 선정", "2024-09-10")["programLinks"], [])
 
     def test_two_lps_in_one_article_link_profiles_but_no_program(self) -> None:
-        result = self.tag("국민연금·공무원연금, 국내 PE 위탁운용사 선정 결과 발표", "2024-06-28")
+        result = self.tag("국민연금·공무원연금, 미래소재 전환펀드 위탁운용사 선정 결과 발표", "2024-06-28")
         self.assertEqual({l["code"] for l in result["lpProfileLinks"]}, {"geps", "nps"})
         self.assertEqual(result["programLinks"], [])
 
     def test_selected_manager_conflict_blocks_the_result_link(self) -> None:
         # IMM인베스트먼트 is a different manager from the selected IMM PE.
-        result = self.tag("공무원연금, 국내 PE 위탁운용사로 IMM인베스트먼트 선정", "2024-06-28")
+        result = self.tag("공무원연금, 미래소재 전환펀드 PE 위탁운용사로 IMM인베스트먼트 선정", "2024-06-28")
         self.assertEqual([l["url"] for l in result["gpProfileLinks"]], [f"{GP}/gp-41.html"])
         self.assertEqual(result["programLinks"], [])
 
@@ -153,7 +180,7 @@ class GepsProgramLinks(unittest.TestCase):
         self.assertEqual(result["gpProfileLinks"], [])
 
     def test_credit_article_does_not_link_an_equity_program(self) -> None:
-        result = self.tag("공무원연금, 크레딧 블라인드펀드 위탁운용사 선정", "2024-06-28")
+        result = self.tag("공무원연금, 미래소재 전환펀드 크레딧 위탁운용사 선정", "2024-06-28")
         self.assertEqual(result["programLinks"], [])
 
     def test_policy_article_without_mandate_words_gets_no_program(self) -> None:
@@ -170,11 +197,19 @@ class AmbiguityAndPages(unittest.TestCase):
 
     def test_two_programs_in_the_same_window_link_neither(self) -> None:
         twin = program(
-            "geps-2024-twin000000000000", "geps", "2024년 국내 사모대체 블라인드펀드(PEF) 2차",
+            "geps-2024-twin000000000000", "geps", f"{NAMED} 2차",
             [("selection", "2024-06-27")], GEPS_2024_SELECTED,
         )
-        result = tags.tag_text("공무원연금, 국내 PE 위탁운용사 IMM PE 선정", "", catalog(lp_context([*GEPS_PROGRAMS, twin])), "2024-06-28")
+        both = catalog(lp_context([*GEPS_PROGRAMS, twin]))
+        result = tags.tag_text("공무원연금, 미래소재 전환펀드 위탁운용사 IMM PE 선정", "", both, "2024-06-28")
         self.assertEqual(result["programLinks"], [])
+
+    def test_a_different_round_is_not_linked(self) -> None:
+        second = program("geps-2024-round2", "geps", f"{NAMED} 2차", [("selection", "2024-06-28")], GEPS_2024_SELECTED)
+        only = catalog(lp_context([second]))
+        for written, linked in (("2차", 1), ("3차", 0)):
+            result = tags.tag_text(f"공무원연금, 미래소재 전환펀드 {written} 위탁운용사 선정", "", only, "2024-06-28")
+            self.assertEqual(len(result["programLinks"]), linked, written)
 
     def test_institution_without_lp_page_gets_no_link(self) -> None:
         result = tags.tag_text("한국교직원공제회, PE 위탁운용사 선정", "", catalog(), "2024-06-28")
@@ -187,19 +222,19 @@ class AmbiguityAndPages(unittest.TestCase):
             "schemaVersion": tags.LP_CONTEXT_VERSION,
             "notices": [{
                 "noticeId": GEPS_2024, "lpCode": "geps", "lpName": "공무원연금공단",
-                "title": "2024년 국내 사모대체 블라인드펀드(PEF)", "programName": "2024년 국내 사모대체 블라인드펀드(PEF)",
+                "title": NAMED, "programName": NAMED,
                 "eventDate": "2024-06-28", "announcedDate": "2024-05-21", "assetClass": "PE",
                 "selectedGpNames": GEPS_2024_SELECTED,
             }],
         }
-        result = tags.tag_text("공무원연금, 국내 PE 위탁운용사 IMM PE 등 4곳 선정", "", catalog(notices_only), "2024-06-28")
+        result = tags.tag_text("공무원연금, 미래소재 전환펀드 위탁운용사 IMM PE 등 4곳 선정", "", catalog(notices_only), "2024-06-28")
         self.assertEqual([l["id"] for l in result["programLinks"]], [GEPS_2024])
         self.assertEqual([l["code"] for l in result["lpProfileLinks"]], ["geps"])
 
 
 class LinkFailureIsolation(unittest.TestCase):
     ENTRY = {"reportDate": "2024-06-28", "articles": [
-        {"title": "공무원연금, 국내 PE 위탁운용사로 IMM PE 등 4곳 선정", "url": "https://news.example/geps"}]}
+        {"title": "공무원연금, 미래소재 전환펀드 위탁운용사로 IMM PE 등 4곳 선정", "url": "https://news.example/geps"}]}
 
     def test_lp_context_outage_keeps_previous_links_and_tags_the_rest(self) -> None:
         good, report = tags.tag_archive_entries([self.ENTRY], catalog())
