@@ -4,7 +4,9 @@ from __future__ import annotations
 import unittest
 
 from services.newsletter.src import brand_assets
-from services.newsletter.src.newsletter_renderer import PUBLISHER_BADGES, refresh_archive_article_assets
+from services.newsletter.src.newsletter_renderer import (
+    PUBLISHER_BADGES, clean_summary_line_values, is_byline_only, refresh_archive_article_assets,
+)
 from services.shared.web.service_assets import service_css, service_js
 
 MONOGRAM_SOURCES = {
@@ -39,6 +41,23 @@ class PublisherMarkTests(unittest.TestCase):
     def test_unknown_publisher_keeps_stored_values(self):
         stored = {"url": "https://unknown.example/a", "source": "모르는매체", "sourceIconUrl": "x.png"}
         self.assertEqual(refresh_archive_article_assets([stored])[0]["sourceIconUrl"], "x.png")
+
+
+class BylineTests(unittest.TestCase):
+    def test_writer_only_lines_are_not_a_summary(self):
+        for line in ("이태호 마켓인사이트부장", "배경민 기자", "이태호 한국경제 기자", "홍길동 논설위원"):
+            with self.subTest(line=line):
+                self.assertTrue(is_byline_only(line))
+        for line in ("이태호 부장은 매각이 늦어질 것으로 봤다", "영업 부장", "공정위 경영정책국장이 심사를 맡는다",
+                     "국민연금 싱가포르 사무소"):
+            with self.subTest(line=line):
+                self.assertFalse(is_byline_only(line))
+
+    def test_new_and_past_issues_drop_the_line(self):
+        lines = ["사모펀드가 인수 뒤 매출을 두 배로 늘렸다", "이태호 마켓인사이트부장"]
+        self.assertEqual(clean_summary_line_values(lines, "제목"), lines[:1])
+        [article] = refresh_archive_article_assets([{"url": "", "source": "한국경제", "summaryLines": lines}])
+        self.assertEqual(article["summaryLines"], lines[:1])
 
 
 class BriefScriptTests(unittest.TestCase):

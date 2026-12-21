@@ -23,6 +23,11 @@ its date line up with exactly one official program stage in the published LP
 context (``lp_public_notice_context()``, public key, read-only). Ambiguous
 names keep their tag text and get no link.
 
+When that context cannot be read, institution pages come from the public LP
+institution directory (``institution-directory.html``) instead. The directory
+has no official stage dates, so it never yields a program link; program links
+an article already had are kept.
+
 Failure isolation: each source loads on its own. If one fails, articles keep
 the tags of that kind they had in the previous archive, the other kind is still
 tagged, and the Brief build never stops because of tagging.
@@ -190,6 +195,52 @@ def fetch_lp_public_context(timeout: int = 30) -> dict[str, object]:
     return payload
 
 
+# The published directory lists 22 institutions (2026-12-21) and only grows as
+# official notices are added. Fewer rows than this means a broken page, so LP
+# links stay as they were in the previous archive.
+LP_DIRECTORY_MIN_ROWS = 15
+LP_DIRECTORY_SOURCE = "public-directory"
+LP_DIRECTORY_ROW_RE = re.compile(
+    r'<td class="inst-name"><a href="institution-([a-z0-9_-]+)[.]html">.*?<b>([^<]+)</b>', re.DOTALL)
+
+
+def parse_lp_directory(page_html: str) -> dict[str, object]:
+    """The public LP directory as a context payload that has pages but no programs."""
+    names: dict[str, str] = {}
+    for code, name in LP_DIRECTORY_ROW_RE.findall(page_html or ""):
+        names.setdefault(code, " ".join(unescape(name).split()))
+    if len(names) < LP_DIRECTORY_MIN_ROWS:
+        raise LookupError(f"lp_directory_too_small:{len(names)}")
+    return {
+        "schemaVersion": LP_CONTEXT_VERSION,
+        "source": LP_DIRECTORY_SOURCE,
+        "programs": [],
+        "institutions": [{"lpCode": code, "lpName": name} for code, name in names.items()],
+    }
+
+
+def fetch_public_lp_directory(base_url: str | None = None, timeout: int = 30) -> dict[str, object]:
+    url = (base_url or lp_public_url()).rstrip("/") + "/institution-directory.html"
+    with urlopen(Request(url, headers={"User-Agent": "kpef-newsletter-tags/1.0"}), timeout=timeout) as response:
+        if not response.headers.get("X-LP-Run"):
+            raise LookupError("public_lp_directory_without_run")
+        html = response.read().decode("utf-8")
+    return parse_lp_directory(html)
+
+
+def fetch_lp_link_context(timeout: int = 30) -> dict[str, object]:
+    """The published LP context, else the institution pages of the public LP app."""
+    try:
+        return fetch_lp_public_context(timeout)
+    except Exception as rest_error:  # noqa: BLE001 - fall back to the public page
+        if isinstance(rest_error, LookupError) and str(rest_error) == "no_credentials":
+            raise  # Local and test builds stay offline.
+        try:
+            return fetch_public_lp_directory(timeout=timeout)
+        except Exception:
+            raise rest_error from None
+
+
 # Stage families an article and an official program stage can share.
 STAGE_RECRUITMENT = "recruitment"
 STAGE_SHORTLIST = "shortlist"
@@ -214,6 +265,8 @@ class ProgramRef:
 class LpLinkContext:
     pages: dict[str, str] = field(default_factory=dict)  # institution code -> page URL
     programs: list[ProgramRef] = field(default_factory=list)
+    names: dict[str, str] = field(default_factory=dict)  # institution code -> name on the LP page
+    programs_known: bool = True  # False when only institution pages could be read
 
 
 _ID_RE = re.compile(r"[a-z0-9_-]+")
@@ -237,7 +290,7 @@ def parse_lp_context(payload: dict[str, object], base_url: str | None = None) ->
     those give the recruitment and result dates of selected programs only.
     """
     base = (base_url or lp_public_url()).rstrip("/")
-    context = LpLinkContext()
+    context = LpLinkContext(programs_known=payload.get("source") != LP_DIRECTORY_SOURCE)
     rows = payload.get("programs") if isinstance(payload.get("programs"), list) else None
     from_notices = rows is None
     if from_notices:
@@ -280,7 +333,17 @@ def parse_lp_context(payload: dict[str, object], base_url: str | None = None) ->
         code = str(row.get("lpCode") or "").strip() if isinstance(row, dict) else ""
         if _ID_RE.fullmatch(code):
             context.pages.setdefault(code, f"{base}/institution-{code}.html")
+            if row.get("lpName"):
+                context.names[code] = str(row["lpName"])
     return context
+
+
+def drop_renamed_pages(context: LpLinkContext, lp_aliases: Iterable["EntityAlias"]) -> None:
+    """A page whose LP-side name is not our name for that code is not linked."""
+    ours = {alias.ref.removeprefix("lp:"): compact_key(alias.name) for alias in lp_aliases}
+    for code, name in context.names.items():
+        if code in ours and ours[code] != compact_key(name):
+            context.pages.pop(code, None)
 
 
 # Article wording for a program stage. Recruitment words alone are common in
@@ -540,7 +603,7 @@ def load_catalog(
     lp_institutions: Path = LP_INSTITUTIONS_CSV,
     lp_overrides: Path = LP_ALIAS_OVERRIDES,
     gp_overrides: Path = GP_ALIAS_OVERRIDES,
-    fetch_lp_context: Callable[[], dict[str, object]] = fetch_lp_public_context,
+    fetch_lp_context: Callable[[], dict[str, object]] = fetch_lp_link_context,
 ) -> TagCatalog:
     """Load both sources independently; a failure in one never stops the other."""
     catalog = TagCatalog()
@@ -549,14 +612,17 @@ def load_catalog(
         if not catalog.lp_context.pages:
             raise LookupError("empty_lp_context")
         catalog.status["LP_LINKS"] = f"ok:{len(catalog.lp_context.pages)}:{len(catalog.lp_context.programs)}"
+        catalog.status["LP_PROGRAMS"] = "ok" if catalog.lp_context.programs_known else "unavailable:public_directory"
     except Exception as exc:  # noqa: BLE001 - links are optional
         reason = str(exc) if isinstance(exc, LookupError) else type(exc).__name__
-        catalog.status["LP_LINKS"] = f"unavailable:{reason}"
+        catalog.status["LP_LINKS"] = catalog.status["LP_PROGRAMS"] = f"unavailable:{reason}"
         catalog.lp_context = None
     lp_aliases: list[EntityAlias] = []
     try:
         lp_aliases = load_lp_aliases(lp_institutions, lp_overrides)
         catalog.status["LP"] = f"ok:{len({a.ref for a in lp_aliases})}"
+        if catalog.lp_context:
+            drop_renamed_pages(catalog.lp_context, lp_aliases)
     except Exception as exc:  # noqa: BLE001 - tags are optional
         catalog.status["LP"] = f"unavailable:{type(exc).__name__}"
     gp_aliases: list[EntityAlias] = []
@@ -709,7 +775,7 @@ def tag_archive_entries(
         "lpNames": ("LP",),
         "gpProfileLinks": ("GP",),
         "lpProfileLinks": ("LP", "LP_LINKS"),
-        "programLinks": ("LP", "LP_LINKS"),
+        "programLinks": ("LP", "LP_PROGRAMS"),
     }
     counts = {"articles": 0, "with_gp": 0, "with_lp": 0, "gp_links": 0, "lp_links": 0, "program_links": 0}
     tagged_entries: list[dict[str, object]] = []
@@ -764,13 +830,13 @@ def apply_display_tags(
     status = report["status"]
     print(
         "brief_entity_tags "
-        + " ".join(f"{kind.lower()}={status.get(kind, '')}" for kind in ("GP", "LP", "LP_LINKS"))
+        + " ".join(f"{kind.lower()}={status.get(kind, '')}" for kind in ("GP", "LP", "LP_LINKS", "LP_PROGRAMS"))
         + f" articles={report['articles']} with_gp={report['with_gp']} with_lp={report['with_lp']}"
         + f" gp_links={report['gp_links']} lp_links={report['lp_links']} program_links={report['program_links']}",
         flush=True,
     )
-    for kind in ("GP", "LP", "LP_LINKS"):
+    for kind in ("GP", "LP", "LP_LINKS", "LP_PROGRAMS"):
         if not str(status.get(kind, "")).startswith("ok"):
-            label = "LP profile/program links" if kind == "LP_LINKS" else f"{kind} tags"
+            label = {"LP_LINKS": "LP profile links", "LP_PROGRAMS": "LP program links"}.get(kind, f"{kind} tags")
             print(f"::warning::Brief {label} kept from the previous archive ({status.get(kind)}).", flush=True)
     return tagged

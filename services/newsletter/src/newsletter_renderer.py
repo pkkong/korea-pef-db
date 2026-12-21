@@ -121,12 +121,12 @@ PUBLISHER_BADGES = {
     "조선비즈": "조",
     "연합인포맥스": "인포",
     "블로터": "블로터",
-    "한국경제": "한",
+    "한국경제": "한경",
     "서울경제": "서",
     "매일경제": "매",
     "머니투데이": "머",
     "아시아경제": "아경",
-    "이데일리": "이",
+    "이데일리": "이데",
     "이투데이": "투",
     "파이낸셜뉴스": "파",
     "뉴스핌": "핌",
@@ -784,7 +784,7 @@ def public_article_summary_lines(value: object, title: object = "") -> list[str]
         line = re.sub(r"^\[[^\]]+\]\s*", "", line)
         line = re.sub(r"\s+", " ", line)
         line = clean_investment_memo_summary_line(line, title, max_length=62)
-        if not line or len(line) < 8:
+        if not line or len(line) < 8 or is_byline_only(line):
             continue
         if line not in lines:
             lines.append(line)
@@ -818,7 +818,21 @@ def read_review_queue_context(out_dir: Path) -> dict[str, dict[str, object]]:
                         add_unique(search_terms, name)
     return merge_service_context(context, read_ai_enrichment_context(out_dir))
 
+# A column often ends with a line holding only the writer ("이태호 마켓인사이트부장").
+# Only a bare name plus one newsroom title matches; a sentence never does.
+BYLINE_ONLY_RE = re.compile(
+    r"^[가-힣]{2,4}\s+(?:[가-힣A-Za-z·&]{1,12}\s+)?[가-힣A-Za-z·&]{0,12}(?:기자|특파원|논설위원|편집위원|에디터|편집장)$"
+    r"|^[가-힣]{2,4}\s+[가-힣A-Za-z·&]{2,12}(?:부장|부국장|국장|데스크)$"
+)
+
+
+def is_byline_only(line: object) -> bool:
+    return bool(BYLINE_ONLY_RE.match(normalize_whitespace(str(line or ""))))
+
+
 def clean_summary_line_values(value: object, title: object = "") -> list[str]:
+    if isinstance(value, (list, tuple)):
+        value = [line for line in value if not is_byline_only(line)]
     return clean_investment_memo_summary_lines(value, title, limit=3)
 
 def public_section_from_ai_suggestion(value: object) -> str:
@@ -1001,6 +1015,9 @@ def refresh_archive_article_assets(articles: object) -> list[dict[str, object]]:
                 article["sourceIconUrl"] = icon_url
             if icon_style:
                 article["sourceIconStyle"] = icon_style
+        lines = article.get("summaryLines")
+        if isinstance(lines, list) and any(is_byline_only(line) for line in lines):
+            article["summaryLines"] = [line for line in lines if not is_byline_only(line)]
         refreshed.append(article)
     return refreshed
 

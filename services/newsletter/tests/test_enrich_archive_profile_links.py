@@ -57,8 +57,8 @@ class EnrichTests(unittest.TestCase):
         self.assertEqual(first[0]["gpProfileLinks"], [{"id": "2", "name": "엠비케이파트너스", "url": f"{GP}/gp-2.html"}])
         self.assertEqual(first[1]["gpProfileLinks"], [])
         self.assertEqual(first[1]["gpNames"], [])
-        self.assertEqual(counts["links"], 1)
-        self.assertEqual(counts["kept_existing"], 1)
+        self.assertEqual(counts["gp_links"], 1)
+        self.assertEqual(counts["gp_kept_existing"], 1)
         self.assertEqual(enriched[1], ARCHIVE[1])
 
     def test_any_other_change_is_refused(self) -> None:
