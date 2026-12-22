@@ -108,6 +108,8 @@ Renderer는 public read model을 HTML로 표현하는 역할만 한다.
 | 읽는 쪽 ← 상대 | 읽는 것 | 상대 장애 시 동작 | 확인 테스트 |
 | --- | --- | --- | --- |
 | Brief ← GP | `gps.html` 운용사 목록(GP 태그) | GP 태그만 직전 아카이브 값을 유지하고 LP 태그·발행은 계속. 경고 출력 | `test_newsletter_entity_tags.FailureIsolation` |
+| Brief ← GP·LP 공개 사본 | Supabase가 안 되면 공개 `gps.html`·`institution-directory.html`을 읽되, 이전 앱의 `X-GP-Snapshot-Id`·`X-LP-Run` 헤더나 정적 사이트 자체 `/health.json`의 `snapshot_id`(GP)·`run_id`(LP)로 발행본임이 확인될 때만 쓴다. 그것도 안 되면 `services/newsletter/data/published_directories.json`(마지막 검증 발행본의 운용사명·GP 번호·기관 코드, `pin_public_directories.py`로 갱신)을 쓴다. 이 목록은 발행본에 실제로 있는 프로필·기관 화면만 링크하고 사업 링크는 만들지 않는다 | 경고 출력. 고정 목록도 못 읽으면 직전 아카이브 값 유지 | `test_published_directories` |
+| Brief → GP·LP 주소 | 저장된 기사 링크와 화면 아래 LP·GP 버튼은 `GP_PUBLIC_URL`·`LP_PUBLIC_URL`이 있을 때만 화면을 만들 때 새 주소로 바꾼다(`kpef-gp/lp.vercel.app` 원본 주소의 경로 유지). `archive.json` 원본은 바꾸지 않는다 | 설정이 없으면 지금과 똑같다 | `test_published_directories.SiblingAddressTests` |
 | Brief ← LP | 저장소 `data/lp_institutions.csv`(태그), RPC `lp_public_notice_context()`(기관·출자사업 링크) | 태그는 네트워크 의존 없음. 파일이 깨지면 LP 태그만 직전 값 유지. RPC 장애면 LP 기관·출자사업 링크만 직전 아카이브 값을 유지(없으면 이름 태그만) | 같은 테스트, `test_newsletter_profile_links.LinkFailureIsolation` |
 | LP ← GP | 게시 GP 프로필 목록(`gp-<id>.html`, `<h1>`) | 직전 LP 발행에 저장한 `gp_profile_contract`로 링크 유지. 발행 계속 | `test_lp_program_publish.GpProfileContract` |
 | LP ← Brief | 주간 보도 결과 후보(별도 workflow). 게시 아카이브 `archive.json`의 링크(`관련 브리프`, `LP_BRIEF_ARCHIVE_URL`로 켬) | 후보 workflow만 실패. LP 수집·발행과 무관(공개 반영은 사람이 검토한 `data/lp_reported_results.json`). 아카이브 읽기 실패면 직전 발행에 저장한 `brief_context`를 그대로 쓴다 | `test_lp_brief_links.PublisherIsolation` |

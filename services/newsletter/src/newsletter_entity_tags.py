@@ -28,6 +28,15 @@ institution directory (``institution-directory.html``) instead. The directory
 has no official stage dates, so it never yields a program link; program links
 an article already had are kept.
 
+Verified public copies: a public GP or LP page is used only when it proves
+which publication it is: the old apps send ``X-GP-Snapshot-Id`` / ``X-LP-Run``
+headers, static sites put ``snapshot_id`` (GP) or ``run_id`` (LP) in their own
+``/health.json``. When Supabase and both public copies fail, the build uses
+``services/newsletter/data/published_directories.json``, the names, GP numbers
+and institution codes of the last verified publication pinned by
+``pin_public_directories.py``. It links only profiles and institution pages
+that publication actually published.
+
 Failure isolation: each source loads on its own. If one fails, articles keep
 the tags of that kind they had in the previous archive, the other kind is still
 tagged, and the Brief build never stops because of tagging.
@@ -41,7 +50,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from html import unescape
+from html import escape as html_escape, unescape
 from pathlib import Path
 from typing import Callable, Iterable
 from urllib.parse import quote
@@ -107,13 +116,13 @@ def require_full_gp_directory(page_html: str, source: str) -> str:
 
 
 def fetch_gp_directory_html(timeout: int = 30) -> str:
-    """gps.html of the published GP snapshot: REST first, else the public GP app.
+    """gps.html of the published GP snapshot: REST, else the public GP site,
+    else the pinned copy of the last verified publication.
 
     The public page is the same verified snapshot (the GP app serves its last
     published copy when its own read fails), so a REST outage no longer leaves
-    new Brief articles without GP tags. Either copy must hold at least
-    ``GP_DIRECTORY_MIN_CARDS`` cards; a short REST copy falls back to the
-    public page, and a short public copy leaves GP unavailable.
+    new Brief articles without GP tags. Every copy must hold at least
+    ``GP_DIRECTORY_MIN_CARDS`` cards; a short copy falls through to the next.
     """
     try:
         return require_full_gp_directory(_fetch_gp_directory_rest(timeout), "rest")
@@ -122,19 +131,76 @@ def fetch_gp_directory_html(timeout: int = 30) -> str:
             raise  # Local and test builds stay offline.
         try:
             return require_full_gp_directory(fetch_public_gp_directory_html(timeout), "public")
+        except Exception:  # noqa: BLE001 - fall back to the pinned publication
+            pass
+        try:
+            html = require_full_gp_directory(pinned_gp_directory_html(), "pinned")
         except Exception:
             raise rest_error from None
+        print(f"::warning::Brief GP tags use the pinned directory {pinned_directories()['gp']['snapshot_id']} "
+              f"(Supabase and {gp_public_url()} unavailable).", flush=True)
+        return html
+
+
+def public_health_field(base_url: str, field_name: str, timeout: int = 30) -> str:
+    """``field_name`` of a static site's own ``/health.json``; empty when absent."""
+    request = Request(base_url.rstrip("/") + "/health.json", headers={"User-Agent": "kpef-newsletter-tags/1.0"})
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            health = json.loads(response.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return str(health.get(field_name) or "").strip() if isinstance(health, dict) else ""
 
 
 def fetch_public_gp_directory_html(timeout: int = 30) -> str:
+    """The public GP site's gps.html, only when the site names its GP snapshot.
+
+    The old app sends ``X-GP-Snapshot-Id``; a static site carries
+    ``snapshot_id`` in its own ``/health.json``. A page that names no snapshot
+    (for example a copy inside another service's site) is not used.
+    """
     request = Request(gp_public_url() + "/gps.html", headers={"User-Agent": "kpef-newsletter-tags/1.0"})
     with urlopen(request, timeout=timeout) as response:
-        if not response.headers.get("X-GP-Snapshot-Id"):
-            raise LookupError("public_gp_directory_without_snapshot")
+        snapshot = response.headers.get("X-GP-Snapshot-Id")
         html = response.read().decode("utf-8")
+    if not snapshot and not public_health_field(gp_public_url(), "snapshot_id", timeout):
+        raise LookupError("public_gp_directory_without_snapshot")
     if 'class="gp-card"' not in html:
         raise LookupError("public_gp_directory_without_rows")
     return html
+
+
+def pinned_directories(path: Path | None = None) -> dict[str, object]:
+    payload = json.loads((path or PINNED_DIRECTORIES).read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("schema") != PINNED_DIRECTORIES_SCHEMA:
+        raise LookupError("invalid_pinned_directories")
+    return payload
+
+
+def pinned_gp_directory_html(path: Path | None = None) -> str:
+    """The pinned GP directory as ``gp-card`` markup (the GP -> Brief contract)."""
+    pin = pinned_directories(path)["gp"]
+    if not isinstance(pin, dict) or not pin.get("snapshot_id"):
+        raise LookupError("pinned_gp_without_snapshot")
+    cards = []
+    for name, gp_id, active in pin.get("cards") or []:
+        url = f' data-url="gp-{gp_id}.html"' if str(gp_id).isdigit() else ""
+        cards.append(f'<article class="gp-card" data-name="{html_escape(str(name))}"{url}'
+                     f' data-active="{1 if active else 0}">')
+    return "\n".join(cards)
+
+
+def pinned_lp_directory(path: Path | None = None) -> dict[str, object]:
+    """The pinned LP institution directory as a context payload without programs."""
+    pin = pinned_directories(path)["lp"]
+    if not isinstance(pin, dict) or not pin.get("run_id"):
+        raise LookupError("pinned_lp_without_run")
+    institutions = [{"lpCode": str(code), "lpName": str(name)} for code, name in pin.get("institutions") or []]
+    if len(institutions) < LP_DIRECTORY_MIN_ROWS:
+        raise LookupError(f"pinned_lp_directory_too_small:{len(institutions)}")
+    return {"schemaVersion": LP_CONTEXT_VERSION, "source": LP_DIRECTORY_SOURCE, "programs": [],
+            "institutions": institutions}
 
 
 def _fetch_gp_directory_rest(timeout: int = 30) -> str:
@@ -161,6 +227,9 @@ def _fetch_gp_directory_rest(timeout: int = 30) -> str:
 # --- LP public context (LP -> Brief links) ---------------------------------
 
 LP_CONTEXT_VERSION = "lp-public-notice-context-v1"
+
+PINNED_DIRECTORIES = REPO_ROOT / "services" / "newsletter" / "data" / "published_directories.json"
+PINNED_DIRECTORIES_SCHEMA = "kpef-brief-published-directories-v1"
 
 
 def public_base_url(name: str, default: str) -> str:
@@ -222,14 +291,16 @@ def parse_lp_directory(page_html: str) -> dict[str, object]:
 def fetch_public_lp_directory(base_url: str | None = None, timeout: int = 30) -> dict[str, object]:
     url = (base_url or lp_public_url()).rstrip("/") + "/institution-directory.html"
     with urlopen(Request(url, headers={"User-Agent": "kpef-newsletter-tags/1.0"}), timeout=timeout) as response:
-        if not response.headers.get("X-LP-Run"):
-            raise LookupError("public_lp_directory_without_run")
+        run = response.headers.get("X-LP-Run")
         html = response.read().decode("utf-8")
+    if not run and not public_health_field(base_url or lp_public_url(), "run_id", timeout):
+        raise LookupError("public_lp_directory_without_run")
     return parse_lp_directory(html)
 
 
 def fetch_lp_link_context(timeout: int = 30) -> dict[str, object]:
-    """The published LP context, else the institution pages of the public LP app."""
+    """The published LP context, else the institution pages of the public LP
+    site, else those of the pinned last verified publication."""
     try:
         return fetch_lp_public_context(timeout)
     except Exception as rest_error:  # noqa: BLE001 - fall back to the public page
@@ -237,8 +308,15 @@ def fetch_lp_link_context(timeout: int = 30) -> dict[str, object]:
             raise  # Local and test builds stay offline.
         try:
             return fetch_public_lp_directory(timeout=timeout)
+        except Exception:  # noqa: BLE001 - fall back to the pinned publication
+            pass
+        try:
+            payload = pinned_lp_directory()
         except Exception:
             raise rest_error from None
+        print(f"::warning::Brief LP links use the pinned directory {pinned_directories()['lp']['run_id']} "
+              f"(Supabase and {lp_public_url()} unavailable).", flush=True)
+        return payload
 
 
 # Stage families an article and an official program stage can share.

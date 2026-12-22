@@ -24,6 +24,9 @@ def directory(cards: int) -> str:
 
 PAGE = directory(712)  # the published 2025Q4 snapshot size
 
+# Tests below that expect "no verified copy" also switch off the pinned list.
+NO_PIN = mock.patch.object(tags, "pinned_gp_directory_html", side_effect=LookupError("no_pin"))
+
 
 class Response:
     def __init__(self, body: str, headers: dict[str, str]):
@@ -47,7 +50,7 @@ class GpDirectoryFallbackTests(unittest.TestCase):
         self.assertTrue(opened.call_args[0][0].full_url.endswith("/gps.html"))
 
     def test_a_page_that_is_not_a_published_snapshot_keeps_the_rest_error(self) -> None:
-        with mock.patch.object(tags, "_fetch_gp_directory_rest", side_effect=OSError("HTTP 402")), \
+        with NO_PIN, mock.patch.object(tags, "_fetch_gp_directory_rest", side_effect=OSError("HTTP 402")), \
              mock.patch.object(tags, "urlopen", return_value=Response(PAGE, {})):
             with self.assertRaisesRegex(OSError, "402"):
                 tags.fetch_gp_directory_html()
@@ -85,7 +88,7 @@ class GpDirectoryFallbackTests(unittest.TestCase):
         for cards, usable in ((712, True), (300, False), (0, False)):
             with self.subTest(cards=cards):
                 page = directory(cards)
-                with mock.patch.object(tags, "_fetch_gp_directory_rest", side_effect=OSError("HTTP 402")), \
+                with NO_PIN, mock.patch.object(tags, "_fetch_gp_directory_rest", side_effect=OSError("HTTP 402")), \
                      mock.patch.object(tags, "urlopen", return_value=Response(page, {"X-GP-Snapshot-Id": "fss-x"})):
                     catalog = tags.load_catalog(fetch_lp_context=lambda: {})
                 self.assertEqual(catalog.available("GP"), usable)
@@ -98,7 +101,7 @@ class GpDirectoryFallbackTests(unittest.TestCase):
             self.assertEqual(tags.fetch_gp_directory_html(), PAGE)
 
     def test_short_rest_and_short_public_keep_previous_tags(self) -> None:
-        with mock.patch.object(tags, "_fetch_gp_directory_rest", return_value=directory(300)), \
+        with NO_PIN, mock.patch.object(tags, "_fetch_gp_directory_rest", return_value=directory(300)), \
              mock.patch.object(tags, "urlopen", return_value=Response(directory(0), {"X-GP-Snapshot-Id": "fss-x"})):
             catalog = tags.load_catalog(fetch_lp_context=lambda: {})
         self.assertEqual(catalog.status["GP"], "unavailable:rest_gp_directory_too_small:300")

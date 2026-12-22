@@ -10,6 +10,7 @@ Vercel-only template or stylesheet.
 from __future__ import annotations
 
 import json
+import os
 import struct
 import zlib
 from datetime import date
@@ -60,6 +61,53 @@ def weekday_label(report_date: str) -> str:
 
 DEFAULT_PUBLIC_MIRROR_URL = "https://pkkong.github.io/kpef-newsletter"
 
+# Where LP and GP pages lived before GP_PUBLIC_URL / LP_PUBLIC_URL existed.
+# Archived article links keep these origins; the page rewrites them only when
+# the matching variable names a new address, so the stored archive stays as it
+# was published.
+SIBLING_DEFAULT_ORIGINS = {"GP": "https://kpef-gp.vercel.app", "LP": "https://kpef-lp.vercel.app"}
+SIBLING_LINK_FIELDS = {"gpProfileLinks": "GP", "lpProfileLinks": "LP", "programLinks": "LP"}
+
+
+def sibling_public_url(kind: str) -> str:
+    """The configured GP or LP address, or "" to keep the stored links as they are."""
+    return str(os.environ.get(f"{kind}_PUBLIC_URL") or "").strip().rstrip("/")
+
+
+def rebase_sibling_links(archive_entries: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Archive entries whose GP/LP links point at the configured addresses.
+
+    Only links on the old default origin change (path kept); the input is not
+    modified, and without GP_PUBLIC_URL / LP_PUBLIC_URL it is returned as is.
+    """
+    bases = {kind: sibling_public_url(kind) for kind in SIBLING_DEFAULT_ORIGINS}
+    if not any(bases.values()):
+        return archive_entries
+
+    def rebase(link: object, kind: str) -> object:
+        url = link.get("url") if isinstance(link, dict) else None
+        origin = SIBLING_DEFAULT_ORIGINS[kind]
+        if not bases[kind] or not isinstance(url, str) or not (url == origin or url.startswith(origin + "/")):
+            return link
+        return {**link, "url": bases[kind] + url[len(origin):]}
+
+    rebased = []
+    for entry in archive_entries:
+        articles = entry.get("articles") if isinstance(entry, dict) else None
+        if not isinstance(articles, list):
+            rebased.append(entry)
+            continue
+        next_articles = []
+        for article in articles:
+            if isinstance(article, dict):
+                article = dict(article)
+                for key, kind in SIBLING_LINK_FIELDS.items():
+                    if isinstance(article.get(key), list):
+                        article[key] = [rebase(link, kind) for link in article[key]]
+            next_articles.append(article)
+        rebased.append({**entry, "articles": next_articles})
+    return rebased
+
 
 def render_app(
     report_date: str,
@@ -81,7 +129,7 @@ def render_app(
             "articles": list(articles),
         }
     ]
-    payload = json.dumps(archive_entries, ensure_ascii=False).replace("</", "<\\/")
+    payload = json.dumps(rebase_sibling_links(archive_entries), ensure_ascii=False).replace("</", "<\\/")
     lp_payload = json.dumps(lp_monitor or [], ensure_ascii=False).replace("</", "<\\/")
     visible_date = display_date(report_date)
     option_rows: list[str] = []
@@ -111,9 +159,11 @@ def render_app(
     def service_href(path: str) -> str:
         return f"{base_url}/{path}" if base_url else path
 
-    lp_default = "https://kpef-lp.vercel.app/" if newsletter_only else service_href("lp-notices.html")
+    lp_base = sibling_public_url("LP") or SIBLING_DEFAULT_ORIGINS["LP"]
+    gp_base = sibling_public_url("GP") or SIBLING_DEFAULT_ORIGINS["GP"]
+    lp_default = f"{lp_base}/" if newsletter_only else service_href("lp-notices.html")
     lp_notices_href = html_escape(lp_url if lp_url is not None else lp_default)
-    gp_default = "https://kpef-gp.vercel.app/gps.html" if newsletter_only else service_href("gps.html")
+    gp_default = f"{gp_base}/gps.html" if newsletter_only else service_href("gps.html")
     gp_href = html_escape(gp_url if gp_url is not None else gp_default)
     lp_db_link = "" if newsletter_only else f'<a href="{lp_notices_href}">LP 목록</a>'
     bottom_db_link = f"""      <a href="{lp_notices_href}">

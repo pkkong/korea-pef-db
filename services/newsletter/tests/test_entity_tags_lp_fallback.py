@@ -62,6 +62,7 @@ class LpDirectoryFallbackTests(unittest.TestCase):
         short = page(dict(list(PUBLISHED.items())[:3]))
         for response in (Response(page(PUBLISHED), {}), Response(short, {"X-LP-Run": "r"})):
             with mock.patch.object(tags, "fetch_lp_public_context", side_effect=OSError("HTTP 402")), \
+                 mock.patch.object(tags, "pinned_lp_directory", side_effect=LookupError("no_pin")), \
                  mock.patch.object(tags, "urlopen", return_value=response):
                 with self.assertRaisesRegex(OSError, "402"):
                     tags.fetch_lp_link_context()
