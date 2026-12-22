@@ -99,5 +99,11 @@ class CollectionWorkflow(unittest.TestCase):
         self.assertIn("steps.lp_publication_verify.outcome == 'success'", self.text)
 
 
+    def test_source_outages_are_reported_even_when_the_screen_check_fails(self):
+        outages = self.step('Report official source outages')
+        self.assertIn('if: ${{ !cancelled() }}', outages)
+        self.assertLess(self.text.index('Verify published page'), self.text.index('Report official source outages'))
+
+
 if __name__ == '__main__':
     unittest.main()

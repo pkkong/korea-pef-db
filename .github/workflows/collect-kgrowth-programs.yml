@@ -381,6 +381,9 @@ jobs:
           python3 services/lp/src/build_lp_collection_health.py --growth /tmp/kgrowth-collection.json --priority /tmp/lp-priority-collection.json --institution /tmp/lp-institution-collection.json --shared /tmp/lp-shared-collection.json --publication /tmp/kgrowth-publication.json --publication-verified "$LP_PUBLICATION_VERIFIED" --output /tmp/lp-collection-health.json --markdown /tmp/lp-collection-health.md
           cat /tmp/lp-collection-health.md >> "$GITHUB_STEP_SUMMARY"
       - name: Report official source outages
+        # Runs even when the screen check failed (12/21: the Vercel 402 skipped this step),
+        # so a source that could not be read is reported as such, never as 'no new notice'.
+        if: ${{ !cancelled() }}
         run: |
           python3 - <<'PY'
           import json
