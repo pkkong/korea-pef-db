@@ -470,6 +470,10 @@ jobs:
             -f report_date="${{ steps.date.outputs.report_date }}"
           echo "Dispatched Sync newsletter Supabase read model for ${{ steps.date.outputs.report_date }}"
 
+      # While the host has the Vercel app switched off (HTTP 402 DEPLOYMENT_DISABLED),
+      # readers only reach the GitHub Pages mirror. That case is skipped with a
+      # warning, and only after "Verify public newsletter" matched the built date
+      # and article count; any other app error still fails.
       - name: Verify official brief while canonical sync is pending
         if: ${{ always() && steps.publish_public.outcome == 'success' && env.NEWSLETTER_CANONICAL_STATUS == 'pending' }}
         run: |
@@ -477,4 +481,5 @@ jobs:
             --report-date "${{ steps.date.outputs.report_date }}" \
             --app-url https://kpef-newsletter.vercel.app \
             --mirror-url "${NEWSLETTER_PUBLIC_URL}" \
-            --allow-archive-fallback
+            --allow-archive-fallback \
+            ${{ steps.verify_public.outcome == 'success' && '--skip-if-app-disabled' || '' }}

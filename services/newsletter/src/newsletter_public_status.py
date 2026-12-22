@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse, urlunparse
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
@@ -33,6 +34,22 @@ NEWSLETTER_REQUIRED_FILES = {
 }
 NEWSLETTER_ONLY_ZERO_HEALTH_KEYS = ("lp_monitor_count", "gp_count", "gp_profile_page_count")
 WATCHDOG_APP_FRESH_DATA_SOURCES = {"supabase", "archive_fallback"}
+
+
+class AppDisabledError(RuntimeError):
+    """The hosting provider has switched the app's deployment off (not a data problem)."""
+
+
+def is_app_disabled(exc: BaseException) -> bool:
+    """Vercel's answer for a deployment it disabled: HTTP 402 with x-vercel-error DEPLOYMENT_DISABLED.
+
+    Only this exact signal counts; any other error, a wrong date or a wrong
+    article count still fails the check.
+    """
+    if not isinstance(exc, HTTPError) or exc.code != 402:
+        return False
+    headers = exc.headers or {}
+    return str(headers.get("x-vercel-error") or "").strip().upper() == "DEPLOYMENT_DISABLED"
 
 
 def _clean_base_url(value: str) -> str:
@@ -403,8 +420,16 @@ def verify_vercel_app(
     deadline_seconds: int = 180,
     poll_seconds: int = 10,
     allow_archive_fallback: bool = False,
+    skip_if_app_disabled: bool = False,
     fetcher: JsonFetcher = fetch_json_url,
 ) -> dict[str, Any]:
+    """The app serves ``report_date`` with the verified mirror's article count.
+
+    The mirror itself is always checked first (date and article count). With
+    ``skip_if_app_disabled`` a deployment the host has switched off is reported
+    and skipped instead of failing, because then readers cannot reach the app
+    at all and only the mirror serves the issue.
+    """
     sync_source = syncable_public_archive_snapshot(
         requested_report_date=report_date,
         mirror_url=mirror_url,
@@ -457,6 +482,17 @@ def verify_vercel_app(
         except Exception as exc:  # noqa: BLE001 - status loop reports the last failure.
             last_error = str(exc)
             print(f"supabase_recovery_verify_wait={last_error}")
+            if is_app_disabled(exc):
+                # A disabled deployment does not come back within this wait.
+                if skip_if_app_disabled:
+                    return {
+                        "report_date": report_date,
+                        "article_count": expected_article_count,
+                        "archive_count": int(sync_source["archive_count"]),
+                        "source": sync_source["source"],
+                        "app_source": "disabled",
+                    }
+                raise AppDisabledError(f"Vercel verification failed: app deployment disabled ({last_error})") from exc
             if time.time() > deadline:
                 raise RuntimeError(f"Vercel verification failed: {last_error}") from exc
             time.sleep(poll_seconds)
@@ -605,6 +641,11 @@ def main() -> int:
     vercel_parser.add_argument("--deadline-seconds", type=int, default=180)
     vercel_parser.add_argument("--poll-seconds", type=int, default=10)
     vercel_parser.add_argument("--allow-archive-fallback", action="store_true")
+    vercel_parser.add_argument(
+        "--skip-if-app-disabled",
+        action="store_true",
+        help="report and skip a deployment the host disabled (HTTP 402 DEPLOYMENT_DISABLED); the mirror is still checked",
+    )
 
     watchdog_parser = subparsers.add_parser("watchdog-freshness")
     watchdog_parser.add_argument("--report-date", required=True)
@@ -667,7 +708,14 @@ def main() -> int:
                 deadline_seconds=args.deadline_seconds,
                 poll_seconds=args.poll_seconds,
                 allow_archive_fallback=args.allow_archive_fallback,
+                skip_if_app_disabled=args.skip_if_app_disabled,
             )
+            if payload["app_source"] == "disabled":
+                print(
+                    "::warning::Vercel newsletter app is disabled by the host (HTTP 402 DEPLOYMENT_DISABLED); "
+                    f"only the public mirror serves {payload['report_date']} "
+                    f"({payload['article_count']} articles, verified from {payload['source']})."
+                )
             print(
                 "supabase_recovery_verify_status=ok "
                 f"source={payload['source']} "
