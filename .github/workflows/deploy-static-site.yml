@@ -11,7 +11,7 @@ on:
         options: [newsletter, lp, gp]
         required: true
       allow_older:
-        description: 'Put back an older copy, or replace a non-static site at the address (by hand only)'
+        description: 'By hand only: upload even if the address shows an older copy, a non-static site, or answers other than 200 (e.g. a new Pages project). Never over another service.'
         type: boolean
         default: false
   # A caller cannot put back an older copy: allow_older exists only for a person running it by hand.

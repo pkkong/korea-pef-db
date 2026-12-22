@@ -144,7 +144,6 @@ class FreshnessTests(unittest.TestCase):
 
     def test_older_copy_is_refused_and_newer_or_same_is_allowed(self):
         for new, live in ((self.brief, {**self.brief, "report_date": "2026-12-23"}),
-                          (self.brief, {**self.brief, "article_count": 27}),
                           (self.lp, {**self.lp, "published_at": "2026-12-21T15:17:31+00:00"}),
                           (self.gp, {**self.gp, "reporting_period": "2026Q1", "published_at": "2026-01-01T00:00:00+00:00"})):
             with self.assertRaisesRegex(static.ExportError, "older", msg=new["service"]):
@@ -154,6 +153,28 @@ class FreshnessTests(unittest.TestCase):
         self.assertEqual("same", static.compare_with_live(self.lp, "https://x.example", get=answer(200, self.lp)))
         newer = {**self.lp, "published_at": "2026-12-21T16:00:00+09:00"}  # 07:00 UTC, after 06:17 UTC
         self.assertEqual("newer", static.compare_with_live(newer, "https://x.example", get=answer(200, self.lp)))
+
+    def test_brief_compares_only_the_date(self):
+        # Removing a same-day duplicate article is a normal update, not an older copy.
+        fewer = {**self.brief, "article_count": 25}
+        self.assertEqual("same", static.compare_with_live(fewer, "https://x.example", get=answer(200, self.brief)))
+        self.assertEqual("same", static.compare_with_live({**self.brief, "issue_count": 29}, "https://x.example",
+                                                          get=answer(200, self.brief)))
+
+    def test_a_person_may_upload_over_a_site_that_answers_oddly(self):
+        # A Pages project with nothing uploaded yet may answer 522 or similar.
+        for status in (522, 500, 403):
+            self.assertEqual("unconfirmed allowed", static.compare_with_live(
+                self.lp, "https://x.example", allow_older=True, get=answer(status)))
+        # Another service answering is never overwritten, even by hand.
+        with self.assertRaisesRegex(static.ExportError, "belongs to"):
+            static.compare_with_live(self.lp, "https://x.example", allow_older=True, get=answer(200, self.gp))
+
+    def test_a_caller_cannot_turn_on_the_manual_allowance(self):
+        flow = (Path(static.ROOT) / ".github/workflows/deploy-static-site.yml").read_text(encoding="utf-8")
+        called = flow[flow.index("  workflow_call:"):flow.index("permissions:")]
+        self.assertNotIn("allow_older", called)
+        self.assertIn("ALLOW_OLDER: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_older == true }}", flow)
 
     def test_only_a_clear_absence_counts_as_the_first_upload(self):
         self.assertEqual("first", static.compare_with_live(self.lp, "https://x.example", get=answer(404)))

@@ -9,7 +9,9 @@ With ``--deploy`` the export is meant for the public host and stops unless
   link to the paused ``kpef-*.vercel.app`` hosts is left in a file;
 - the copy is not older than the one the new address serves now (``/health.json``). Only a
   plain 404, or a host name that does not exist yet, counts as the first upload; any other
-  answer stops. ``--allow-older`` is the manual way to put an older copy back.
+  answer stops. ``--allow-older`` (by hand only) puts an older copy back, and also uploads
+  over an address that answers something other than 200, such as a Pages project with
+  nothing uploaded yet. A 200 from another service stops even then.
 """
 from __future__ import annotations
 
@@ -273,13 +275,14 @@ def _moment(value) -> datetime:
 
 
 def freshness(health: dict) -> tuple:
-    """What makes one copy newer than another: Brief by date and count, LP by publication
+    """What makes one copy newer than another: Brief by date only (dropping a same-day
+    duplicate is normal; the caller matches counts with the public copy), LP by publication
     time (its run id has no order), GP by period and publication time."""
     service = health.get("service")
     if service == "newsletter":
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(health.get("report_date"))):
             raise ValueError("report_date")
-        return health["report_date"], int(health["article_count"]), int(health["issue_count"])
+        return (health["report_date"],)
     if service == "lp":
         return (_moment(health["published_at"]),)
     if service == "gp":
@@ -295,7 +298,9 @@ def compare_with_live(new: dict, base_url: str, *, allow_older: bool = False, ge
     if status in (None, 404):
         return "first"
     if status != 200:
-        raise ExportError(f"{url} answered {status}; not treated as a first upload")
+        if allow_older:
+            return "unconfirmed allowed"
+        raise ExportError(f"{url} answered {status}; not treated as a first upload (by hand: allow older)")
     try:
         live = json.loads(body)
         if not isinstance(live, dict):
