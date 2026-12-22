@@ -22,11 +22,13 @@ import re
 import shutil
 import socket
 import sys
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -73,9 +75,9 @@ def _brief(archive_path: Path):
     # The first issue is the front page; a newer one further down would hide behind it.
     if max(str(issue.get("reportDate") or "") for issue in archive) != archive[0].get("reportDate"):
         raise ExportError("Brief archive is not newest first")
-    web.load_archive = lambda force_refresh=False: (archive, "static_export")
+    swaps = [(web, "load_archive", lambda force_refresh=False: (archive, "static_export"))]
     moves = _brief_moves(web.service_url("gp").rstrip("/"), web.service_url("lp").rstrip("/"))
-    return web.app, {"index.html": "/", "archive.json": "/archive.json", **{n: "/" + n for n in SHARED + ICONS}}, moves, {
+    return web.app, {"index.html": "/", "archive.json": "/archive.json", **{n: "/" + n for n in SHARED + ICONS}}, moves, swaps, {
         "report_date": archive[0]["reportDate"], "issue_count": len(archive), "article_count": len(archive[0]["articles"])}
 
 
@@ -89,9 +91,9 @@ def _lp():
 
     def packaged_only(filename):
         raise OSError("static export reads the packaged copy only")
-    web.fetch_lp_program_page = packaged_only
+    swaps = [(web, "fetch_lp_program_page", packaged_only)]
     pages = {name: "/" + name for name in snapshot["pages"] if name != "review.html"}
-    return web.app, {**pages, "robots.txt": "/robots.txt", **{n: "/" + n for n in SHARED}}, LP_MOVES, {
+    return web.app, {**pages, "robots.txt": "/robots.txt", **{n: "/" + n for n in SHARED}}, LP_MOVES, swaps, {
         "run_id": snapshot["run_id"], "published_at": snapshot["published_at"], "page_count": len(pages)}
 
 
@@ -106,7 +108,7 @@ def _gp():
 
     def packaged_only(*_args):
         raise OSError("static export reads the packaged copy only")
-    web.fetch_active_snapshot = web.fetch_active_gp_page = packaged_only
+    swaps = [(web, "fetch_active_snapshot", packaged_only), (web, "fetch_active_gp_page", packaged_only)]
     pages = {name: "/" + name for name in snapshot["pages"]}
     if "funds.html" not in pages:
         # The fund directory comes from a separate file built for this exact publication.
@@ -119,7 +121,7 @@ def _gp():
             raise ExportError(f"GP fund directory file does not match the published GP copy: {error}") from None
         pages["funds.html"] = "/funds.html"
     pages["index.html"] = "/"
-    return web.app, {**pages, DATAPACK[1:]: DATAPACK, **{n: "/" + n for n in SHARED + ICONS}}, GP_MOVES, {
+    return web.app, {**pages, DATAPACK[1:]: DATAPACK, **{n: "/" + n for n in SHARED + ICONS}}, GP_MOVES, swaps, {
         "snapshot_id": snapshot["snapshot_id"], "reporting_period": snapshot["reporting_period"],
         "published_at": snapshot["published_at"], "page_count": len(pages)}
 
@@ -331,17 +333,22 @@ def export(service: str, out: Path, archive: Path | None = None, *, deploy: bool
     urls = check_addresses() if deploy else {}
     if out.exists():
         shutil.rmtree(out)
-    app, files, moved, identity = _brief(archive) if service == "newsletter" else _lp() if service == "lp" else _gp()
-    client = app.test_client()
-    for name, address in files.items():
-        answer = client.get(address)
-        if answer.status_code != 200 or not answer.data:
-            raise ExportError(f"{address} answered {answer.status_code}")
-        if len(answer.data) > MAX_FILE:
-            raise ExportError(f"{name} is larger than the host accepts")
-        target = out / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(current_addresses(answer.data) if name.endswith((".html", ".json", ".js")) else answer.data)
+    app, files, moved, swaps, identity = _brief(archive) if service == "newsletter" else _lp() if service == "lp" else _gp()
+    # The app reads only the given copy while files are written; its own readers come back
+    # afterwards, whether the export succeeds or not, so the module is left as it was.
+    with ExitStack() as stack:
+        for module, name, value in swaps:
+            stack.enter_context(patch.object(module, name, value))
+        client = app.test_client()
+        for name, address in files.items():
+            answer = client.get(address)
+            if answer.status_code != 200 or not answer.data:
+                raise ExportError(f"{address} answered {answer.status_code}")
+            if len(answer.data) > MAX_FILE:
+                raise ExportError(f"{name} is larger than the host accepts")
+            target = out / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(current_addresses(answer.data) if name.endswith((".html", ".json", ".js")) else answer.data)
     lost = missing_links(out)
     if lost:
         raise ExportError(f"Links without a page: {dict(list(lost.items())[:5])}")

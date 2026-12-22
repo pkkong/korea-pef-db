@@ -85,7 +85,7 @@ class FundDirectoryTests(unittest.TestCase):
     def test_a_publication_with_its_own_fund_page_needs_no_file(self):
         own = {**self.snapshot, "pages": {"gps.html": "", "funds.html": ""}}
         with tempfile.TemporaryDirectory() as folder:
-            _app, files, _moves, _identity = self.gp_files(Path(folder, "none"), own)
+            _app, files, _moves, _swaps, _identity = self.gp_files(Path(folder, "none"), own)
         self.assertEqual("/funds.html", files["funds.html"])
 
 
@@ -203,11 +203,39 @@ class FreshnessTests(unittest.TestCase):
         from services.lp.web import app as web
         snapshot = {"run_id": "r", "published_at": "2026-12-21T06:17:31+00:00", "pages": {"index.html": "<html></html>"}}
         with patch.object(web, "load_last_good", return_value=snapshot):
-            _app, _files, _moves, identity = static._lp()
+            _app, _files, _moves, _swaps, identity = static._lp()
         self.assertEqual("2026-12-21T06:17:31+00:00", identity["published_at"])
         with patch.object(web, "load_last_good", return_value={**snapshot, "published_at": None}), \
                 self.assertRaisesRegex(static.ExportError, "publication time"):
             static._lp()
+
+
+class ReaderRestoreTests(unittest.TestCase):
+    """Rejected: the export replaced each app's readers for good, so later tests in the same
+    process (services.gp.tests.test_gp_last_good) read nothing live."""
+
+    def readers(self):
+        from services.gp.web import app as gp
+        from services.lp.web import app as lp
+        from services.newsletter.web import app as brief
+        return [brief.load_archive, lp.fetch_lp_program_page, gp.fetch_active_snapshot, gp.fetch_active_gp_page]
+
+    def test_readers_come_back_after_success_and_failure(self):
+        from services.gp.web import app as gp
+        from services.lp.web import app as lp
+        before = self.readers()
+        with tempfile.TemporaryDirectory() as folder:
+            brief_export(folder, [issue()])
+            self.assertEqual(before, self.readers())
+            snapshot = {"run_id": "r", "published_at": "2026-12-21T06:17:31+00:00", "pages": {"index.html": "<html></html>"}}
+            with patch.object(lp, "load_last_good", return_value=snapshot), self.assertRaises(Exception):
+                static.export("lp", Path(folder, "lp"))
+            self.assertEqual(before, self.readers())
+            own = {"snapshot_id": "s", "reporting_period": "2025Q4", "published_at": "2026-11-13T07:26:28+00:00",
+                   "pages": {"gps.html": "", "funds.html": ""}}
+            with patch.object(gp, "load_last_good", return_value=own), self.assertRaises(Exception):
+                static.export("gp", Path(folder, "gp"))
+            self.assertEqual(before, self.readers())
 
 
 class DeployAddressTests(unittest.TestCase):
