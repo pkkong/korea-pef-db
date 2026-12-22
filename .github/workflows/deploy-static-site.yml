@@ -1,6 +1,8 @@
 name: Deploy static public site
 
-# Manual only. Publishes plain files to Cloudflare Pages; it never writes service data.
+# Manual, or called by another workflow. Publishes plain files to Cloudflare Pages; it never
+# writes service data. The export stops (scripts/export_static_site.py --deploy) unless all
+# three new addresses are set and the copy is not older than the one the address serves now.
 on:
   workflow_dispatch:
     inputs:
@@ -8,10 +10,32 @@ on:
         type: choice
         options: [newsletter, lp, gp]
         required: true
+      allow_older:
+        description: 'Put back an older copy, or replace a non-static site at the address (by hand only)'
+        type: boolean
+        default: false
+  # A caller cannot put back an older copy: allow_older exists only for a person running it by hand.
+  workflow_call:
+    inputs:
+      service:
+        type: string
+        required: true
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+      CLOUDFLARE_ACCOUNT_ID:
+        required: true
+      LP_SUPABASE_DB_URL:
+        required: false
+      GP_SUPABASE_DB_URL:
+        required: false
+      SUPABASE_DB_URL:
+        required: false
 
 permissions:
   contents: read
 
+# One queue per service for both triggers, so two uploads of the same site never overlap.
 concurrency:
   group: static-site-${{ inputs.service }}
   cancel-in-progress: false
@@ -26,6 +50,9 @@ jobs:
       LP_PUBLIC_URL: ${{ vars.STATIC_LP_URL }}
       GP_PUBLIC_URL: ${{ vars.STATIC_GP_URL }}
       SERVICE: ${{ inputs.service }}
+      ALLOW_OLDER: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_older == true }}
+      # Exact version (npm registry, released 2026-12-16; node >=22.19). Change it on purpose.
+      WRANGLER_VERSION: 4.175.0
     steps:
       - uses: actions/checkout@v6
         with:
@@ -36,8 +63,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Require the three public addresses
-        run: test -n "$NEWSLETTER_PUBLIC_URL" && test -n "$LP_PUBLIC_URL" && test -n "$GP_PUBLIC_URL"
+      - name: Check the service and the three new addresses
+        run: |
+          case "$SERVICE" in newsletter|lp|gp) ;; *) echo "::error::Unknown service $SERVICE"; exit 1 ;; esac
+          python3 -c 'from scripts.export_static_site import check_addresses; print(check_addresses())'
       - run: python3 -m pip install --quiet -r "services/$SERVICE/web/requirements.txt" 'psycopg[binary]==3.2.10'
       - name: Read the verified LP copy
         if: inputs.service == 'lp'
@@ -48,24 +77,30 @@ jobs:
         if: inputs.service == 'gp'
         env:
           SUPABASE_DB_URL: ${{ secrets.GP_SUPABASE_DB_URL || secrets.SUPABASE_DB_URL }}
+        # No '|| echo' on the alias merge here. The Vercel deploy goes on after a failed merge on
+        # purpose: its fund page is opt-in and the rest of the app must still ship. Without the
+        # merge the page lists funds under unmerged manager names and still passes its own checks
+        # (2026-12-22: page sha 58485578 instead of d4913f1e), and a static upload has no later
+        # check to catch that, so it stops here.
         run: |
           python3 -m services.gp.src.export_gp_last_good --output services/gp/web/last_good/gp-public-last-good.json.gz
           work="$RUNNER_TEMP/fss"; mkdir -p "$work/exports"
           python3 scripts/check_fss_raw_sources.py --db "$work/private_equity.db" --no-db-check
           python3 scripts/ingest_fss_pef.py --db "$work/private_equity.db" rebuild
-          python3 scripts/apply_gp_alias_merges.py --db "$work/private_equity.db" --rules data/gp_alias_merge_rules.csv || echo "::warning::GP alias merge needs review."
+          python3 scripts/apply_gp_alias_merges.py --db "$work/private_equity.db" --rules data/gp_alias_merge_rules.csv
           python3 scripts/build_fund_master.py --db "$work/private_equity.db" --out "$work/exports"
           python3 services/gp/src/build_gp_fund_supplement.py --db "$work/private_equity.db" --date "$(TZ=Asia/Seoul date +%F)"
-      - name: Export plain files
+      - name: Export plain files and compare with the live copy
         env:
           SERVICE_RELEASE: ${{ github.sha }}
         run: |
           if [ "$SERVICE" = newsletter ]; then
             curl --fail --silent --show-error --location --output "$RUNNER_TEMP/archive.json" https://pkkong.github.io/kpef-newsletter/archive.json
           fi
-          python3 scripts/export_static_site.py --service "$SERVICE" --archive "$RUNNER_TEMP/archive.json" --out "$RUNNER_TEMP/site"
+          older=""; if [ "$ALLOW_OLDER" = true ]; then older="--allow-older"; fi
+          python3 scripts/export_static_site.py --service "$SERVICE" --archive "$RUNNER_TEMP/archive.json" --out "$RUNNER_TEMP/site" --deploy $older
       - name: Upload to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/site" --project-name "kpef-$SERVICE" --branch main
+        run: npx --yes "wrangler@$WRANGLER_VERSION" pages deploy "$RUNNER_TEMP/site" --project-name "kpef-$SERVICE" --branch main
