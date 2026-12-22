@@ -667,6 +667,7 @@ def watchdog_freshness(
     mirror_status = "missing"
     sync_source_status = "missing"
     app_status = "missing"
+    reference_archive: Any = None  # the fresh public copy, to compare the new address with
 
     try:
         mirror = mirror_snapshot(
@@ -678,6 +679,7 @@ def watchdog_freshness(
         mirror_fresh = bool(mirror["fresh"])
         mirror_status = f"{mirror['report_date'] or 'missing'}/{mirror['article_count']}/{mirror['archive_count']}"
         if mirror_fresh:
+            reference_archive = mirror["archive"]
             sync_source_fresh = True
             sync_source_status = f"pages_mirror/{mirror_status}"
     except (OSError, json.JSONDecodeError, ValueError, TimeoutError) as exc:
@@ -692,6 +694,7 @@ def watchdog_freshness(
                 fetcher=fetcher,
             )
             sync_source_fresh = True
+            reference_archive = sync_source["archive"]
             sync_source_status = (
                 f"{sync_source['source']}/{sync_source['report_date']}/"
                 f"{sync_source['article_count']}/{sync_source['archive_count']}"
@@ -701,10 +704,23 @@ def watchdog_freshness(
 
     app_disabled = False
     if _clean_base_url(static_url):
+        # Same date but other articles or tags (an upload of an older same-day copy) is stale too.
+        # Without a readable fresh public copy there is nothing to compare with: that is reported,
+        # never taken as a difference (the mirror side is handled by the publish dispatch).
+        static_compare = "not_compared"
         try:
             live = static_site_snapshot(static_url, label="watchdog", key=report_date, fetcher=fetcher)
             app_fresh = live["report_date"] == report_date and live["article_count"] > 0
-            app_status = f"static:{live['report_date'] or 'missing'}/{live['article_count']}"
+            if app_fresh and reference_archive is None:
+                static_compare = "unavailable"
+            elif app_fresh:
+                try:
+                    same = archive_signature(live["archive"]) == archive_signature(reference_archive)
+                except ValueError:
+                    same = False  # the new address serves no readable archive
+                static_compare = "same" if same else "differs"
+                app_fresh = same
+            app_status = f"static:{live['report_date'] or 'missing'}/{live['article_count']}/{static_compare}"
         except (OSError, json.JSONDecodeError, ValueError, TimeoutError, RuntimeError) as exc:
             app_status = f"static:error:{exc}"
         stale = not (sync_source_fresh and app_fresh)
@@ -715,6 +731,7 @@ def watchdog_freshness(
             "app_fresh": app_fresh,
             "app_disabled": False,
             "static": True,
+            "static_compare": static_compare,
             "reason": (f"expected={report_date} mirror={mirror_status} sync_source={sync_source_status} "
                        f"app={app_status} stale={'true' if stale else 'false'}"),
         }

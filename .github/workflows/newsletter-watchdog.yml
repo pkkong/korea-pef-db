@@ -197,7 +197,13 @@ jobs:
         run: |
           echo "::warning::Vercel newsletter app is switched off by the host; only the mirror serves the issue. No Supabase sync dispatched: ${{ steps.freshness.outputs.reason }}"
 
-      # The new Brief address is behind the fresh mirror: upload the mirror's archive again
+      - name: Report the new Brief address unchecked
+        if: steps.freshness.outputs.static_compare == 'unavailable'
+        run: |
+          echo "::warning::The public copy could not be read, so the new Brief address was not compared with it and no upload was dispatched: ${{ steps.freshness.outputs.reason }}"
+
+      # The new Brief address is behind the fresh mirror, or serves the same date with other
+      # articles or tags (e.g. an older same-day copy uploaded): upload the mirror's archive again
       # (deploy-static-site.yml refuses an older copy). Only with STATIC_BRIEF_AUTO_DEPLOY.
       - name: Dispatch new Brief address upload if only it is stale
         if: steps.freshness.outputs.stale == 'true' && steps.freshness.outputs.sync_source_fresh == 'true' && steps.freshness.outputs.app_fresh != 'true' && steps.freshness.outputs.static == 'true'

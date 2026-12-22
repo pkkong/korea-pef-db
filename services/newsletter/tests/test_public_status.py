@@ -437,6 +437,45 @@ def test_watchdog_reads_only_the_new_address_once_set() -> None:
     assert behind["stale"] is True and behind["sync_source_fresh"] is True and behind["app_fresh"] is False
 
 
+def test_watchdog_reuploads_a_same_day_copy_with_other_tags_once() -> None:
+    common = dict(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                  app_url="https://app.example", static_url="https://static.example")
+    old_tags = watchdog_freshness(fetcher=static_fetcher(static_archive=tagged_archive(gp_names=())), **common)
+    # The "Dispatch new Brief address upload if only it is stale" condition.
+    assert old_tags["stale"] and old_tags["sync_source_fresh"] and not old_tags["app_fresh"] and old_tags["static"]
+    assert old_tags["static_compare"] == "differs"
+    same = watchdog_freshness(fetcher=static_fetcher(static_archive=tagged_archive("https://gp.example.org")), **common)
+    assert same["stale"] is False and same["static_compare"] == "same"
+
+
+def test_watchdog_does_not_take_an_unreadable_copy_as_a_difference() -> None:
+    inner = static_fetcher(static_archive=tagged_archive(gp_names=()))
+
+    def mirror_down(url: str, timeout: int = 20) -> object:
+        if url.startswith("https://mirror.example/"):
+            raise OSError("HTTP Error 503")
+        return inner(url, timeout)
+
+    payload = watchdog_freshness(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                                 app_url="https://app.example", static_url="https://static.example",
+                                 fetcher=mirror_down)
+    assert payload["static_compare"] == "unavailable"
+    assert payload["app_fresh"] is True
+    assert payload["sync_source_fresh"] is False  # so the static upload step's condition is not met
+    workflow = (REPO_ROOT / ".github/workflows/newsletter-watchdog.yml").read_text(encoding="utf-8")
+    assert "if: steps.freshness.outputs.static_compare == 'unavailable'" in workflow
+    upload = workflow[workflow.index("- name: Dispatch new Brief address upload if only it is stale"):]
+    assert "steps.freshness.outputs.sync_source_fresh == 'true'" in upload[: upload.index("\n", upload.index("if:"))]
+
+
+def test_watchdog_without_the_new_address_is_unchanged() -> None:
+    for fetcher in (fake_fetcher, stale_app_fetcher):
+        payload = watchdog_freshness(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                                     app_url="https://app.example", fetcher=fetcher)
+        assert payload["static"] is False and "static_compare" not in payload
+    assert watchdog_freshness(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                              app_url="https://app.example", static_url="", fetcher=fake_fetcher)["stale"] is False
+
 def test_watchdog_does_not_dispatch_a_sync_for_a_switched_off_vercel_app() -> None:
     payload = watchdog_freshness(report_date=REPORT_DATE, mirror_url="https://mirror.example",
                                  app_url="https://app.example", fetcher=disabled_app_fetcher)
@@ -535,6 +574,9 @@ def main() -> int:
     test_handoff_needs_the_address()
     test_verify_static_site_checks_date_counts_and_tags()
     test_watchdog_reads_only_the_new_address_once_set()
+    test_watchdog_reuploads_a_same_day_copy_with_other_tags_once()
+    test_watchdog_does_not_take_an_unreadable_copy_as_a_difference()
+    test_watchdog_without_the_new_address_is_unchanged()
     test_watchdog_does_not_dispatch_a_sync_for_a_switched_off_vercel_app()
     test_mirror_workflow_uploads_the_new_address_only_when_switched_on()
     test_watchdog_freshness_dispatches_only_stale_side()
