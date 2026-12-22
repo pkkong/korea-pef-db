@@ -112,7 +112,8 @@ class PinnedDirectoryFileTests(unittest.TestCase):
 
 class VerifiedCopyFallbackTests(unittest.TestCase):
     def test_static_gp_site_is_accepted_by_the_snapshot_in_its_health(self):
-        opener = routed({"/gps.html": Response(gp_page()), "/health.json": Response('{"snapshot_id": "fss-x"}')})
+        opener = routed({"/gps.html": Response(gp_page()), "/health.json": Response('{"status": "ok", "service": "gp", "runtime": "static", "snapshot_id": "fss-x", '
+                                              '"reporting_period": "2025Q4", "published_at": "2026-11-13T07:26:28+00:00"}')})
         with mock.patch.object(tags, "_fetch_gp_directory_rest", side_effect=OSError("HTTP 402")), \
              mock.patch.object(tags, "pinned_gp_directory_html", side_effect=AssertionError("pin not needed")), \
              mock.patch.object(tags, "urlopen", side_effect=opener):
@@ -129,7 +130,8 @@ class VerifiedCopyFallbackTests(unittest.TestCase):
         self.assertIn("pinned directory fss-", printed.call_args[0][0])
 
     def test_static_lp_site_is_accepted_by_the_run_in_its_health(self):
-        opener = routed({"/institution-directory.html": Response(lp_page()), "/health.json": Response('{"run_id": "r"}')})
+        opener = routed({"/institution-directory.html": Response(lp_page()), "/health.json": Response('{"status": "ok", "service": "lp", "runtime": "static", '
+                                                                   '"run_id": "r", "published_at": "2026-12-21T06:17:31+00:00"}')})
         with mock.patch.object(tags, "fetch_lp_public_context", side_effect=OSError("HTTP 402")), \
              mock.patch.object(tags, "pinned_lp_directory", side_effect=AssertionError("pin not needed")), \
              mock.patch.object(tags, "urlopen", side_effect=opener):
@@ -192,6 +194,9 @@ class SiblingAddressTests(unittest.TestCase):
     def test_without_settings_links_and_buttons_stay_as_published(self):
         with mock.patch.dict(os.environ, {"GP_PUBLIC_URL": "", "LP_PUBLIC_URL": ""}):
             self.assertIs(ui.rebase_sibling_links(ARCHIVE), ARCHIVE)
+            # Workflow variables that are not set arrive as empty strings: same addresses as before.
+            self.assertEqual(tags.gp_public_url(), "https://kpef-gp.vercel.app")
+            self.assertEqual(tags.lp_public_url(), "https://kpef-lp.vercel.app")
         html = self.render({})
         self.assertIn('href="https://kpef-lp.vercel.app/"', html)
         self.assertIn('href="https://kpef-gp.vercel.app/gps.html"', html)

@@ -48,6 +48,12 @@ jobs:
   build-and-publish:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      report_date: ${{ steps.date.outputs.report_date }}
+      should_run: ${{ steps.freshness.outputs.should_run }}
+      published: ${{ steps.publish_public.outcome }}
+      verified: ${{ steps.verify_public.outcome }}
+      archive_sha256: ${{ steps.published_archive.outputs.sha256 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -324,6 +330,10 @@ jobs:
           # If it cannot be read, articles keep their previous GP tags and the build continues.
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          # New LP and GP addresses, once set: tags read their verified copies there and the page
+          # links to them. Unset, these are empty and the build keeps the stored addresses.
+          GP_PUBLIC_URL: ${{ vars.STATIC_GP_URL }}
+          LP_PUBLIC_URL: ${{ vars.STATIC_LP_URL }}
         run: |
           echo "::group::Build site bundle"
           timeout 300 python3 scripts/build_newsletter_bundle.py \
@@ -447,6 +457,12 @@ jobs:
             --deadline-seconds 900 \
             --poll-seconds 15
 
+      - name: Record the published archive
+        id: published_archive
+        if: steps.publish_public.outcome == 'success' && steps.verify_public.outcome == 'success'
+        shell: bash
+        run: echo "sha256=$(sha256sum services/newsletter/deploy/site/archive.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Report mirror handoff
         if: ${{ always() && steps.freshness.outputs.should_run == 'true' && steps.publish_public.outcome == 'success' }}
         shell: bash
@@ -483,3 +499,74 @@ jobs:
             --mirror-url "${NEWSLETTER_PUBLIC_URL}" \
             --allow-archive-fallback \
             ${{ steps.verify_public.outcome == 'success' && '--skip-if-app-disabled' || '' }}
+
+  # New Brief address (Cloudflare Pages, deploy-static-site.yml). Off until the repository
+  # variable STATIC_BRIEF_AUTO_DEPLOY is 'true', and only from main. These jobs run after the
+  # GitHub Pages mirror is published and verified, so a failure here never stops or undoes the
+  # mirror; it still fails the run so it is seen.
+  #   - Run that published today's issue (or republished it, e.g. tags rebuilt): upload, once
+  #     the plain archive.json URL the upload downloads serves this run's exact bytes.
+  #   - Run that skipped because the mirror was already fresh: upload only when the new address
+  #     shows something else (missing, older, or other articles or tags), so a failed upload
+  #     earlier in the day is caught up by the next scheduled or watchdog run.
+  #   - Run whose mirror publish did not verify: no upload, and this job fails.
+  static-handoff:
+    needs: build-and-publish
+    if: ${{ always() && vars.STATIC_BRIEF_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main' && needs.build-and-publish.outputs.report_date != '' && (needs.build-and-publish.outputs.should_run != 'true' || needs.build-and-publish.outputs.published == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      deploy: ${{ steps.handoff.outputs.deploy }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Wait until the mirror serves the issue the upload will copy
+        id: handoff
+        env:
+          STATIC_NEWSLETTER_URL: ${{ vars.STATIC_NEWSLETTER_URL }}
+          SHOULD_RUN: ${{ needs.build-and-publish.outputs.should_run }}
+          VERIFIED: ${{ needs.build-and-publish.outputs.verified }}
+          ARCHIVE_SHA256: ${{ needs.build-and-publish.outputs.archive_sha256 }}
+        shell: bash
+        run: |
+          if [ "$SHOULD_RUN" = "true" ] && { [ "$VERIFIED" != "success" ] || [ -z "$ARCHIVE_SHA256" ]; }; then
+            echo "::error::The mirror publish did not verify; the new Brief address was not updated."
+            exit 1
+          fi
+          python3 services/newsletter/src/newsletter_public_status.py static-handoff \
+            --report-date "${{ needs.build-and-publish.outputs.report_date }}" \
+            --mirror-url "${NEWSLETTER_PUBLIC_URL}" \
+            --static-url "${STATIC_NEWSLETTER_URL}" \
+            --expected-sha256 "${ARCHIVE_SHA256}"
+
+  static-deploy:
+    needs: [build-and-publish, static-handoff]
+    if: ${{ always() && needs.static-handoff.result == 'success' && needs.static-handoff.outputs.deploy == 'true' }}
+    uses: ./.github/workflows/deploy-static-site.yml
+    with:
+      service: newsletter
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  static-verify:
+    needs: [build-and-publish, static-handoff, static-deploy]
+    if: ${{ always() && needs.static-deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify the new Brief address matches the mirror
+        env:
+          STATIC_NEWSLETTER_URL: ${{ vars.STATIC_NEWSLETTER_URL }}
+        run: |
+          python3 services/newsletter/src/newsletter_public_status.py verify-static-site \
+            --report-date "${{ needs.build-and-publish.outputs.report_date }}" \
+            --mirror-url "${NEWSLETTER_PUBLIC_URL}" \
+            --static-url "${STATIC_NEWSLETTER_URL}" \
+            --deadline-seconds 300

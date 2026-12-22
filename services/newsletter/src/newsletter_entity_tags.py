@@ -142,15 +142,20 @@ def fetch_gp_directory_html(timeout: int = 30) -> str:
         return html
 
 
-def public_health_field(base_url: str, field_name: str, timeout: int = 30) -> str:
-    """``field_name`` of a static site's own ``/health.json``; empty when absent."""
+def public_health_field(base_url: str, field_name: str, service: str, timeout: int = 30) -> str:
+    """``field_name`` of a static site's own ``/health.json`` when that health
+    belongs to ``service`` (``scripts/export_static_site.py`` writes
+    ``{"service": "gp", "runtime": "static", "snapshot_id": ...}`` and
+    ``{"service": "lp", ..., "run_id": ...}``); empty otherwise."""
     request = Request(base_url.rstrip("/") + "/health.json", headers={"User-Agent": "kpef-newsletter-tags/1.0"})
     try:
         with urlopen(request, timeout=timeout) as response:
             health = json.loads(response.read().decode("utf-8"))
     except (OSError, ValueError):
         return ""
-    return str(health.get(field_name) or "").strip() if isinstance(health, dict) else ""
+    if not isinstance(health, dict) or health.get("service") != service:
+        return ""
+    return str(health.get(field_name) or "").strip()
 
 
 def fetch_public_gp_directory_html(timeout: int = 30) -> str:
@@ -164,7 +169,7 @@ def fetch_public_gp_directory_html(timeout: int = 30) -> str:
     with urlopen(request, timeout=timeout) as response:
         snapshot = response.headers.get("X-GP-Snapshot-Id")
         html = response.read().decode("utf-8")
-    if not snapshot and not public_health_field(gp_public_url(), "snapshot_id", timeout):
+    if not snapshot and not public_health_field(gp_public_url(), "snapshot_id", "gp", timeout):
         raise LookupError("public_gp_directory_without_snapshot")
     if 'class="gp-card"' not in html:
         raise LookupError("public_gp_directory_without_rows")
@@ -293,7 +298,7 @@ def fetch_public_lp_directory(base_url: str | None = None, timeout: int = 30) ->
     with urlopen(Request(url, headers={"User-Agent": "kpef-newsletter-tags/1.0"}), timeout=timeout) as response:
         run = response.headers.get("X-LP-Run")
         html = response.read().decode("utf-8")
-    if not run and not public_health_field(base_url or lp_public_url(), "run_id", timeout):
+    if not run and not public_health_field(base_url or lp_public_url(), "run_id", "lp", timeout):
         raise LookupError("public_lp_directory_without_run")
     return parse_lp_directory(html)
 

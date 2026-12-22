@@ -19,7 +19,10 @@ from urllib.error import HTTPError
 from services.newsletter.src.newsletter_public_status import (
     AppDisabledError,
     download_verified_archive,
+    archive_signature,
     mirror_freshness,
+    static_handoff,
+    verify_static_site,
     verify_public_mirror,
     verify_vercel_app,
     watchdog_freshness,
@@ -318,6 +321,159 @@ def test_mirror_workflow_skips_a_disabled_app_only_after_the_public_check() -> N
     assert "--skip-if-app-disabled" not in sync
 
 
+# --- New Brief address --------------------------------------------------------
+
+STATIC_HEALTH = {"status": "ok", "service": "newsletter", "runtime": "static", "release": "abc",
+                 "report_date": REPORT_DATE, "issue_count": len(ARCHIVE), "article_count": 2}
+
+
+def tagged_archive(gp_host: str = "https://kpef-gp.vercel.app", gp_names=("엠비케이파트너스",)) -> list:
+    archive = json.loads(json.dumps(ARCHIVE))
+    archive[0]["articles"][0]["gpNames"] = list(gp_names)
+    archive[0]["articles"][0]["gpProfileLinks"] = [
+        {"id": "2", "name": name, "url": f"{gp_host}/gp-2.html"} for name in gp_names]
+    return archive
+
+
+def static_fetcher(static_health=STATIC_HEALTH, static_archive=None, mirror_archive=None):
+    mirror_archive = mirror_archive if mirror_archive is not None else tagged_archive()
+
+    def fetch(url: str, timeout: int = 20) -> object:
+        if url.startswith("https://mirror.example/archive.json"):
+            return json.loads(json.dumps(mirror_archive))
+        if url.startswith("https://static.example/health.json"):
+            if static_health is None:
+                raise OSError("HTTP Error 404: Not Found")
+            return dict(static_health)
+        if url.startswith("https://static.example/archive.json"):
+            return json.loads(json.dumps(static_archive if static_archive is not None else mirror_archive))
+        if url.startswith("https://app.example/"):
+            raise AssertionError("the Vercel app must not be read once the new address is set")
+        return fake_fetcher(url, timeout)
+    return fetch
+
+
+def plain(archive) -> object:
+    body = json.dumps(archive).encode("utf-8")
+    return body, lambda url, timeout=20: body
+
+
+def test_signature_ignores_the_link_host_but_not_tags() -> None:
+    assert archive_signature(tagged_archive()) == archive_signature(tagged_archive("https://gp.example.org"))
+    assert archive_signature(tagged_archive()) != archive_signature(tagged_archive(gp_names=()))
+
+
+def test_handoff_after_publishing_waits_for_this_runs_exact_archive() -> None:
+    import hashlib
+    body, byte_fetcher = plain(tagged_archive())
+    payload = static_handoff(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                             static_url="https://static.example",
+                             expected_sha256=hashlib.sha256(body).hexdigest(),
+                             deadline_seconds=0, fetcher=static_fetcher(), byte_fetcher=byte_fetcher)
+    assert payload["deploy"] is True
+
+    lagging_body, lagging = plain(ARCHIVE)  # GitHub Pages still serves the archive before this run
+    try:
+        static_handoff(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                       static_url="https://static.example", expected_sha256=hashlib.sha256(body).hexdigest(),
+                       deadline_seconds=0, fetcher=static_fetcher(), byte_fetcher=lagging)
+    except RuntimeError as exc:
+        assert "older archive.json" in str(exc)
+    else:
+        raise AssertionError("a lagging plain archive.json must not be handed to the upload")
+
+
+def test_handoff_for_an_already_fresh_mirror_uploads_only_when_the_address_differs() -> None:
+    _, byte_fetcher = plain(tagged_archive())
+    common = dict(report_date=REPORT_DATE, mirror_url="https://mirror.example", static_url="https://static.example",
+                  deadline_seconds=0, byte_fetcher=byte_fetcher)
+    same = static_handoff(fetcher=static_fetcher(static_archive=tagged_archive("https://gp.example.org")), **common)
+    assert same["deploy"] is False
+    other_tags = static_handoff(fetcher=static_fetcher(static_archive=tagged_archive(gp_names=())), **common)
+    assert other_tags["deploy"] is True
+    older = static_handoff(fetcher=static_fetcher(static_health={**STATIC_HEALTH, "report_date": "2026-06-20"},
+                                                  static_archive=STALE_ARCHIVE), **common)
+    assert older["deploy"] is True
+    missing = static_handoff(fetcher=static_fetcher(static_health=None), **common)
+    assert missing["deploy"] is True
+
+
+def test_handoff_needs_the_address() -> None:
+    try:
+        static_handoff(report_date=REPORT_DATE, mirror_url="https://mirror.example", static_url="",
+                       fetcher=static_fetcher(), byte_fetcher=plain(ARCHIVE)[1])
+    except RuntimeError as exc:
+        assert "STATIC_NEWSLETTER_URL" in str(exc)
+    else:
+        raise AssertionError("auto deploy without an address must fail")
+
+
+def test_verify_static_site_checks_date_counts_and_tags() -> None:
+    ok = verify_static_site(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                            static_url="https://static.example", deadline_seconds=0,
+                            fetcher=static_fetcher(static_archive=tagged_archive("https://gp.example.org")))
+    assert ok["article_count"] == 2
+    for bad in (static_fetcher(static_health={**STATIC_HEALTH, "article_count": 1}),
+                static_fetcher(static_health={**STATIC_HEALTH, "report_date": "2026-06-20"}),
+                static_fetcher(static_health={**STATIC_HEALTH, "runtime": "vercel-flask"}),
+                static_fetcher(static_archive=tagged_archive(gp_names=()))):
+        try:
+            verify_static_site(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                               static_url="https://static.example", deadline_seconds=0, fetcher=bad)
+        except RuntimeError as exc:
+            assert "New Brief address verification failed" in str(exc)
+        else:
+            raise AssertionError("a new address that differs from the mirror must fail")
+
+
+def test_watchdog_reads_only_the_new_address_once_set() -> None:
+    fresh = watchdog_freshness(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                               app_url="https://app.example", static_url="https://static.example",
+                               fetcher=static_fetcher())
+    assert fresh["stale"] is False and fresh["static"] is True
+    behind = watchdog_freshness(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                                app_url="https://app.example", static_url="https://static.example",
+                                fetcher=static_fetcher(static_health={**STATIC_HEALTH, "report_date": "2026-06-20"}))
+    assert behind["stale"] is True and behind["sync_source_fresh"] is True and behind["app_fresh"] is False
+
+
+def test_watchdog_does_not_dispatch_a_sync_for_a_switched_off_vercel_app() -> None:
+    payload = watchdog_freshness(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                                 app_url="https://app.example", fetcher=disabled_app_fetcher)
+    # Before the guard, exactly these outputs ran "Dispatch Supabase sync if only Vercel app is stale".
+    assert payload["stale"] is True and payload["sync_source_fresh"] is True and payload["app_fresh"] is False
+    assert payload["app_disabled"] is True
+    plain_402 = watchdog_freshness(report_date=REPORT_DATE, mirror_url="https://mirror.example",
+                                   app_url="https://app.example",
+                                   fetcher=lambda url, timeout=20: (_ for _ in ()).throw(http_error(url, 402))
+                                   if url.startswith("https://app.example/") else fake_fetcher(url, timeout))
+    assert plain_402["app_disabled"] is False  # any other app error still leads to a sync
+    workflow = (REPO_ROOT / ".github/workflows/newsletter-watchdog.yml").read_text(encoding="utf-8")
+    step = workflow[workflow.index("- name: Dispatch Supabase sync if only Vercel app is stale"):]
+    condition = step[: step.index("\n", step.index("if:"))]
+    assert "steps.freshness.outputs.app_disabled != 'true'" in condition
+    assert "steps.freshness.outputs.static != 'true'" in condition
+    assert '--static-url "${{ vars.STATIC_NEWSLETTER_URL }}"' in workflow
+
+
+def test_mirror_workflow_uploads_the_new_address_only_when_switched_on() -> None:
+    workflow = (REPO_ROOT / ".github/workflows/deploy-newsletter-pages.yml").read_text(encoding="utf-8")
+    jobs = workflow[workflow.index("\n  static-handoff:"):]
+    handoff = jobs[: jobs.index("\n  static-deploy:")]
+    assert "vars.STATIC_BRIEF_AUTO_DEPLOY == 'true'" in handoff
+    assert "github.ref == 'refs/heads/main'" in handoff
+    assert "needs.build-and-publish.outputs.published == 'success'" in handoff
+    assert "static-handoff" in handoff and "--expected-sha256" in handoff
+    deploy = jobs[jobs.index("\n  static-deploy:"): jobs.index("\n  static-verify:")]
+    assert "uses: ./.github/workflows/deploy-static-site.yml" in deploy and "service: newsletter" in deploy
+    assert "needs.static-handoff.outputs.deploy == 'true'" in deploy
+    verify = jobs[jobs.index("\n  static-verify:"):]
+    assert "verify-static-site" in verify and "needs.static-deploy.result == 'success'" in verify
+    assert "schedule" not in jobs  # no new schedule
+    build = workflow[workflow.index("- name: Build static newsletter site"):workflow.index("- name: Seal verified private state")]
+    assert "GP_PUBLIC_URL: ${{ vars.STATIC_GP_URL }}" in build and "LP_PUBLIC_URL: ${{ vars.STATIC_LP_URL }}" in build
+
+
 def test_watchdog_freshness_dispatches_only_stale_side() -> None:
     payload = watchdog_freshness(
         report_date=REPORT_DATE,
@@ -373,6 +529,14 @@ def main() -> int:
     test_verify_vercel_app_still_fails_other_errors_with_the_skip_flag()
     test_disabled_app_skip_still_checks_the_mirror()
     test_mirror_workflow_skips_a_disabled_app_only_after_the_public_check()
+    test_signature_ignores_the_link_host_but_not_tags()
+    test_handoff_after_publishing_waits_for_this_runs_exact_archive()
+    test_handoff_for_an_already_fresh_mirror_uploads_only_when_the_address_differs()
+    test_handoff_needs_the_address()
+    test_verify_static_site_checks_date_counts_and_tags()
+    test_watchdog_reads_only_the_new_address_once_set()
+    test_watchdog_does_not_dispatch_a_sync_for_a_switched_off_vercel_app()
+    test_mirror_workflow_uploads_the_new_address_only_when_switched_on()
     test_watchdog_freshness_dispatches_only_stale_side()
     test_watchdog_uses_raw_github_pages_as_sync_source_when_pages_lag()
     test_watchdog_accepts_archive_fallback_app_when_pages_lag()

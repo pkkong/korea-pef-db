@@ -9,6 +9,7 @@ workflow YAML.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -508,13 +509,158 @@ def _archive_contents(archive):
     ]
 
 
+# --- New Brief address (static site, scripts/export_static_site.py) ---------
+
+def fetch_bytes_url(url: str, timeout: int = 20) -> bytes:
+    """The body exactly as a plain ``curl`` of ``url`` gets it (no cache-busting query)."""
+    request = Request(url, headers={"User-Agent": "kpef-newsletter-status/1.0"})
+    with urlopen(request, timeout=timeout) as response:
+        return response.read()
+
+
+def _link_path(url: Any) -> str:
+    """A GP/LP link without its host, so the same page on a new address compares equal."""
+    parsed = urlparse(str(url or ""))
+    return parsed.path.rsplit("/", 1)[-1].removesuffix(".html")
+
+
+def archive_signature(archive: Any) -> list:
+    """What readers see per article, independent of the GP/LP host the links name."""
+    if not isinstance(archive, list):
+        raise ValueError("archive is not a list")
+    return [
+        (str(issue.get("reportDate") or ""), [
+            (article.get("url"), article.get("title"), article.get("gpNames") or [], article.get("lpNames") or [],
+             *([_link_path(link.get("url")) for link in article.get(key) or [] if isinstance(link, dict)]
+               for key in ("gpProfileLinks", "lpProfileLinks", "programLinks")))
+            for article in issue.get("articles") or [] if isinstance(article, dict)
+        ])
+        for issue in archive if isinstance(issue, dict)
+    ]
+
+
+def static_site_snapshot(static_url: str, *, label: str, key: str, fetcher: JsonFetcher = fetch_json_url) -> dict[str, Any]:
+    """The new Brief address: its health must be the static Brief's own."""
+    base_url = _clean_base_url(static_url)
+    health = fetch_json_busted(f"{base_url}/health.json", label=label, key=key, timeout=20, fetcher=fetcher)
+    if not isinstance(health, dict) or health.get("service") != "newsletter" or health.get("runtime") != "static":
+        raise RuntimeError(f"{base_url}/health.json is not the static Brief's health")
+    archive = fetch_json_busted(f"{base_url}/archive.json", label=label, key=key, timeout=20, fetcher=fetcher)
+    return {
+        "report_date": str(health.get("report_date") or ""),
+        "article_count": int(health.get("article_count") or 0),
+        "issue_count": int(health.get("issue_count") or 0),
+        "archive": archive,
+    }
+
+
+def static_handoff(
+    *,
+    report_date: str,
+    mirror_url: str,
+    static_url: str,
+    expected_sha256: str = "",
+    deadline_seconds: int = 900,
+    poll_seconds: int = 15,
+    fetcher: JsonFetcher = fetch_json_url,
+    byte_fetcher: Callable[[str, int], bytes] = fetch_bytes_url,
+) -> dict[str, Any]:
+    """Whether to upload the Brief to the new address now, once the plain
+    ``archive.json`` URL the upload downloads serves the verified issue.
+
+    ``expected_sha256`` (a run that just published) is the archive this run
+    built: the plain URL must serve those exact bytes, so a lagging GitHub
+    Pages cache can never send yesterday's archive, or today's before a tag
+    rebuild, to the new address. Without it (a run that found the mirror
+    already fresh) the plain URL must match the mirror read with a cache
+    buster, and the upload happens only when the new address shows something
+    else (missing, older, or other articles or tags).
+    """
+    if not _clean_base_url(static_url):
+        raise RuntimeError("STATIC_NEWSLETTER_URL is not set")
+    plain_url = f"{_clean_base_url(mirror_url)}/archive.json"
+    deadline = time.time() + deadline_seconds
+    expected = None
+    if not expected_sha256:
+        snapshot = mirror_snapshot(report_date=report_date, mirror_url=mirror_url, label="static", fetcher=fetcher)
+        if not snapshot["fresh"]:
+            raise RuntimeError(f"mirror is not fresh for {report_date}: {snapshot['report_date']}/{snapshot['article_count']}")
+        expected = archive_signature(snapshot["archive"])
+    while True:
+        try:
+            body = byte_fetcher(plain_url, 20)
+            if expected_sha256:
+                actual = hashlib.sha256(body).hexdigest()
+                if actual != expected_sha256:
+                    raise RuntimeError(f"plain archive.json sha256={actual[:12]} expected={expected_sha256[:12]}")
+                expected = archive_signature(json.loads(body))
+            elif archive_signature(json.loads(body)) != expected:
+                raise RuntimeError("plain archive.json differs from the fresh mirror")
+            break
+        except Exception as exc:  # noqa: BLE001 - poll until the cache catches up
+            print(f"static_handoff_wait={exc}")
+            if time.time() > deadline:
+                raise RuntimeError(f"GitHub Pages still serves an older archive.json: {exc}") from exc
+            time.sleep(poll_seconds)
+    if expected_sha256:
+        return {"deploy": True, "reason": f"published {report_date}"}
+    try:
+        live = static_site_snapshot(static_url, label="static", key=report_date, fetcher=fetcher)
+        same = live["report_date"] == report_date and archive_signature(live["archive"]) == expected
+    except Exception as exc:  # noqa: BLE001 - missing or unreadable means upload
+        return {"deploy": True, "reason": f"new address unreadable ({exc})"}
+    if same:
+        return {"deploy": False, "reason": f"new address already serves {report_date}"}
+    return {"deploy": True, "reason": f"new address shows {live['report_date']}/{live['article_count']}"}
+
+
+def verify_static_site(
+    *,
+    report_date: str,
+    mirror_url: str,
+    static_url: str,
+    deadline_seconds: int = 300,
+    poll_seconds: int = 15,
+    fetcher: JsonFetcher = fetch_json_url,
+) -> dict[str, Any]:
+    """The new address serves the mirror's issue: same date, count, issue count,
+    articles and tags (links compared without their host)."""
+    mirror = mirror_snapshot(report_date=report_date, mirror_url=mirror_url, label="static_verify", fetcher=fetcher)
+    if not mirror["fresh"]:
+        raise RuntimeError(f"mirror is not fresh for {report_date}")
+    expected = archive_signature(mirror["archive"])
+    issues = len(mirror["archive"]) if isinstance(mirror["archive"], list) else 0
+    deadline = time.time() + deadline_seconds
+    while True:
+        try:
+            live = static_site_snapshot(static_url, label="static_verify", key=report_date, fetcher=fetcher)
+            seen = (live["report_date"], live["article_count"], live["issue_count"])
+            if seen != (report_date, mirror["article_count"], issues):
+                raise RuntimeError(f"new address health {seen} expected {(report_date, mirror['article_count'], issues)}")
+            if archive_signature(live["archive"]) != expected:
+                raise RuntimeError("new address archive.json articles or tags differ from the mirror")
+            return {"report_date": report_date, "article_count": live["article_count"], "issue_count": live["issue_count"]}
+        except Exception as exc:  # noqa: BLE001 - poll, then report the last mismatch
+            print(f"static_verify_wait={exc}")
+            if time.time() > deadline:
+                raise RuntimeError(f"New Brief address verification failed: {exc}") from exc
+            time.sleep(poll_seconds)
+
+
 def watchdog_freshness(
     *,
     report_date: str,
     mirror_url: str,
     app_url: str,
+    static_url: str = "",
     fetcher: JsonFetcher = fetch_json_url,
 ) -> dict[str, Any]:
+    """Whether readers see today's issue, and which side is stale.
+
+    With ``static_url`` (the new Brief address) that site is the reader-facing
+    app and the Vercel app is not read. ``app_disabled`` reports a Vercel
+    deployment the host switched off, which no database sync can bring back.
+    """
     mirror_fresh = False
     sync_source_fresh = False
     app_fresh = False
@@ -553,6 +699,26 @@ def watchdog_freshness(
         except (OSError, json.JSONDecodeError, ValueError, TimeoutError, RuntimeError) as exc:
             sync_source_status = f"error:{exc}"
 
+    app_disabled = False
+    if _clean_base_url(static_url):
+        try:
+            live = static_site_snapshot(static_url, label="watchdog", key=report_date, fetcher=fetcher)
+            app_fresh = live["report_date"] == report_date and live["article_count"] > 0
+            app_status = f"static:{live['report_date'] or 'missing'}/{live['article_count']}"
+        except (OSError, json.JSONDecodeError, ValueError, TimeoutError, RuntimeError) as exc:
+            app_status = f"static:error:{exc}"
+        stale = not (sync_source_fresh and app_fresh)
+        return {
+            "stale": stale,
+            "mirror_fresh": mirror_fresh,
+            "sync_source_fresh": sync_source_fresh,
+            "app_fresh": app_fresh,
+            "app_disabled": False,
+            "static": True,
+            "reason": (f"expected={report_date} mirror={mirror_status} sync_source={sync_source_status} "
+                       f"app={app_status} stale={'true' if stale else 'false'}"),
+        }
+
     app_base_url = _clean_base_url(app_url)
     try:
         health = fetch_json_busted(
@@ -575,6 +741,7 @@ def watchdog_freshness(
         app_status = f"{app_date or 'missing'}/{app_articles}/{app_source or 'missing'}"
     except (OSError, json.JSONDecodeError, ValueError, TimeoutError) as exc:
         app_status = f"error:{exc}"
+        app_disabled = is_app_disabled(exc)
 
     stale = not (sync_source_fresh and app_fresh)
     reason = (
@@ -586,6 +753,8 @@ def watchdog_freshness(
         "mirror_fresh": mirror_fresh,
         "sync_source_fresh": sync_source_fresh,
         "app_fresh": app_fresh,
+        "app_disabled": app_disabled,
+        "static": False,
         "reason": reason,
     }
 
@@ -651,6 +820,23 @@ def main() -> int:
     watchdog_parser.add_argument("--report-date", required=True)
     watchdog_parser.add_argument("--mirror-url", required=True)
     watchdog_parser.add_argument("--app-url", required=True)
+    watchdog_parser.add_argument("--static-url", default="", help="new Brief address; when set, checked instead of --app-url")
+
+    handoff_parser = subparsers.add_parser("static-handoff")
+    handoff_parser.add_argument("--report-date", required=True)
+    handoff_parser.add_argument("--mirror-url", required=True)
+    handoff_parser.add_argument("--static-url", default="")
+    handoff_parser.add_argument("--expected-archive", type=Path, help="archive.json this run published")
+    handoff_parser.add_argument("--expected-sha256", default="", help="sha256 of the archive.json this run published")
+    handoff_parser.add_argument("--deadline-seconds", type=int, default=900)
+    handoff_parser.add_argument("--poll-seconds", type=int, default=15)
+
+    static_parser = subparsers.add_parser("verify-static-site")
+    static_parser.add_argument("--report-date", required=True)
+    static_parser.add_argument("--mirror-url", required=True)
+    static_parser.add_argument("--static-url", required=True)
+    static_parser.add_argument("--deadline-seconds", type=int, default=300)
+    static_parser.add_argument("--poll-seconds", type=int, default=15)
 
     args = parser.parse_args()
 
@@ -727,9 +913,33 @@ def main() -> int:
                 report_date=args.report_date,
                 mirror_url=args.mirror_url,
                 app_url=args.app_url,
+                static_url=args.static_url,
             )
             emit_github_outputs(payload)
             print(f"newsletter_watchdog {payload['reason']}")
+        elif args.command == "static-handoff":
+            expected = (hashlib.sha256(args.expected_archive.read_bytes()).hexdigest()
+                        if args.expected_archive else args.expected_sha256.strip().lower())
+            payload = static_handoff(
+                report_date=args.report_date,
+                mirror_url=args.mirror_url,
+                static_url=args.static_url,
+                expected_sha256=expected,
+                deadline_seconds=args.deadline_seconds,
+                poll_seconds=args.poll_seconds,
+            )
+            emit_github_outputs(payload)
+            print(f"static_handoff deploy={github_output_value(payload['deploy'])} {payload['reason']}")
+        elif args.command == "verify-static-site":
+            payload = verify_static_site(
+                report_date=args.report_date,
+                mirror_url=args.mirror_url,
+                static_url=args.static_url,
+                deadline_seconds=args.deadline_seconds,
+                poll_seconds=args.poll_seconds,
+            )
+            print(f"static_verify_status=ok report_date={payload['report_date']} "
+                  f"articles={payload['article_count']} issues={payload['issue_count']}")
         else:  # pragma: no cover - argparse prevents this.
             parser.error(f"unknown command: {args.command}")
     except Exception as exc:  # noqa: BLE001 - CLI should present concise operational failures.

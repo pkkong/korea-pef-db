@@ -54,7 +54,8 @@ jobs:
           python3 services/newsletter/src/newsletter_public_status.py watchdog-freshness \
             --report-date "${{ steps.date.outputs.report_date }}" \
             --mirror-url "${NEWSLETTER_PUBLIC_URL}" \
-            --app-url "${NEWSLETTER_APP_URL}"
+            --app-url "${NEWSLETTER_APP_URL}" \
+            --static-url "${{ vars.STATIC_NEWSLETTER_URL }}"
 
       - name: Dispatch mirror build if no syncable archive is fresh
         if: steps.freshness.outputs.stale == 'true' && steps.freshness.outputs.sync_source_fresh != 'true'
@@ -133,8 +134,10 @@ jobs:
           fi
           echo "Dispatched ${NEWSLETTER_PUBLISH_WORKFLOW} for ${{ steps.date.outputs.report_date }}"
 
+      # Not when the host has the Vercel app switched off (a sync cannot bring it back), and not
+      # once the new Brief address is set (readers no longer reach the Vercel app).
       - name: Dispatch Supabase sync if only Vercel app is stale
-        if: steps.freshness.outputs.stale == 'true' && steps.freshness.outputs.sync_source_fresh == 'true' && steps.freshness.outputs.app_fresh != 'true'
+        if: steps.freshness.outputs.stale == 'true' && steps.freshness.outputs.sync_source_fresh == 'true' && steps.freshness.outputs.app_fresh != 'true' && steps.freshness.outputs.app_disabled != 'true' && steps.freshness.outputs.static != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           WATCHDOG_DRY_RUN: ${{ inputs.dry_run }}
@@ -188,6 +191,39 @@ jobs:
             exit 0
           fi
           echo "Dispatched ${NEWSLETTER_SYNC_WORKFLOW} for ${{ steps.date.outputs.report_date }}"
+
+      - name: Report a switched-off Vercel app
+        if: steps.freshness.outputs.stale == 'true' && steps.freshness.outputs.sync_source_fresh == 'true' && steps.freshness.outputs.app_disabled == 'true'
+        run: |
+          echo "::warning::Vercel newsletter app is switched off by the host; only the mirror serves the issue. No Supabase sync dispatched: ${{ steps.freshness.outputs.reason }}"
+
+      # The new Brief address is behind the fresh mirror: upload the mirror's archive again
+      # (deploy-static-site.yml refuses an older copy). Only with STATIC_BRIEF_AUTO_DEPLOY.
+      - name: Dispatch new Brief address upload if only it is stale
+        if: steps.freshness.outputs.stale == 'true' && steps.freshness.outputs.sync_source_fresh == 'true' && steps.freshness.outputs.app_fresh != 'true' && steps.freshness.outputs.static == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WATCHDOG_DRY_RUN: ${{ inputs.dry_run }}
+          AUTO_DEPLOY: ${{ vars.STATIC_BRIEF_AUTO_DEPLOY }}
+        shell: bash
+        run: |
+          echo "New Brief address stale while mirror is fresh: ${{ steps.freshness.outputs.reason }}"
+          if [ "${AUTO_DEPLOY}" != "true" ]; then
+            echo "::warning::STATIC_BRIEF_AUTO_DEPLOY is not true; the new Brief address was not updated."
+            exit 0
+          fi
+          if gh run list --repo "${GITHUB_REPOSITORY}" --workflow "Deploy static public site" --json status --limit 10 \
+              | python3 -c 'import json, sys; sys.exit(0 if any(r.get("status") in {"queued", "in_progress", "waiting"} for r in json.load(sys.stdin)) else 1)'; then
+            echo "A static site upload is already active."
+            exit 0
+          fi
+          if [ "${WATCHDOG_DRY_RUN:-false}" = "true" ]; then
+            echo "Dry run: would dispatch Deploy static public site for newsletter"
+            exit 0
+          fi
+          if ! gh workflow run "Deploy static public site" --repo "${GITHUB_REPOSITORY}" --ref main -f service=newsletter; then
+            echo "::warning::Could not dispatch Deploy static public site; later watchdog windows will retry."
+          fi
 
       - name: Report fresh
         if: steps.freshness.outputs.stale != 'true'
