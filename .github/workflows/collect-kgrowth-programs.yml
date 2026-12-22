@@ -215,6 +215,9 @@ jobs:
     # asset instead of writing it whole into the database (S-2, 12/5 recurrence).
     permissions:
       contents: write
+    # 'true' only when this run stored a complete publication; the static upload waits for it.
+    outputs:
+      published: ${{ steps.lp_publication_data.outcome == 'success' }}
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       # Brief -> LP related articles (E-3). A read failure keeps the stored ones.
@@ -338,40 +341,21 @@ jobs:
           if report['status'] != 'ok':
               print('::warning::Discovery comparison unavailable; official collection status remains independent')
           PY
-      - name: Upload the new LP files to the static site
-        # Off until both repository variables are set: STATIC_LP_URL (the new address) and
-        # STATIC_LP_AUTO_DEPLOY=true. A plain-file host has no database reader, so the pages
-        # just published are shown only after they are uploaded again. This reads the
-        # committed copy back (read-only), writes plain files and uploads them; a failure
-        # here leaves the publication stored and shows up in the next step as an old run.
-        id: lp_static_refresh
-        if: vars.STATIC_LP_URL != '' && vars.STATIC_LP_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main'
-        env:
-          LP_PUBLIC_URL: ${{ vars.STATIC_LP_URL }}
-          NEWSLETTER_PUBLIC_URL: ${{ vars.STATIC_NEWSLETTER_URL }}
-          GP_PUBLIC_URL: ${{ vars.STATIC_GP_URL }}
-          LP_LAST_GOOD_PATH: ${{ runner.temp }}/lp-public-last-good.json.gz
-          SERVICE_RELEASE: ${{ github.sha }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          python3 -m pip install --quiet -r services/lp/web/requirements.txt
-          python3 -m services.lp.src.export_lp_last_good --output "$LP_LAST_GOOD_PATH"
-          python3 scripts/export_static_site.py --service lp --out "$RUNNER_TEMP/lp-site"
-          npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/lp-site" --project-name kpef-lp --branch main
+      - name: Check the stored publication
+        # Data only, before anything is uploaded: earlier programs kept, merged and withdrawn
+        # addresses accounted for, institution receipts valid. Writes the small public part
+        # the later screen check needs.
+        id: lp_publication_data
+        run: python3 services/lp/src/verify_lp_publication.py --publication /tmp/kgrowth-publication.json --baseline /tmp/lp-baseline.json --write-check /tmp/lp-screen-check.json
       - name: Verify published page
-        # The publication is already stored here. With STATIC_LP_URL the new address is checked
-        # through /health.json and page content; without it the Vercel headers, as before.
+        # Without automatic static upload, as before: with STATIC_LP_URL the new address is checked
+        # through /health.json and page content, without it the Vercel headers. With it, the
+        # 'verify-static-lp' job checks the screen after the upload instead.
         id: lp_publication_verify
+        if: ${{ !(vars.STATIC_LP_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main') }}
         env:
           STATIC_LP_URL: ${{ vars.STATIC_LP_URL }}
-        run: |
-          python3 services/lp/src/verify_lp_publication.py --publication /tmp/kgrowth-publication.json --baseline /tmp/lp-baseline.json
-          python3 - <<'PY'
-          import json
-          publication = json.load(open('/tmp/kgrowth-publication.json'))
-          assert publication['institution_validation_errors'] == 0, 'Direct institution receipt validation failed; archive retained'
-          PY
+        run: python3 services/lp/src/verify_lp_publication.py --check /tmp/lp-screen-check.json
       - name: Record institution counts and separate publication from collection health
         if: always()
         env:
@@ -422,6 +406,7 @@ jobs:
             /tmp/lp-shared-collection.json
             /tmp/lp-institution-collection.json
             /tmp/kgrowth-publication.json
+            /tmp/lp-screen-check.json
             /tmp/lp-publication-status.json
             /tmp/lp-discovery-audit.json
             /tmp/lp-discovery-audit.md
@@ -435,3 +420,66 @@ jobs:
         with:
           path: .lp-state-evidence
           key: lp-state-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+  # A plain-file host has no database reader: the pages just published appear only after the
+  # files are uploaded again. Off unless STATIC_LP_AUTO_DEPLOY is 'true'. The one upload path
+  # (deploy-static-site.yml) applies the three-address check, the older-copy guard, the pinned
+  # tool version and the per-service queue it shares with manual uploads.
+  deploy-static-lp:
+    needs: collect
+    if: ${{ !cancelled() && vars.STATIC_LP_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main' && needs.collect.outputs.published == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deploy-static-site.yml
+    with:
+      service: lp
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      LP_SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+  # Runs whether the upload succeeded or failed: a failed or refused upload leaves the stored
+  # publication in place and the address on its previous run, and this job reports that as a
+  # screen-check failure (never a publication failure). The collection health is written
+  # again with the screen result.
+  verify-static-lp:
+    needs: [collect, deploy-static-lp]
+    if: ${{ !cancelled() && vars.STATIC_LP_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main' && needs.collect.outputs.published == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Receive this run's collection report
+        uses: actions/download-artifact@v4
+        with:
+          name: kgrowth-collection
+          path: /tmp
+      - name: Verify published page
+        id: lp_publication_verify
+        env:
+          STATIC_LP_URL: ${{ vars.STATIC_LP_URL }}
+          UPLOAD_RESULT: ${{ needs.deploy-static-lp.result }}
+        run: python3 services/lp/src/verify_lp_publication.py --check /tmp/lp-screen-check.json --upload-result "$UPLOAD_RESULT"
+      - name: Record institution counts with the screen result
+        if: always()
+        env:
+          LP_PUBLICATION_VERIFIED: ${{ steps.lp_publication_verify.outcome == 'success' && 'true' || 'false' }}
+        run: |
+          python3 services/lp/src/build_lp_collection_health.py --growth /tmp/kgrowth-collection.json --priority /tmp/lp-priority-collection.json --institution /tmp/lp-institution-collection.json --shared /tmp/lp-shared-collection.json --publication /tmp/kgrowth-publication.json --publication-verified "$LP_PUBLICATION_VERIFIED" --output /tmp/lp-collection-health.json --markdown /tmp/lp-collection-health.md
+          cat /tmp/lp-collection-health.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the collection health with the screen result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lp-collection-health-screen
+          path: |
+            /tmp/lp-collection-health.json
+            /tmp/lp-collection-health.md
+          if-no-files-found: ignore
+          retention-days: 30

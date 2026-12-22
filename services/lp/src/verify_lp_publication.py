@@ -55,8 +55,9 @@ def _retry(check, attempts: int, wait: float, sleep):
             sleep(wait)
 
 
-def verify(publication: dict, baseline_ids: set[str], static_url: str = '', *, get=fetch,
-           sleep=time.sleep, attempts: int = 3, wait: float = 5) -> dict:
+def verify(publication: dict, baseline_ids: set[str], static_url: str = "", *, get=None,
+           sleep=None, attempts: int = 3, wait: float = 5) -> dict:
+    get, sleep = get or fetch, sleep or time.sleep
     expected = publication['run_id']
     checks = page_checks(publication, baseline_ids)
     base = (static_url or VERCEL_URL).rstrip('/')
@@ -84,28 +85,54 @@ def verify(publication: dict, baseline_ids: set[str], static_url: str = '', *, g
     return {'host': 'static' if static_url else 'vercel', 'url': base, 'run_id': expected, 'pages': len(checks)}
 
 
+def screen_check(publication: dict, baseline_ids: set[str]) -> dict:
+    """The small, public part a later job needs to check the screen: no collection evidence."""
+    page_checks(publication, baseline_ids)
+    if publication.get('institution_validation_errors') != 0:
+        raise AssertionError('Direct institution receipt validation failed; archive retained')
+    return {'run_id': publication['run_id'], 'program_ids': publication['program_ids'],
+            'program_aliases': publication['program_aliases'],
+            'program_withdrawals': publication['program_withdrawals'], 'baseline_ids': sorted(baseline_ids)}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--publication', required=True)
-    parser.add_argument('--baseline', required=True)
+    parser.add_argument('--publication', help='publication receipt of this run')
+    parser.add_argument('--baseline', help='programs published before this run')
+    parser.add_argument('--write-check', help='only check the stored publication and write what the screen check needs')
+    parser.add_argument('--check', help='a file written by --write-check (in place of --publication/--baseline)')
     parser.add_argument('--static-url', default=os.environ.get('STATIC_LP_URL', ''))
+    parser.add_argument('--upload-result', default='', help='result of the upload job, for the message')
     args = parser.parse_args()
-    with open(args.publication) as handle:
-        publication = json.load(handle)
-    with open(args.baseline) as handle:
-        baseline_ids = {p['id'] for p in json.load(handle)['programs']}
+    if args.check:
+        with open(args.check) as handle:
+            publication = json.load(handle)
+        baseline_ids = set(publication.pop('baseline_ids'))
+    else:
+        if not (args.publication and args.baseline):
+            parser.error('--publication and --baseline, or --check, are required')
+        with open(args.publication) as handle:
+            publication = json.load(handle)
+        with open(args.baseline) as handle:
+            baseline_ids = {p['id'] for p in json.load(handle)['programs']}
     try:
-        page_checks(publication, baseline_ids)
+        check = screen_check({'institution_validation_errors': 0, **publication}, baseline_ids)
     except AssertionError as error:
         # A data problem in the publication itself, not a screen problem.
         print(f'::error title=LP publication incomplete::{error}')
         raise SystemExit(1) from None
+    if args.write_check:
+        with open(args.write_check, 'w') as handle:
+            json.dump(check, handle, ensure_ascii=False)
+        print(f"Stored LP publication {check['run_id']} is complete ({len(check['program_ids'])} programs)")
+        return
     try:
         result = verify(publication, baseline_ids, args.static_url.strip())
     except Exception as error:
         where = args.static_url.strip() or VERCEL_URL
+        upload = f' Upload job: {args.upload_result}.' if args.upload_result else ''
         print(f'::error title=LP published, screen check failed::The publication is stored; '
-              f'{where} does not show it yet. {type(error).__name__}: {error}')
+              f'{where} does not show it yet.{upload} {type(error).__name__}: {error}')
         raise SystemExit(1) from None
     print(f"Published LP page matches this collection run ({result['host']}, {result['pages']} pages)")
 
