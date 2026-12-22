@@ -338,39 +338,39 @@ jobs:
           if report['status'] != 'ok':
               print('::warning::Discovery comparison unavailable; official collection status remains independent')
           PY
-      - name: Verify published page
-        id: lp_publication_verify
+      - name: Upload the new LP files to the static site
+        # Off until both repository variables are set: STATIC_LP_URL (the new address) and
+        # STATIC_LP_AUTO_DEPLOY=true. A plain-file host has no database reader, so the pages
+        # just published are shown only after they are uploaded again. This reads the
+        # committed copy back (read-only), writes plain files and uploads them; a failure
+        # here leaves the publication stored and shows up in the next step as an old run.
+        id: lp_static_refresh
+        if: vars.STATIC_LP_URL != '' && vars.STATIC_LP_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main'
+        env:
+          LP_PUBLIC_URL: ${{ vars.STATIC_LP_URL }}
+          NEWSLETTER_PUBLIC_URL: ${{ vars.STATIC_NEWSLETTER_URL }}
+          GP_PUBLIC_URL: ${{ vars.STATIC_GP_URL }}
+          LP_LAST_GOOD_PATH: ${{ runner.temp }}/lp-public-last-good.json.gz
+          SERVICE_RELEASE: ${{ github.sha }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          python3 -m pip install --quiet -r services/lp/web/requirements.txt
+          python3 -m services.lp.src.export_lp_last_good --output "$LP_LAST_GOOD_PATH"
+          python3 scripts/export_static_site.py --service lp --out "$RUNNER_TEMP/lp-site"
+          npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/lp-site" --project-name kpef-lp --branch main
+      - name: Verify published page
+        # The publication is already stored here. With STATIC_LP_URL the new address is checked
+        # through /health.json and page content; without it the Vercel headers, as before.
+        id: lp_publication_verify
+        env:
+          STATIC_LP_URL: ${{ vars.STATIC_LP_URL }}
+        run: |
+          python3 services/lp/src/verify_lp_publication.py --publication /tmp/kgrowth-publication.json --baseline /tmp/lp-baseline.json
           python3 - <<'PY'
-          import json, time, urllib.request
+          import json
           publication = json.load(open('/tmp/kgrowth-publication.json'))
-          expected = publication['run_id']
-          report = json.load(open('/tmp/kgrowth-collection.json'))
-          priority = json.load(open('/tmp/lp-priority-collection.json'))
-          ids = publication['program_ids']
-          baseline_ids = {p['id'] for p in json.load(open('/tmp/lp-baseline.json'))['programs']}
-          # A merged duplicate keeps its URL as an alias page of the kept program.
-          aliases = publication['program_aliases']
-          # A reviewed scope error keeps its URL as a withdrawal notice page.
-          withdrawn = publication['program_withdrawals']
-          assert baseline_ids <= set(ids) | set(aliases) | set(withdrawn), 'Previously published LP programs must be retained'
-          checks = ([(i, '진행 일정') for i in ids] + [(old, f'program-{new}.html') for old, new in aliases.items()]
-                    + [(i, f'data-program-withdrawn="{i}"') for i in withdrawn])
-          for program_id, marker in checks:
-              url = f'https://kpef-lp.vercel.app/program-{program_id}.html'
-              for attempt in range(3):
-                  try:
-                      with urllib.request.urlopen(url, timeout=30) as response:
-                          assert response.headers.get('X-LP-Data-Source') == 'supabase'
-                          assert response.headers.get('X-LP-Run') == expected
-                          assert marker in response.read().decode('utf-8')
-                      break
-                  except Exception:
-                      if attempt == 2:
-                          raise
-                      time.sleep(5)
           assert publication['institution_validation_errors'] == 0, 'Direct institution receipt validation failed; archive retained'
-          print('Published LP page matches this collection run')
           PY
       - name: Record institution counts and separate publication from collection health
         if: always()
