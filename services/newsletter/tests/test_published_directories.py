@@ -176,6 +176,35 @@ class VerifiedCopyFallbackTests(unittest.TestCase):
                     tags.fetch_lp_link_context()
 
 
+class SticAliasTests(unittest.TestCase):
+    """스틱크레딧 is STIC Investments' credit division; its sister companies keep their own names."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.catalog = tags.load_catalog(fetch_gp_html=tags.pinned_gp_directory_html,
+                                        fetch_lp_context=tags.pinned_lp_directory)
+
+    def tag(self, title: str, summary: str = "") -> dict:
+        return tags.tag_text(title, summary, self.catalog, "2026-12-22")
+
+    def test_stic_credit_links_to_stic_investments(self):
+        found = self.tag("스틱크레딧, '국내 베이컨 1위' 에쓰푸드에 700억 투자",
+                         "스틱크레딧 부문 블라인드펀드 소진율 60% 넘어")
+        self.assertEqual(found["gpNames"], ["스틱인베스트먼트"])
+        self.assertEqual([link["id"] for link in found["gpProfileLinks"]], ["22"])
+
+    def test_sister_companies_are_not_stic_investments(self):
+        for name in ("스틱벤처스", "스틱얼터너티브자산운용"):
+            with self.subTest(name=name):
+                found = self.tag(f"{name}, 사모펀드 신규 결성", f"{name}가 블라인드펀드를 결성했다")
+                self.assertEqual(found["gpNames"], [name])
+                self.assertEqual(found["gpProfileLinks"], [])  # no published profile of their own
+
+    def test_kyobo_securities_stays_untagged(self):
+        found = self.tag("교보證, 기관용 사모펀드 진출…내년 1000억 규모",
+                         "교보증권은 최근 기관전용 사모펀드 업무집행사원 등록을 마쳤다")
+        self.assertEqual(found["gpNames"], [])
+
 ARCHIVE = [{"reportDate": "2026-12-22", "articles": [{
     "title": "기사", "url": "https://news.example/1",
     "gpProfileLinks": [{"id": "2", "name": "엠비케이파트너스", "url": "https://kpef-gp.vercel.app/gp-2.html"}],
