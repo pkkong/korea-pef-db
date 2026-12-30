@@ -141,6 +141,41 @@ class Workflows(unittest.TestCase):
         verify = text[text.index('Verify the public state, detail pages and aliases'):]
         self.assertIn('stored.compare(', verify)
 
+    def test_every_step_that_reads_the_database_address_is_given_it(self):
+        # 12/31 QA: the history import's post-save check read SUPABASE_DB_URL without env.
+        import re
+        missing = []
+        for path in sorted(self.ROOT.glob('*.yml')):
+            lines = path.read_text().splitlines()
+            job_env, step, job, in_job_env = False, [], '', False
+
+            def check(step_lines):
+                text = '\n'.join(step_lines)
+                uses = re.search(r"environ(?:\.get\(|\[)'SUPABASE_DB_URL'|\$SUPABASE_DB_URL|\$\{SUPABASE_DB_URL", text)
+                if uses and not job_env and not re.search(r'^\s+SUPABASE_DB_URL: ', text, re.M):
+                    missing.append(f'{path.name}:{job}:{step_lines[0].strip()}')
+
+            for line in lines + ['  end:']:
+                if re.match(r'^  [A-Za-z0-9_-]+:\s*$', line):
+                    if step:
+                        check(step)
+                    job, job_env, step, in_job_env = line.strip()[:-1], False, [], False
+                    continue
+                if re.match(r'^    env:\s*$', line):
+                    in_job_env = True
+                    continue
+                if re.match(r'^    \S', line):
+                    in_job_env = False
+                if in_job_env and 'SUPABASE_DB_URL:' in line:
+                    job_env = True
+                if re.match(r'^      - ', line):
+                    if step:
+                        check(step)
+                    step = [line]
+                elif step:
+                    step.append(line)
+        self.assertEqual(missing, [])
+
     def test_daily_collection_reads_the_stored_state(self):
         text = (self.ROOT / 'collect-kgrowth-programs.yml').read_text()
         self.assertIn('verify_lp_publication.py --check /tmp/lp-screen-check.json --stored', text)

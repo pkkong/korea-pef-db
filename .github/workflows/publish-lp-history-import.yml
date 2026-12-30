@@ -127,6 +127,9 @@ jobs:
           mkdir -p /tmp/lp-history-import-publication
           python3 services/lp/src/lp_publication_runner.py --status-file /tmp/lp-history-import-publication/publication-status.json --timeout-seconds 840 -- --history-import /tmp/lp-history-import-check/candidate-import.json --history-import-sha256 "$LP_HISTORY_IMPORT_SHA256" | tee /tmp/lp-history-import-publication/publication.json
       - name: Verify the public state, detail pages and aliases
+        # The same database address the steps above already use; reads only.
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           python3 - <<'PY'
           import html, json, os, re, sys
