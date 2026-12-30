@@ -88,25 +88,32 @@ jobs:
           with open(os.environ['GITHUB_ENV'], 'a') as env:
               env.write(f'LP_EXPECTED_PUBLICATION_BASELINE={baseline}\nLP_HISTORY_IMPORT_SHA256={digest}\n')
           PY
-      - name: Keep the current public schedule and selection for follow-ups
+      - name: Install LP source replay and database dependencies
+        run: python3 -m pip install -r services/lp/web/requirements.txt 'psycopg[binary]==3.2.10' 'pypdf==6.10.0' 'olefile==0.47' 'cryptography==44.0.0'
+      - name: Keep the current stored schedule and selection for follow-ups
+        # Read from the stored publication (read only), not the public address, which answers
+        # 402 and is uploaded by hand: the stored run must still be the checked baseline.
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           python3 - <<'PY'
-          import json, os, re, urllib.request
+          import json, os, re, sys
           from pathlib import Path
+          sys.path.insert(0, 'services/lp/src')
+          import lp_stored_publication as stored
 
           root = Path('/tmp/lp-history-import-check')
           checked = json.loads((root / 'preflight.json').read_bytes())
-          for row in checked.get('updated_programs', []):
-              program = row['id']
-              assert re.fullmatch('[a-z0-9_-]+', program)
-              url = f'https://kpef-lp.vercel.app/program-{program}.html?refresh=1'
-              with urllib.request.urlopen(url, timeout=30) as response:
-                  assert response.headers['X-LP-Data-Source'] == 'supabase'
-                  assert response.headers['X-LP-Run'] == os.environ['LP_EXPECTED_PUBLICATION_BASELINE']
-                  (root / f'previous-{program}.html').write_bytes(response.read())
+          with stored.connect(os.environ['SUPABASE_DB_URL']) as conn:
+              state = stored.read_state(conn)
+              assert state['run_id'] == os.environ['LP_EXPECTED_PUBLICATION_BASELINE'], 'stored run moved since the check'
+              for row in checked.get('updated_programs', []):
+                  program = row['id']
+                  assert re.fullmatch('[a-z0-9_-]+', program)
+                  page = stored.stored_page(conn, f'program-{program}.html')
+                  assert page, f'program-{program}.html is not stored'
+                  (root / f'previous-{program}.html').write_text(page, encoding='utf-8')
           PY
-      - name: Install LP source replay and database dependencies
-        run: python3 -m pip install -r services/lp/web/requirements.txt 'psycopg[binary]==3.2.10' 'pypdf==6.10.0' 'olefile==0.47' 'cryptography==44.0.0'
       - name: Publish the exact historical addition in one transaction
         env:
           LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
@@ -122,8 +129,10 @@ jobs:
       - name: Verify the public state, detail pages and aliases
         run: |
           python3 - <<'PY'
-          import html, json, re, time, urllib.request
+          import html, json, os, re, sys
           from pathlib import Path
+          sys.path.insert(0, 'services/lp/src')
+          import lp_stored_publication as stored
 
           out = Path('/tmp/lp-history-import-publication')
           root = Path('/tmp/lp-history-import-check')
@@ -133,20 +142,21 @@ jobs:
           assert publication['history_notices'] == checked['history_notices_after']
           assert publication['history_validation_errors'] == 0
           run = publication['run_id']
+          # The stored publication, read back in one read-only transaction (the public address
+          # answers 402 and is uploaded by hand): same run, same programs, every page stored.
+          conn = stored.connect(os.environ['SUPABASE_DB_URL'])
           def fetch(path):
-              for attempt in range(3):
-                  try:
-                      with urllib.request.urlopen('https://kpef-lp.vercel.app/' + path + '?refresh=1', timeout=30) as response:
-                          if path == 'health.json':
-                              state = json.loads(response.read())
-                              assert state['status'] == 'ok' and state['run_id'] == run and not state['stale']
-                              return state
-                          assert response.headers['X-LP-Data-Source'] == 'supabase' and response.headers['X-LP-Run'] == run
-                          return response.read().decode()
-                  except Exception:
-                      if attempt == 2:
-                          raise
-                      time.sleep(5)
+              if path == 'health.json':
+                  state = stored.read_state(conn)
+                  stored.compare({'run_id': run, 'program_ids': publication['program_ids'],
+                                  'program_aliases': publication['program_aliases'],
+                                  'program_withdrawals': publication['program_withdrawals']}, state)
+                  return {'status': 'ok', 'source': 'database', 'run_id': state['run_id'],
+                          'updated_at': state['updated_at'], 'programs': len(state['program_ids']),
+                          'fingerprint': stored.fingerprint(state['program_ids'])}
+              page = stored.stored_page(conn, path)
+              assert page, f'{path} is not stored'
+              return page
           health = fetch('health.json')
           expected = {p['id']: p for p in checked['new_programs']}
           updated = {row['id']: row['added_events'] for row in checked.get('updated_programs', [])}

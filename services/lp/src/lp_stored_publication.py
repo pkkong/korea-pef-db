@@ -28,10 +28,11 @@ def fingerprint(program_ids) -> str:
 def read_state(conn, page_markers=()):
     """{run_id, updated_at, program_ids, program_aliases, program_withdrawals, missing_pages}.
 
+    Use a connection from connect(), whose transactions are read only.
+
     page_markers: (page name, text it must contain). Only the names whose page is
     absent or lacks its text come back, so no page body leaves the database.
     """
-    conn.execute('SET TRANSACTION READ ONLY')
     row = conn.execute(
         f"SELECT run_id, updated_at::text, "
         f"COALESCE((SELECT jsonb_agg(p->>'id') FROM jsonb_array_elements(data->'programs') p), '[]'::jsonb), "
@@ -86,6 +87,8 @@ def compare(expected: dict, stored: dict) -> dict:
 
 
 def connect(url):
+    """A connection whose every transaction is read only, set before the first query."""
     import psycopg
     return psycopg.connect(url, connect_timeout=20, prepare_threshold=None,
-                           application_name='lp-stored-publication-check')
+                           application_name='lp-stored-publication-check',
+                           options='-c default_transaction_read_only=on')

@@ -71,7 +71,6 @@ class StoredPublication(unittest.TestCase):
         result = check(conn)
         self.assertEqual(result['programs'], 2)
         self.assertEqual(result['fingerprint'], stored.fingerprint(['b', 'a']))
-        self.assertEqual(conn.sql[0], 'SET TRANSACTION READ ONLY')
         self.assertFalse(any(re.search(r'\b(INSERT|UPDATE|DELETE)\b', s.upper()) for s in conn.sql))
 
     def test_every_difference_is_a_failure(self):
@@ -87,6 +86,14 @@ class StoredPublication(unittest.TestCase):
             with self.subTest(message), self.assertRaises(stored.StoredMismatch) as caught:
                 check(conn)
             self.assertIn(message, str(caught.exception))
+
+    def test_connection_is_read_only_from_the_start(self):
+        seen = {}
+        fake = type(sys)('psycopg')
+        fake.connect = lambda url, **kw: seen.update(kw) or 'conn'
+        with patch.dict(sys.modules, {'psycopg': fake}):
+            self.assertEqual(stored.connect('postgresql://unused'), 'conn')
+        self.assertEqual(seen['options'], '-c default_transaction_read_only=on')
 
     def test_no_stored_state_fails(self):
         with self.assertRaises(stored.StoredMismatch):
@@ -115,6 +122,26 @@ class StoredPublication(unittest.TestCase):
                         got = stop.code
                 self.assertEqual(got, code, out.getvalue())
                 self.assertIn(text, out.getvalue())
+
+
+
+class Workflows(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[3] / '.github/workflows'
+
+    def test_history_import_reads_the_stored_state_not_the_public_address(self):
+        text = (self.ROOT / 'publish-lp-history-import.yml').read_text()
+        self.assertNotIn('kpef-lp.vercel.app', text)
+        self.assertNotIn('urllib.request', text)
+        self.assertLess(text.index('Install LP source replay and database dependencies'),
+                        text.index('Keep the current stored schedule and selection for follow-ups'))
+        self.assertLess(text.index('Keep the current stored schedule'), text.index('Publish the exact historical addition'))
+        self.assertIn("state['run_id'] == os.environ['LP_EXPECTED_PUBLICATION_BASELINE']", text)
+        verify = text[text.index('Verify the public state, detail pages and aliases'):]
+        self.assertIn('stored.compare(', verify)
+
+    def test_daily_collection_reads_the_stored_state(self):
+        text = (self.ROOT / 'collect-kgrowth-programs.yml').read_text()
+        self.assertIn('verify_lp_publication.py --check /tmp/lp-screen-check.json --stored', text)
 
 
 if __name__ == '__main__':
