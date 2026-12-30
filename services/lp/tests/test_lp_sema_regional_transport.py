@@ -49,7 +49,11 @@ def regional_response(raw):
 
 
 class SemaSessionTests(unittest.TestCase):
+    # The SEMA relay is off (lp_regional_transport.RELAY_OFF); its dormant path stays tested.
     def setUp(self):
+        switch = patch.object(relay, 'RELAY_OFF', frozenset())
+        switch.start()
+        self.addCleanup(switch.stop)
         self.config = boards.load_configs()['sema']
         self.session = boards.Session(self.config)
 

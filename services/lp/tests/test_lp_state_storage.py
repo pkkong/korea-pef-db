@@ -284,18 +284,24 @@ class EvidenceCacheWorkflowContract(unittest.TestCase):
 
     def test_restore_env_cipher_and_conditional_save(self):
         for name, readers in self.JOBS.items():
-            with self.subTest(workflow=name):
-                text = (self.ROOT / name).read_text()
-                restore = text.index('uses: actions/cache/restore@v4\n        with:\n          path: .lp-state-evidence')
-                env = [i for i in range(len(text)) if text.startswith('          LP_STATE_EVIDENCE_CACHE: ', i)]
-                self.assertEqual(len(env), readers)
-                self.assertNotIn('\n      LP_STATE_EVIDENCE_CACHE', text)
-                self.assertTrue(all(restore < i for i in env))
-                self.assertIn("'cryptography==44.0.0'", text)
-                save = text.index('uses: actions/cache/save@v4')
-                self.assertGreater(save, max(env))
-                self.assertIn("if: always() && hashFiles('.lp-state-evidence.updated') != ''", text[save - 200:save])
-                self.assertIn('key: lp-state-evidence-${{ github.run_id }}-${{ github.run_attempt }}', text[save:])
-
+            whole = (self.ROOT / name).read_text()
+            # collect and its Ubuntu stand-in collect-fallback are checked as separate jobs.
+            if '  collect-fallback:\n' in whole:
+                cut = [whole.index('  collect:\n'), whole.index('  collect-fallback:\n'), len(whole)]
+                jobs = [whole[cut[0]:cut[1]], whole[cut[1]:cut[2]]]
+            else:
+                jobs = [whole]
+            for at, text in enumerate(jobs):
+                with self.subTest(workflow=name, job=at):
+                    restore = text.index('uses: actions/cache/restore@v4\n        with:\n          path: .lp-state-evidence')
+                    env = [i for i in range(len(text)) if text.startswith('          LP_STATE_EVIDENCE_CACHE: ', i)]
+                    self.assertEqual(len(env), readers)
+                    self.assertNotIn('\n      LP_STATE_EVIDENCE_CACHE', text)
+                    self.assertTrue(all(restore < i for i in env))
+                    self.assertIn("'cryptography==44.0.0'", text)
+                    save = text.index('uses: actions/cache/save@v4')
+                    self.assertGreater(save, max(env))
+                    self.assertIn("if: always() && hashFiles('.lp-state-evidence.updated') != ''", text[save - 200:save])
+                    self.assertIn('key: lp-state-evidence-${{ github.run_id }}-${{ github.run_attempt }}', text[save:])
 
 if __name__ == '__main__': unittest.main()

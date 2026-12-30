@@ -376,10 +376,12 @@ class PublicationOffloadTests(unittest.TestCase):
         self.assertIn('permissions:\n  contents: read', head)
         blocks = dict(re.findall(r'^  ([a-z0-9-]+):\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)', jobs, re.S | re.M))
         self.assertIn('collect', blocks)
+        # collect-fallback is the same save job on Ubuntu, run only when collect got no runner.
+        savers = {'collect', 'collect-fallback'}
         for name, block in blocks.items():
             writes = 'contents: write' in block
-            self.assertEqual(writes, name == 'collect', name)
-            if name != 'collect':
+            self.assertEqual(writes, name in savers, name)
+            if name not in savers:
                 self.assertNotIn('LP_REPORT_RELEASE_TOKEN', block, name)
         collect = blocks['collect']
         self.assertEqual(collect.count('contents: write'), 1)
