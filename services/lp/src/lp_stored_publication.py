@@ -95,7 +95,10 @@ def compare(expected: dict, stored: dict) -> dict:
         problems.append(f'stored {len(got)} programs, this run published {len(want)}')
     if fingerprint(got) != fingerprint(want):
         problems.append('stored program ids differ from this run')
-    if expected.get('programs_sha256') and stored.get('programs_sha256') != expected['programs_sha256']:
+    if not expected.get('programs_sha256'):
+        # A receipt without the content fingerprint cannot show the stored content is this run's.
+        problems.append("this run's receipt has no program content fingerprint (programs_sha256)")
+    elif stored.get('programs_sha256') != expected['programs_sha256']:
         problems.append('stored program content differs from what this run prepared')
     if dict(stored['program_aliases']) != dict(expected.get('program_aliases', {})):
         problems.append('stored alias addresses differ from this run')

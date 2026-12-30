@@ -97,6 +97,14 @@ class StoredPublication(unittest.TestCase):
                 check(conn)
             self.assertIn(message, str(caught.exception))
 
+    def test_a_receipt_without_the_content_fingerprint_fails(self):
+        # 12/31 re-review: a receipt that lost programs_sha256 used to skip the content comparison.
+        for receipt in ({k: v for k, v in CHECK.items() if k != 'programs_sha256'}, {**CHECK, 'programs_sha256': None},
+                        {**CHECK, 'programs_sha256': ''}):
+            with self.subTest(receipt.get('programs_sha256')), self.assertRaises(stored.StoredMismatch) as caught:
+                tool.stored_verify(receipt, 'postgresql://unused', connect=lambda _url: FakeConn())
+            self.assertIn('no program content fingerprint', str(caught.exception))
+
     def test_connection_is_read_only_from_the_start(self):
         seen = {}
         fake = type(sys)('psycopg')
