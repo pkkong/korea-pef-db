@@ -29,6 +29,7 @@ from lp_history_notices import update_catalog as update_history_catalog
 from lp_program_aliases import update_aliases, alias_pages, load_seeds as load_alias_seeds
 import lp_program_withdrawals as withdrawals
 import lp_credit_programs as credit_programs
+import lp_fact_guard as fact_guard
 from lp_state_storage import CACHE_ENV, last_cache_event, load_cache_cipher, pack_state, read_packed_state, remember_evidence, unpack_state
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -559,6 +560,13 @@ def prepare(current, report, gp_profiles=None):
     data['programs'], data['program_withdrawals'] = withdrawals.apply(current, data['programs'], withdrawals.load())
     # Reviewed PE credit leagues stay public but are labelled `크레딧` (user decision 2026-12-04).
     credit_programs.apply(data['programs'], credit_programs.load())
+    # A published deadline, amount, result or manager never disappears without a reviewed reason:
+    # the program keeps its previous version and is listed as '확인 필요' (lp_fact_guard).
+    data['programs'], data['kept_previous_facts'] = fact_guard.keep_previous(
+        current.get('programs', []), data['programs'], data['program_withdrawals'])
+    data['program_holds'] = data.get('program_holds', []) + [
+        {'program_id': k['program_id'], 'reason': k['reason'] + ' (' + ', '.join(k['lost']) + ')'}
+        for k in data['kept_previous_facts']]
     # A merged duplicate's published URL stays as an alias of the kept program.
     data['program_aliases'] = update_aliases(current, data['programs'], basic_holds, load_alias_seeds())
     data['as_of'] = str(report['checked_at'])[:10]

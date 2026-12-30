@@ -26,7 +26,7 @@ def fingerprint(program_ids) -> str:
 
 
 def read_state(conn, page_markers=()):
-    """{run_id, updated_at, program_ids, program_aliases, program_withdrawals, missing_pages}.
+    """{run_id, updated_at, program_ids, program_aliases, program_withdrawals, missing_pages, kept_previous_facts}.
 
     Use a connection from connect(), whose transactions are read only.
 
@@ -37,11 +37,12 @@ def read_state(conn, page_markers=()):
         f"SELECT run_id, updated_at::text, "
         f"COALESCE((SELECT jsonb_agg(p->>'id') FROM jsonb_array_elements(data->'programs') p), '[]'::jsonb), "
         f"COALESCE(data->'program_aliases', '{{}}'::jsonb), "
-        f"COALESCE(data->'program_withdrawals', '{{}}'::jsonb) "
+        f"COALESCE(data->'program_withdrawals', '{{}}'::jsonb), "
+        f"COALESCE(data->'kept_previous_facts', '[]'::jsonb) "
         f"FROM {STATE} WHERE id=1").fetchone()
     if row is None:
         raise StoredMismatch('No stored LP publication')
-    run_id, updated_at, ids, aliases, withdrawals = row
+    run_id, updated_at, ids, aliases, withdrawals, kept = row
     names = [name for name, _ in page_markers]
     markers = [marker for _, marker in page_markers]
     missing = []
@@ -54,7 +55,7 @@ def read_state(conn, page_markers=()):
         withdrawals = sorted(withdrawals)
     return {'run_id': run_id, 'updated_at': updated_at, 'program_ids': list(ids or []),
             'program_aliases': dict(aliases or {}), 'program_withdrawals': sorted(withdrawals or []),
-            'missing_pages': missing}
+            'missing_pages': missing, 'kept_previous_facts': list(kept or [])}
 
 
 def stored_page(conn, name):
@@ -83,7 +84,7 @@ def compare(expected: dict, stored: dict) -> dict:
     if problems:
         raise StoredMismatch('; '.join(problems))
     return {'run_id': stored['run_id'], 'updated_at': stored['updated_at'], 'programs': len(got),
-            'fingerprint': fingerprint(got)}
+            'fingerprint': fingerprint(got), 'kept_previous_facts': stored.get('kept_previous_facts', [])}
 
 
 def connect(url):

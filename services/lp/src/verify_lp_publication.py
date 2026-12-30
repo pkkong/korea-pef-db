@@ -154,6 +154,10 @@ def main() -> None:
             raise SystemExit(1) from None
         print(f"Stored LP state matches this run {result['run_id']} ({result['programs']} programs, "
               f"fingerprint {result['fingerprint'][:16]}, stored {result['updated_at']})")
+        for kept in result.get('kept_previous_facts', []):
+            # Stored, but this program kept its previous version: a fact would have disappeared.
+            print(f"::warning title=LP 확인 필요 (직전 값 유지)::{kept.get('program_id')}: "
+                  f"{', '.join(kept.get('lost', []))}")
         return
     try:
         result = verify(publication, baseline_ids, args.static_url.strip())

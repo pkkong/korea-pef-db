@@ -20,8 +20,9 @@ PAGES = {'program-a.html': '<h2>진행 일정</h2>', 'program-b.html': '진행 �
 class FakeConn:
     """Answers the three read-only statements the check sends, from an in-memory state."""
 
-    def __init__(self, run_id='run-new', ids=('a', 'b'), aliases=None, withdrawals=None, pages=None, empty=False):
-        self.run_id, self.ids, self.empty = run_id, list(ids), empty
+    def __init__(self, run_id='run-new', ids=('a', 'b'), aliases=None, withdrawals=None, pages=None, empty=False,
+                 kept=()):
+        self.run_id, self.ids, self.empty, self.kept = run_id, list(ids), empty, list(kept)
         self.aliases = {'old-a': 'a'} if aliases is None else aliases
         self.withdrawals = {'gone': {}} if withdrawals is None else withdrawals
         self.pages = dict(PAGES if pages is None else pages)
@@ -41,7 +42,8 @@ class FakeConn:
         if self.empty:
             return Result([])
         if 'jsonb_array_elements' in sql:
-            return Result([(self.run_id, '2026-12-31 00:00:00+00', self.ids, self.aliases, self.withdrawals)])
+            return Result([(self.run_id, '2026-12-31 00:00:00+00', self.ids, self.aliases, self.withdrawals,
+                            self.kept)])
         if 'unnest' in sql:
             names, markers = params
             return Result([(n,) for n, m in sorted(zip(names, markers)) if m not in self.pages.get(n, '')])
