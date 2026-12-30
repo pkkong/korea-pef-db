@@ -326,6 +326,19 @@ class RealPublisherShape(unittest.TestCase):
         self.assertIn('data, pages = prepare(current, report', source)
 
 
+class RealPublisherHasWhatTheRehearsalUses(unittest.TestCase):
+    def test_the_names_the_rehearsal_calls_or_replaces_exist(self):
+        source = (ROOT / 'services/lp/src/publish_lp_programs.py').read_text()
+        self.assertIn('from datetime import datetime, timezone', source)
+        for name in ('connect', 'baseline', 'publication_revision', 'baseline_publication', 'read_exported_baseline',
+                     'prepare', 'prepare_publication', 'publish_prepared', 'main'):
+            with self.subTest(name=name):
+                self.assertRegex(source, rf'(?m)^def {name}\(')
+        self.assertIn("'--reuse-baseline'", source)
+        self.assertIn("os.environ.get('LP_EXPECTED_PUBLICATION_BASELINE')", source)
+        self.assertIn('current = read_exported_baseline(*exported_baseline, revision) if exported_baseline else None', source)
+
+
 class WriteFunctions(unittest.TestCase):
     def test_every_writing_function_of_the_real_publisher_fails_in_a_rehearsal(self):
         sys.path.insert(0, str(ROOT / 'services/lp/src'))
