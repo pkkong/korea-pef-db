@@ -571,9 +571,13 @@ def prepare(current, report, gp_profiles=None):
     official_results.apply(data['programs'], official_results.load())
     # A published deadline, amount, result or manager never disappears without a reviewed reason:
     # the program keeps its previous version and is listed as '확인 필요' (lp_fact_guard).
+    # A change backed by a new original read in this run (its title and opening text) is taken as read.
+    source_text = fact_guard.notice_text_index(
+        report['notices'], data.get('priority_notices'), data.get('supporting_notices'),
+        data.get('institution_notices'), data.get('shared_notices'), data.get('history_notices'))
     data['programs'], data['kept_previous_facts'] = fact_guard.keep_previous(
         current.get('programs', []), data['programs'], data['program_withdrawals'],
-        current.get('kept_previous_facts', []), str(report['checked_at'])[:10])
+        current.get('kept_previous_facts', []), str(report['checked_at'])[:10], source_text=source_text)
     data['program_holds'] = data.get('program_holds', []) + [
         {'program_id': k['program_id'], 'reason': k['reason'] + ' (' + ', '.join(k['lost']) + f", {k['since']}부터)"}
         for k in data['kept_previous_facts']]
