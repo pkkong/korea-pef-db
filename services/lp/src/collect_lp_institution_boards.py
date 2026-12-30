@@ -28,7 +28,7 @@ try:
     from . import lp_board_adapter_nh as nh
     from . import lp_board_adapter_suhyup as suhyup
     from . import lp_board_adapter_cwma as cwma
-    from .lp_pdf_ocr import recognize_pdf
+    from .lp_pdf_ocr import OcrUnavailable, recognize_pdf
     from . import lp_board_adapter_nps as nps
     from .lp_attachment_policy import is_submission_form, is_submission_form_v2, is_submission_text
     from .lp_ipv4_transport import IPv4HTTPSHandler
@@ -56,7 +56,7 @@ except ImportError:
     import lp_board_adapter_nh as nh
     import lp_board_adapter_suhyup as suhyup
     import lp_board_adapter_cwma as cwma
-    from lp_pdf_ocr import recognize_pdf
+    from lp_pdf_ocr import OcrUnavailable, recognize_pdf
     import lp_board_adapter_nps as nps
     from lp_attachment_policy import is_submission_form, is_submission_form_v2, is_submission_text
     from lp_ipv4_transport import IPv4HTTPSHandler
@@ -816,6 +816,14 @@ def update_catalog(current, incoming, checked_at):
                             for u in n['attachment_hashes'])):
                 continue
             retained[n['url']] = n
+        except OcrUnavailable:
+            # A runner without Vision OCR (the Ubuntu fallback when no macOS runner was given)
+            # cannot re-read a scanned original. That is '못 읽음', not a wrong original: the
+            # stored notice stays as it was, and a new scanned notice waits for a macOS run.
+            if raw in current.get('institution_notices', []) and raw.get('url') not in retained:
+                retained[raw['url']] = copy.deepcopy(raw)
+            holds.append({'stage': 'institution_unread', 'url': raw.get('url'),
+                          'error': '못 읽음: 스캔 원문을 다시 읽을 OCR이 없는 실행기; 직전 자료 유지'})
         except (ValueError, KeyError, TypeError) as exc:
             holds.append({'stage': 'institution_validation', 'url': raw.get('url'), 'error': str(exc)})
     return {'institution_notices': list(retained.values()), 'institution_collection_holds': holds,

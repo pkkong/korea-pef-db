@@ -45,9 +45,13 @@ def _run(args, output, timeout):
     return output.read_bytes()
 
 
+class OcrUnavailable(ValueError):
+    """This runner cannot run Vision OCR at all (not macOS): the source is unread, not wrong."""
+
+
 def _compiler():
     if platform.system() != 'Darwin':
-        raise ValueError('local OCR requires macOS Vision')
+        raise OcrUnavailable('local OCR requires macOS Vision')
     try:
         result = subprocess.run(['/usr/bin/xcrun','--find','swiftc'], stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, timeout=10, check=True)

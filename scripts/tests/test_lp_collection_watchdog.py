@@ -132,7 +132,14 @@ class WatchdogTests(unittest.TestCase):
                  ([self.collect_job(stored='failure', confirmed='skipped')], 'not_saved'),
                  # 12/30: the collect job never got a runner, so it has no steps.
                  ([{'name': 'collect-ktcu', 'conclusion': 'failure', 'steps': [{'name': 'x'}]}], 'not_saved'),
-                 ([], 'not_saved')]
+                 ([], 'not_saved'),
+                 # The macOS save job got no runner; the Ubuntu fallback saved instead.
+                 ([{'name': 'collect', 'conclusion': 'cancelled', 'steps': []},
+                   {**self.collect_job(), 'name': 'collect-fallback'}], 'saved'),
+                 ([{'name': 'collect', 'conclusion': 'cancelled', 'steps': []},
+                   {**self.collect_job(stored='failure'), 'name': 'collect-fallback'}], 'not_saved'),
+                 # A fallback never replaces a macOS job that did run.
+                 ([self.collect_job(stored='failure'), {**self.collect_job(), 'name': 'collect-fallback'}], 'not_saved')]
         for jobs, expected in cases:
             with self.subTest(expected=expected, jobs=jobs):
                 api = FakeAPI(collection=[covered], jobs=jobs)

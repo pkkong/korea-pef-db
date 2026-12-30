@@ -218,6 +218,208 @@ jobs:
     # 'true' only when this run stored a complete publication; the static upload waits for it.
     outputs:
       published: ${{ steps.lp_publication_data.outcome == 'success' }}
+      # Set by the first step: absent only when the job never got a runner (12/30).
+      started: ${{ steps.started.outputs.started }}
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      # Brief -> LP related articles (E-3). A read failure keeps the stored ones.
+      LP_BRIEF_ARCHIVE_URL: https://pkkong.github.io/kpef-newsletter/archive.json
+    steps:
+      - name: Mark that the save job started
+        id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        with:
+          # The write token is handed only to the publication step below.
+          persist-credentials: false
+      - name: Restore the last LP state evidence copy
+        # Egress saver: readers use it only when its checksum matches the database.
+        uses: actions/cache/restore@v4
+        with:
+          path: .lp-state-evidence
+          key: lp-state-evidence-${{ github.run_id }}
+          restore-keys: lp-state-evidence-
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install collection dependencies
+        run: python3 -m pip install 'psycopg[binary]>=3.2,<4' beautifulsoup4 requests 'pypdf==6.10.0' 'olefile==0.47' 'cryptography==44.0.0'
+      - name: Apply LP schema
+        run: |
+          if ! command -v psql >/dev/null; then
+            brew list libpq >/dev/null 2>&1 || brew install libpq
+            echo "$(brew --prefix libpq)/bin" >> "$GITHUB_PATH"
+            export PATH="$(brew --prefix libpq)/bin:$PATH"
+          fi
+          psql "$SUPABASE_DB_URL" --set ON_ERROR_STOP=1 --file services/lp/supabase/migrations/20260921090000_lp_program_collection.sql
+          psql "$SUPABASE_DB_URL" --set ON_ERROR_STOP=1 --file services/lp/supabase/migrations/20260929090000_lp_review.sql
+      - name: Verify review access boundary
+        run: psql "$SUPABASE_DB_URL" --set ON_ERROR_STOP=1 --file services/lp/tests/check_lp_review_access.sql
+      - name: Test PCK track and round publication contracts
+        run: python3 -m unittest services.lp.tests.test_lp_pck_programs
+      - name: Test collection and publishing contracts
+        run: python3 -m unittest services.lp.tests.test_lp_attachment_text services.lp.tests.test_kgrowth_notice_terms services.lp.tests.test_lp_review_preview services.lp.tests.test_lp_review_decisions services.lp.tests.test_kgrowth_collection services.lp.tests.test_kgrowth_program_review services.lp.tests.test_collect_ktcu_program services.lp.tests.test_collect_koreapost_program services.lp.tests.test_collect_kexim_programs services.lp.tests.test_collect_kdb_related services.lp.tests.test_collect_priority_lp_programs services.lp.tests.test_lp_notice_triage services.lp.tests.test_lp_notice_terms services.lp.tests.test_lp_joint_terms services.lp.tests.test_lp_program_service services.lp.tests.test_lp_program_publish services.lp.tests.test_lp_notice_publication services.lp.tests.test_lp_notice_stages
+      - name: Receive official KTCU evidence
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: ktcu-collection
+          path: /tmp
+      - name: Receive official KEXIM evidence
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: kexim-collection
+          path: /tmp
+      - name: Receive official Korea Post evidence
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: koreapost-collection
+          path: /tmp
+      - name: Receive association evidence
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: lp-shared-collection
+          path: /tmp
+      - name: Receive K-FINCO original evidence
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: lp-kfinco-collection
+          path: /tmp
+      - name: Receive direct institution evidence
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: lp-institution-collection
+          path: /tmp
+      - name: Load last published data
+        env:
+          LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
+        run: |
+          umask 077
+          python3 services/lp/src/publish_lp_programs.py \
+            --export-baseline /tmp/lp-baseline.json \
+            --export-baseline-revision /tmp/lp-baseline-revision.json
+          python3 services/lp/src/publish_lp_programs.py --export-source-index /tmp/lp-source-index.json
+      - name: Collect official announcements
+        run: python3 services/lp/src/collect_kgrowth_programs.py --baseline /tmp/lp-baseline.json --lookback-days 365 --listing-pages 20 --output /tmp/kgrowth-collection.json
+      - name: Collect Korea Post, KTCU, and KEXIM announcements
+        run: python3 services/lp/src/collect_priority_lp_programs.py --ktcu-input /tmp/ktcu-collection.json --koreapost-input /tmp/koreapost-collection.json --kexim-input /tmp/kexim-collection.json --output /tmp/lp-priority-collection.json
+      - name: Find earlier and remaining institution recruitment originals
+        run: |
+          if [ -f /tmp/lp-kfinco-collection.json ]; then
+            cp /tmp/lp-kfinco-collection.json /tmp/lp-shared-collection.json
+          fi
+          if [ -f /tmp/lp-shared-collection.json ]; then
+            python3 services/lp/src/discover_growth_originals.py --input /tmp/lp-shared-collection.json --native-input /tmp/kgrowth-collection.json --output /tmp/lp-shared-collection.json
+          fi
+      - name: Store evidence and publish verified pages
+        # Storage keys only for the full private report archive in this step.
+        # The release token is the sealed-asset fallback; both failing keeps the
+        # complete report in the database and the publication still proceeds.
+        env:
+          LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          LP_REPORT_RELEASE_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          python3 services/lp/src/lp_publication_runner.py \
+            --status-file /tmp/lp-publication-status.json --timeout-seconds 840 -- \
+            --reuse-baseline /tmp/lp-baseline.json /tmp/lp-baseline-revision.json \
+            --collection /tmp/kgrowth-collection.json --priority-collection /tmp/lp-priority-collection.json \
+            --shared-collection /tmp/lp-shared-collection.json \
+            --institution-collection /tmp/lp-institution-collection.json | tee /tmp/kgrowth-publication.json
+      - name: Compare independent discovery without approving public facts
+        if: always()
+        run: |
+          python3 services/lp/src/audit_lp_discovery_coverage.py --baseline /tmp/lp-baseline.json --official-collection /tmp/lp-source-index.json --official-collection /tmp/kgrowth-collection.json --official-collection /tmp/lp-priority-collection.json --official-collection /tmp/lp-shared-collection.json --official-collection /tmp/lp-institution-collection.json --output /tmp/lp-discovery-audit.json --markdown /tmp/lp-discovery-audit.md
+          python3 - <<'PY'
+          import json, os
+          report=json.load(open('/tmp/lp-discovery-audit.json'))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
+              summary.write('\nLP independent discovery comparison: '+json.dumps(report['summary'])+'\n')
+          if report['status'] != 'ok':
+              print('::warning::Discovery comparison unavailable; official collection status remains independent')
+          PY
+      - name: Check the stored publication
+        # Data only, before anything is uploaded: earlier programs kept, merged and withdrawn
+        # addresses accounted for, institution receipts valid. Writes the small public part
+        # the later screen check needs.
+        id: lp_publication_data
+        run: python3 services/lp/src/verify_lp_publication.py --publication /tmp/kgrowth-publication.json --baseline /tmp/lp-baseline.json --write-check /tmp/lp-screen-check.json
+      - name: Verify published page
+        # Without automatic static upload the public address is uploaded by hand and cannot show
+        # this run yet (and the old Vercel address answers 402), so the stored state is read back
+        # from the database instead: run id, program count and id fingerprint, aliases,
+        # withdrawals and every page's expected text. With automatic upload the
+        # 'verify-static-lp' job checks the screen after the upload instead.
+        id: lp_publication_verify
+        if: ${{ !(vars.STATIC_LP_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main') }}
+        run: python3 services/lp/src/verify_lp_publication.py --check /tmp/lp-screen-check.json --stored
+      - name: Record institution counts and separate publication from collection health
+        if: always()
+        env:
+          LP_PUBLICATION_VERIFIED: ${{ steps.lp_publication_verify.outcome == 'success' && 'true' || 'false' }}
+        run: |
+          python3 -m unittest services.lp.tests.test_build_lp_collection_health
+          python3 services/lp/src/build_lp_collection_health.py --growth /tmp/kgrowth-collection.json --priority /tmp/lp-priority-collection.json --institution /tmp/lp-institution-collection.json --shared /tmp/lp-shared-collection.json --publication /tmp/kgrowth-publication.json --publication-verified "$LP_PUBLICATION_VERIFIED" --output /tmp/lp-collection-health.json --markdown /tmp/lp-collection-health.md
+          cat /tmp/lp-collection-health.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Report official source outages
+        # Runs even when the stored-state check failed. Each unread source keeps its previous
+        # programs and is listed as '못 읽음' (warning, job summary, lp-source-outages.json); it
+        # no longer marks the run failed, so a failed run means the publication was not stored
+        # or not read back. Never reported as 'no new notice'.
+        if: ${{ !cancelled() }}
+        run: python3 services/lp/src/report_lp_source_outages.py --priority /tmp/lp-priority-collection.json --shared /tmp/lp-shared-collection.json --kfinco /tmp/lp-kfinco-collection.json --institution /tmp/lp-institution-collection.json --output /tmp/lp-source-outages.json --summary "$GITHUB_STEP_SUMMARY"
+      - name: Keep collection report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kgrowth-collection
+          path: |
+            /tmp/kgrowth-collection.json
+            /tmp/kgrowth-collection.md
+            /tmp/lp-priority-collection.json
+            /tmp/lp-shared-collection.json
+            /tmp/lp-institution-collection.json
+            /tmp/kgrowth-publication.json
+            /tmp/lp-screen-check.json
+            /tmp/lp-publication-status.json
+            /tmp/lp-discovery-audit.json
+            /tmp/lp-discovery-audit.md
+            /tmp/lp-collection-health.json
+            /tmp/lp-collection-health.md
+            /tmp/lp-source-outages.json
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Keep the LP state evidence copy for the next run
+        if: always() && hashFiles('.lp-state-evidence.updated') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .lp-state-evidence
+          key: lp-state-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+  collect-fallback:
+    # Only when the macOS save job was given no runner and was cancelled before its first step
+    # (12/30). It runs after that job has ended, so two saves never overlap. Scanned originals
+    # that need Vision OCR keep their stored version and are listed as '못 읽음'
+    # (collect_lp_institution_boards.update_catalog, stage institution_unread).
+    needs: [collect]
+    if: ${{ !cancelled() && needs.collect.result == 'cancelled' && needs.collect.outputs.started != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Only this job may write: when private Storage is unavailable or over budget,
+    # the publication seals the full collection report into an encrypted release
+    # asset instead of writing it whole into the database (S-2, 12/5 recurrence).
+    permissions:
+      contents: write
+    # 'true' only when this run stored a complete publication; the static upload waits for it.
+    outputs:
+      published: ${{ steps.lp_publication_data.outcome == 'success' }}
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       # Brief -> LP related articles (E-3). A read failure keeps the stored ones.

@@ -145,6 +145,21 @@ class Workflows(unittest.TestCase):
         text = (self.ROOT / 'collect-kgrowth-programs.yml').read_text()
         self.assertIn('verify_lp_publication.py --check /tmp/lp-screen-check.json --stored', text)
 
+    def test_ubuntu_saves_only_when_the_macos_save_job_never_started(self):
+        text = (self.ROOT / 'collect-kgrowth-programs.yml').read_text()
+        mac = text[text.index('  collect:\n'):text.index('  collect-fallback:\n')]
+        fallback = text[text.index('  collect-fallback:\n'):text.index('  # A plain-file host has no database reader')]
+        self.assertIn('runs-on: macos-latest', mac)
+        self.assertIn('runs-on: ubuntu-latest', fallback)
+        self.assertIn("needs: [collect]", fallback)
+        self.assertIn("needs.collect.result == 'cancelled' && needs.collect.outputs.started != 'true'", fallback)
+        self.assertIn('started: ${{ steps.started.outputs.started }}', mac)
+        # The marker is the macOS job's first step; after it both jobs run the very same steps.
+        marker = 'id: started\n        run: echo "started=true" >> "$GITHUB_OUTPUT"\n'
+        self.assertLess(mac.index(marker), mac.index('- uses: actions/checkout@v6'))
+        steps = lambda job: job[job.index('      - uses: actions/checkout@v6'):]
+        self.assertEqual(steps(mac), steps(fallback))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -352,6 +352,19 @@ class InstitutionCollectionTests(unittest.TestCase):
         self.assertTrue(data['institution_collection_holds'])
         self.assertEqual(boards.update_catalog(current, None, STAMP)['institution_notices'], current['institution_notices'])
 
+    def test_a_runner_without_ocr_keeps_the_stored_notice_as_unread(self):
+        report = self.collect()
+        current = boards.update_catalog({}, report, STAMP)
+        with patch.object(boards, 'validate_notice', side_effect=boards.OcrUnavailable('local OCR requires macOS Vision')):
+            data = boards.update_catalog(current, report, STAMP)
+        self.assertEqual(data['institution_notices'], current['institution_notices'])
+        stages = {h['stage'] for h in data['institution_collection_holds']}
+        self.assertEqual(stages, {'institution_unread'})
+        # A new scanned notice that was never stored is held, not invented.
+        with patch.object(boards, 'validate_notice', side_effect=boards.OcrUnavailable('x')):
+            fresh = boards.update_catalog({}, report, STAMP)
+        self.assertEqual(fresh['institution_notices'], [])
+
     def test_attachments_must_be_observed_and_reproducible_from_bytes(self):
         n = self.collect()['notices'][0]
         url = n['attachments'][0]['url']
