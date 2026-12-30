@@ -2,8 +2,10 @@ name: Rehearse LP publication (nothing saved)
 
 # Manual only. Runs main's publisher and the publisher of another ref on the same stored
 # collection files (one earlier collection run), stops both right before the save and
-# compares what each would have stored. Database access is read only. The artifacts are
-# public: they hold program ids, field names, page paths, counts and SHA-256 values only.
+# compares what each would have stored. The stored state is read once, checked against the
+# expected run, count and fingerprint, and both sides reuse that one copy on one fixed clock.
+# Database access is read only. The artifacts are public: they hold program ids, field names,
+# page paths, counts and SHA-256 values only.
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +15,18 @@ on:
         type: string
       collection_run:
         description: Run id of an earlier 'Collect LP programs' run (its kgrowth-collection files)
+        required: true
+        type: string
+      expected_run_id:
+        description: Run id of the stored LP state the rehearsal must start from
+        required: true
+        type: string
+      expected_programs:
+        description: Number of programs in that stored state
+        required: true
+        type: string
+      expected_programs_sha256:
+        description: Fingerprint of its programs (sha256 of data->'programs' as text, read in the database)
         required: true
         type: string
 permissions:
@@ -29,11 +43,28 @@ jobs:
     env:
       REF: ${{ inputs.ref }}
       RUN: ${{ inputs.collection_run }}
+      EXPECTED_RUN: ${{ inputs.expected_run_id }}
+      EXPECTED_PROGRAMS: ${{ inputs.expected_programs }}
+      EXPECTED_SHA256: ${{ inputs.expected_programs_sha256 }}
     steps:
       - name: Check the inputs
         run: |
           [[ "$RUN" =~ ^[0-9]{1,20}$ ]] || { echo "::error::collection_run must be a run id"; exit 1; }
           [[ "$REF" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || { echo "::error::ref has unexpected characters"; exit 1; }
+          [[ "$EXPECTED_RUN" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "::error::expected_run_id has unexpected characters"; exit 1; }
+          [[ "$EXPECTED_PROGRAMS" =~ ^[0-9]{1,5}$ ]] || { echo "::error::expected_programs must be a number"; exit 1; }
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::expected_programs_sha256 must be 64 hex characters"; exit 1; }
+      - name: No LP collection is running, and the input is still kept
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          busy=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow collect-kgrowth-programs.yml --limit 20 --json status --jq '[.[] | select(.status != "completed")] | length')
+          [ "$busy" = "0" ] || { echo "::error::an LP collection run is queued or running; rehearse later"; exit 1; }
+          row=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" --jq '.artifacts[] | select(.name == "kgrowth-collection") | [.expired, .expires_at] | @tsv')
+          [ -n "$row" ] || { echo "::error::run $RUN has no kgrowth-collection artifact"; exit 1; }
+          [ "$(cut -f1 <<<"$row")" = "false" ] || { echo "::error::the kgrowth-collection artifact of run $RUN has expired"; exit 1; }
+          printf '{"collection_run": "%s", "artifact_expires_at": "%s"}\n' "$RUN" "$(cut -f2 <<<"$row")" > "$RUNNER_TEMP/rehearsal-input.json"
+          cat "$RUNNER_TEMP/rehearsal-input.json"
       - name: Tool
         uses: actions/checkout@v6
         with:
@@ -72,24 +103,40 @@ jobs:
           [ "$meta" = "Collect LP programs|main" ] || { echo "::error::run $RUN is not a main 'Collect LP programs' run"; exit 1; }
           gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name kgrowth-collection --dir "$RUNNER_TEMP/inputs"
           test -s "$RUNNER_TEMP/inputs/kgrowth-collection.json"
+      - name: Read the stored state once
+        env:
+          LP_SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL }}
+        run: |
+          umask 077
+          python3 tool/services/lp/tools/rehearse_lp_publication.py baseline --code-root main --out-dir "$RUNNER_TEMP/baseline" \
+            --expected-run "$EXPECTED_RUN" --expected-programs "$EXPECTED_PROGRAMS" --expected-sha256 "$EXPECTED_SHA256"
+          cp "$RUNNER_TEMP/baseline/baseline-card.json" "$RUNNER_TEMP/rehearsal-baseline.json"
       - name: Rehearse main
         env:
           LP_SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL }}
           LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
-        run: python3 tool/services/lp/tools/rehearse_lp_publication.py run --code-root main --inputs "$RUNNER_TEMP/inputs" --label main --output "$RUNNER_TEMP/rehearsal-main.json"
+        run: python3 tool/services/lp/tools/rehearse_lp_publication.py run --code-root main --inputs "$RUNNER_TEMP/inputs" --baseline-dir "$RUNNER_TEMP/baseline" --label main --output "$RUNNER_TEMP/rehearsal-main.json"
       - name: Rehearse the ref
         env:
           LP_SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL }}
           LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
-        run: python3 tool/services/lp/tools/rehearse_lp_publication.py run --code-root new --inputs "$RUNNER_TEMP/inputs" --label "$REF" --output "$RUNNER_TEMP/rehearsal-ref.json"
+        run: python3 tool/services/lp/tools/rehearse_lp_publication.py run --code-root new --inputs "$RUNNER_TEMP/inputs" --baseline-dir "$RUNNER_TEMP/baseline" --label "$REF" --output "$RUNNER_TEMP/rehearsal-ref.json"
+      - name: The stored state did not change meanwhile
+        env:
+          LP_SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL }}
+        run: |
+          python3 tool/services/lp/tools/rehearse_lp_publication.py baseline --verify-only --code-root main --out-dir "$RUNNER_TEMP/baseline" \
+            --expected-run "$EXPECTED_RUN" --expected-programs "$EXPECTED_PROGRAMS" --expected-sha256 "$EXPECTED_SHA256"
       - name: Compare
         run: |
           python3 tool/services/lp/tools/rehearse_lp_publication.py compare "$RUNNER_TEMP/rehearsal-main.json" "$RUNNER_TEMP/rehearsal-ref.json" \
-            --output "$RUNNER_TEMP/rehearsal-diff.json" --markdown "$RUNNER_TEMP/rehearsal-diff.md"
+            --output "$RUNNER_TEMP/rehearsal-diff.json" --markdown "$RUNNER_TEMP/rehearsal-diff.md" \
+            --input-card "$RUNNER_TEMP/rehearsal-input.json" || status=$?
           cat "$RUNNER_TEMP/rehearsal-diff.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "${status:-0}"
       - name: Remove the downloaded collection files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/inputs" .lp-state-evidence
+        run: rm -rf "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/baseline" .lp-state-evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -99,5 +146,7 @@ jobs:
             ${{ runner.temp }}/rehearsal-ref.json
             ${{ runner.temp }}/rehearsal-diff.json
             ${{ runner.temp }}/rehearsal-diff.md
+            ${{ runner.temp }}/rehearsal-baseline.json
+            ${{ runner.temp }}/rehearsal-input.json
           if-no-files-found: ignore
           retention-days: 1

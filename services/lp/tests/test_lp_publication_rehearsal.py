@@ -15,30 +15,55 @@ import rehearse_lp_publication as rehearsal  # noqa: E402
 NOTICE_TEXT = '본문 문장: 출자 예정 금액 1,000억원 (공고 원문)'
 
 FAKE_PUBLISHER = textwrap.dedent('''
-    import json, sys
+    import hashlib, json, sys
+    from datetime import datetime, timezone
     import psycopg
 
     SAVED = []
+    STORED = {'programs': [{'id': 'kdb-2026', 'title': 'KDB', 'deadline': '2026-12-01'}]}
 
     def connect():
         return psycopg.connect('postgresql://fake')
 
+    def publication_revision(conn):
+        conn.execute('SELECT run_id, updated_at FROM lp_program_private.program_state WHERE id=1').fetchone()
+        return (MODE.get('run', 'run-1'), 'at'), []
+
+    def baseline(conn, review_decisions=None):
+        conn.execute('SELECT data FROM lp_program_private.program_state WHERE id=1').fetchone()
+        return {**json.loads(json.dumps(STORED)), 'review_decisions': review_decisions}
+
+    def baseline_publication(state):
+        return {'run_id': state[0], 'updated_at': str(state[1])}
+
+    def read_exported_baseline(path, revision_path, revision):
+        receipt = json.loads(revision_path.read_bytes())
+        raw = path.read_bytes()
+        if receipt['publication'] != baseline_publication(revision[0]) or hashlib.sha256(raw).hexdigest() != receipt['sha256']:
+            return None
+        return json.loads(raw)
+
     def prepare(current, report, **kwargs):
-        programs = [dict(p, amount='1,000억원') for p in current['programs']] + [{'id': 'new-2027', 'title': 'NEW'}]
-        return {'programs': programs, 'kept_previous_facts': [{'program_id': 'kdb-2026', 'field': 'deadline',
-                'since': '2026-12-29', 'value': 'SECRET-VALUE'}],
+        programs = [dict(p, amount='1,000억원', checked_at=report['checked_at']) for p in current['programs']]
+        programs += [{'id': 'new-2027', 'title': 'NEW'}]
+        MODE.get('change', lambda p: None)(programs)
+        data = {'programs': programs, 'kept_previous_facts': MODE.get('kept', [{'program_id': 'kdb-2026', 'field': 'deadline',
+                'since': '2026-12-29', 'value': 'SECRET-VALUE'}]),
                 'institution_collection_holds': [{'stage': 'institution_unread', 'institution_id': 'ktcu',
-                'error': report['notices'][0]['body']}]}, {'lp/index.html': '<p>' + report['notices'][0]['body'] + '</p>'}
+                'error': report['notices'][0]['body']}], **MODE.get('data', {})}
+        pages = {'lp/index.html': '<p>' + report['notices'][0]['body'] + '</p>', 'lp/kdb-2026.html': 'kdb-2026',
+                 'lp/about.html': MODE.get('about', 'about')}
+        return data, pages
 
     def prepare_publication(report, exported_baseline=None):
         with connect() as conn:
             conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
             conn.execute("SET LOCAL statement_timeout='120s'")
-            conn.execute('SELECT data FROM lp_program_private.program_state WHERE id=1').fetchone()
+            revision = publication_revision(conn)
             MODE.get('extra', lambda c: None)(conn)
-        current = {'programs': [{'id': 'kdb-2026', 'title': 'KDB'}]}
-        data, pages = prepare(current, report)
-        return data, pages, ('rev', [])
+            current = read_exported_baseline(*exported_baseline, revision) if exported_baseline else None
+        data, pages = prepare(current or STORED, report)
+        return data, pages, revision
 
     def publish_prepared(report, data, pages, revision, institution, *a, **k):
         SAVED.append(True)
@@ -50,13 +75,17 @@ FAKE_PUBLISHER = textwrap.dedent('''
     def main():
         args = sys.argv[1:]
         report = json.load(open(args[args.index('--collection') + 1]))
-        data, pages, revision = prepare_publication(report)
+        report['checked_at'] = datetime.now(timezone.utc).isoformat()
+        i = args.index('--reuse-baseline')
+        from pathlib import Path
+        data, pages, revision = prepare_publication(report, exported_baseline=(Path(args[i + 1]), Path(args[i + 2])))
         publish_prepared(report, data, pages, revision, 'multi_lp')
 ''')
 
 
 class FakeConnection:
     tables_it_can_change = 0
+    identity = ('run-1', 1, 'a' * 64)
 
     def __init__(self, log):
         self.log = log
@@ -71,6 +100,8 @@ class FakeConnection:
         self.log.append(sql)
         if sql == rehearsal.ACCOUNT_SQL:
             return types.SimpleNamespace(fetchone=lambda: (False, False, FakeConnection.tables_it_can_change))
+        if sql == rehearsal.IDENTITY_SQL:
+            return types.SimpleNamespace(fetchone=lambda: FakeConnection.identity)
         if sql.startswith('SHOW default_transaction_read_only'):
             return types.SimpleNamespace(fetchone=lambda: ('off',))
         return types.SimpleNamespace(fetchone=lambda: ({},))
@@ -98,6 +129,9 @@ class Rehearsal(unittest.TestCase):
         rehearsal.os.environ['LP_SUPABASE_DB_URL'] = 'postgresql://lp-read'
         rehearsal.os.environ['SUPABASE_DB_URL'] = 'postgresql://write-account'
         FakeConnection.tables_it_can_change = 0
+        FakeConnection.identity = ('run-1', 1, 'a' * 64)
+        self.expected = {'run_id': 'run-1', 'programs': 1, 'programs_sha256': 'a' * 64}
+        self.saved_env['LP_EXPECTED_PUBLICATION_BASELINE'] = rehearsal.os.environ.get('LP_EXPECTED_PUBLICATION_BASELINE')
 
     def tearDown(self):
         for name, module in self.saved_modules.items():
@@ -113,27 +147,54 @@ class Rehearsal(unittest.TestCase):
                 rehearsal.os.environ[key] = value
         self.tmp.cleanup()
 
-    def run_it(self):
-        return rehearsal.rehearse(self.root / 'code', self.root / 'inputs', 'main')
+    def fresh(self, mode=None):
+        sys.modules.pop('publish_lp_programs', None)
+        sys.path[:] = self.saved_path
+        import importlib
+        importlib.invalidate_caches()
+        if mode is not None:
+            original = rehearsal.importlib.import_module
+
+            def load(name):
+                module = original(name)
+                module.MODE.clear()
+                module.MODE.update(mode)
+                return module
+            rehearsal.importlib.import_module = load
+            self.addCleanup(setattr, rehearsal.importlib, 'import_module', original)
+
+    def take(self, now=None):
+        from datetime import datetime, timezone
+        return rehearsal.take_baseline(self.root / 'code', self.root / 'base', self.expected,
+                                       now or datetime(2026, 12, 31, 3, 0, tzinfo=timezone.utc))
+
+    def run_it(self, mode=None, label='main'):
+        if not (self.root / 'base' / rehearsal.CARD).exists():
+            self.take()
+        self.fresh(mode)
+        return rehearsal.rehearse(self.root / 'code', self.root / 'inputs', label, self.root / 'base')
 
     def test_stops_before_the_save_and_every_transaction_is_read_only(self):
         summary = self.run_it()
         publisher = sys.modules['publish_lp_programs']
         self.assertEqual(publisher.SAVED, [])
-        self.assertEqual(self.log[:3], ['SET TRANSACTION READ ONLY', rehearsal.ACCOUNT_SQL, 'SHOW default_transaction_read_only'])
-        self.assertEqual(self.log[3], 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+        run = self.log[self.log.index(rehearsal.ACCOUNT_SQL) - 1:]
+        self.assertEqual(run[:3], ['SET TRANSACTION READ ONLY', rehearsal.ACCOUNT_SQL, 'SHOW default_transaction_read_only'])
+        self.assertEqual(run[3], 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         self.assertEqual(summary['db_account'], {'superuser': False, 'bypass_rls': False, 'tables_it_can_change': 0,
                                                  'default_read_only': 'off', 'can_write': False})
         self.assertEqual(rehearsal.os.environ['SUPABASE_DB_URL'], 'postgresql://lp-read')
         self.assertFalse(any(s.lstrip().upper().startswith('INSERT') for s in self.log))
         self.assertEqual(summary['programs'], 2)
         self.assertEqual(summary['against_stored']['added'], ['new-2027'])
-        self.assertEqual(summary['against_stored']['changed_fields'], {'kdb-2026': ['amount']})
+        self.assertEqual(summary['against_stored']['changed_fields'], {'kdb-2026': ['amount', 'checked_at']})
         self.assertEqual(summary['kept_previous'], [{'program_id': 'kdb-2026', 'field': 'deadline', 'since': '2026-12-29'}])
+        self.assertEqual(summary['baseline']['run_id'], 'run-1')
+        self.assertEqual(summary['program_fields']['kdb-2026']['checked_at'], rehearsal._sha('2026-12-31T03:00:00+00:00'))
         self.assertEqual(summary['holds'], [{'list': 'institution_collection_holds', 'stage': 'institution_unread',
                                              'institution_id': 'ktcu', 'count': 1}])
         written = json.dumps(summary, ensure_ascii=False)
-        for content in (NOTICE_TEXT, '1,000억원', 'SECRET-VALUE', '<p>', 'KDB'):
+        for content in (NOTICE_TEXT, '1,000억원', 'SECRET-VALUE', '<p>', 'KDB', '2026-12-01'):
             self.assertNotIn(content, written)
 
     def test_a_write_or_a_read_write_transaction_is_refused(self):
@@ -144,29 +205,13 @@ class Rehearsal(unittest.TestCase):
                       lambda c: c.execute("SELECT set_config('transaction_read_only','off',true)"),
                       lambda c: c.execute('SELECT pg_advisory_lock(1)'),
                       lambda c: c.cursor()):
-            with self.subTest():
-                sys.modules.pop('publish_lp_programs', None)
-                sys.path[:] = self.saved_path
-                import importlib
-                importlib.invalidate_caches()
-                original = rehearsal.importlib.import_module
-
-                def load(name, extra=extra):
-                    module = original(name)
-                    module.MODE['extra'] = extra
-                    return module
-
-                rehearsal.importlib.import_module = load
-                try:
-                    with self.assertRaises(rehearsal.RehearsalRefused):
-                        self.run_it()
-                finally:
-                    rehearsal.importlib.import_module = original
+            with self.subTest(), self.assertRaises(rehearsal.RehearsalRefused):
+                self.run_it({'extra': extra})
 
     def test_without_the_lp_address_it_stops_and_never_uses_the_write_account(self):
         rehearsal.os.environ.pop('LP_SUPABASE_DB_URL')
         with self.assertRaisesRegex(rehearsal.RehearsalRefused, 'LP_SUPABASE_DB_URL'):
-            self.run_it()
+            self.take()
         self.assertEqual(self.log, [])
         for environ in ({}, {'SUPABASE_DB_URL': 'postgresql://write-account'}, {'LP_SUPABASE_DB_URL': '  '}):
             with self.subTest(environ=environ), self.assertRaises(rehearsal.RehearsalRefused):
@@ -181,9 +226,88 @@ class Rehearsal(unittest.TestCase):
 
     def test_a_publisher_that_never_reaches_the_save_is_reported(self):
         path = self.root / 'code/services/lp/src/publish_lp_programs.py'
+        self.take()
         path.write_text(FAKE_PUBLISHER.replace("    publish_prepared(report, data, pages, revision, 'multi_lp')\n", ''))
         with self.assertRaisesRegex(rehearsal.RehearsalRefused, 'without reaching the save'):
             self.run_it()
+
+    def test_one_stored_state_is_read_once_and_must_be_the_expected_one(self):
+        card = self.take()
+        self.assertEqual(card['programs_sha256'], 'a' * 64)
+        self.assertEqual(card['clock'], '2026-12-31T03:00:00+00:00')
+        for wrong in ({'run_id': 'run-0'}, {'programs': 130}, {'programs_sha256': 'b' * 64}):
+            with self.subTest(wrong=wrong):
+                self.expected = {**self.expected, **wrong}
+                with self.assertRaisesRegex(rehearsal.RehearsalRefused, 'not the expected one: ' + next(iter(wrong))):
+                    self.take()
+                self.expected = {'run_id': 'run-1', 'programs': 1, 'programs_sha256': 'a' * 64}
+
+    def test_a_save_between_the_export_and_a_side_stops_that_side(self):
+        self.take()
+        with self.assertRaisesRegex(rehearsal.RehearsalRefused, 'not reused'):
+            self.run_it({'run': 'run-2'})
+
+    def test_the_stored_state_is_checked_again_afterwards(self):
+        card = self.take()
+        self.assertEqual(rehearsal.verify_baseline(card)['run_id'], 'run-1')
+        FakeConnection.identity = ('run-2', 1, 'a' * 64)
+        with self.assertRaisesRegex(rehearsal.RehearsalRefused, 'changed during'):
+            rehearsal.verify_baseline(card)
+
+    def test_it_never_runs_in_a_collection_window(self):
+        from datetime import datetime, timezone
+        for hour, minute in ((0, 20), (1, 59), (6, 20), (8, 0)):  # 09:20-11:00, 15:20-17:00 KST, Thursday
+            with self.subTest(hour=hour), self.assertRaisesRegex(rehearsal.RehearsalRefused, 'collection window'):
+                self.take(datetime(2026, 12, 31, hour, minute, tzinfo=timezone.utc))
+        self.assertFalse(rehearsal.in_collection_window(datetime(2027, 1, 2, 0, 30, tzinfo=timezone.utc)))  # Saturday
+        self.assertFalse(rehearsal.in_collection_window(datetime(2026, 12, 31, 3, 0, tzinfo=timezone.utc)))
+
+    def test_both_sides_on_one_clock_differ_only_where_the_code_differs(self):
+        a = self.run_it()
+        b = self.run_it(label='new')
+        diff = rehearsal.compare(a, b)
+        self.assertEqual(diff['programs_differ'], [])
+        self.assertTrue(diff['verdict']['same_baseline'])
+
+    def test_fields_pages_data_keys_and_kept_facts_are_judged(self):
+        a = self.run_it({'kept': [], 'change': lambda ps: ps[0].pop('deadline')})
+        b = self.run_it({'kept': [{'program_id': 'kdb-2026', 'group': 'schedule', 'lost': ['deadline'],
+                                   'state': 'no_source', 'since': '2026-12-31'}]}, label='new')
+        diff = rehearsal.compare(a, b)
+        self.assertEqual(diff['program_field_diffs'], {'kdb-2026': ['deadline']})
+        self.assertEqual(diff['kept_check'][0]['valid'], True)
+        self.assertEqual(diff['data_keys_differ'], ['kept_previous_facts'])
+        self.assertTrue(diff['passed'], diff['verdict'])
+        # A kept fact that main did not lose is not allowed.
+        a2 = self.run_it({'kept': []})
+        self.assertFalse(rehearsal.compare(a2, b)['verdict']['every_kept_fact_was_lost_by_main'])
+        # A page with no differing program on it stops; so does an unexpected data key.
+        c = self.run_it({'kept': [], 'about': 'other text', 'data': {'surprise': 1}}, label='new')
+        diff = rehearsal.compare(a2, c)
+        self.assertEqual(diff['pages_unrelated'], ['lp/about.html'])
+        self.assertEqual(diff['data_keys_unexpected'], ['surprise'])
+        self.assertFalse(diff['verdict']['no_unrelated_page'])
+        self.assertFalse(diff['verdict']['no_unexpected_data_key'])
+        self.assertFalse(diff['passed'])
+        written = json.dumps(diff, ensure_ascii=False)
+        for content in ('other text', '2026-12-01', 'SECRET-VALUE'):
+            self.assertNotIn(content, written)
+
+    def test_checked_at_only_is_counted_apart(self):
+        a = rehearsal.summarize({'programs': [{'id': 'x', 'checked_at': '1'}]}, {}, {'notices': []}, label='main')
+        b = rehearsal.summarize({'programs': [{'id': 'x', 'checked_at': '2'}]}, {}, {'notices': []}, label='new')
+        diff = rehearsal.compare(a, b)
+        self.assertEqual((diff['checked_at_only'], diff['program_field_diffs']), (['x'], {}))
+
+    def test_an_error_prints_only_its_kind(self):
+        import io
+        from contextlib import redirect_stdout
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = rehearsal.main(['compare', str(self.root / 'missing-a.json'), str(self.root / 'missing-b.json'),
+                                   '--output', str(self.root / 'd.json')])
+        self.assertEqual(code, 2)
+        self.assertEqual(out.getvalue().strip(), '::error::rehearsal failed: FileNotFoundError')
 
     def test_compare_names_what_differs_without_content(self):
         a = rehearsal.summarize({'programs': [{'id': 'x', 'v': 1}, {'id': 'y'}]}, {'p': 'a'}, {'notices': []}, label='main')
@@ -207,10 +331,13 @@ class WriteFunctions(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'services/lp/src'))
         import importlib
         publisher = importlib.import_module('publish_lp_programs')
-        saved = {name: getattr(publisher, name) for name in rehearsal.WRITE_FUNCTIONS}
+        # main's publisher has no state copy yet (check_state_copy); the tool skips names a tree lacks.
+        present = [name for name in rehearsal.WRITE_FUNCTIONS if hasattr(publisher, name)]
+        self.assertLessEqual({'publish_prepared', 'store_documents', 'store_public_state'}, set(present))
+        saved = {name: getattr(publisher, name) for name in present}
         try:
             rehearsal.block_writes(publisher)
-            for name in rehearsal.WRITE_FUNCTIONS:
+            for name in present:
                 with self.subTest(name), self.assertRaisesRegex(rehearsal.RehearsalRefused, name):
                     getattr(publisher, name)(None, None, None, None, None)
         finally:
@@ -264,6 +391,7 @@ class Statements(unittest.TestCase):
         'SELECT n FROM s, unnest(%s::text[], %s::text[]) AS m(n, marker)',
         'SELECT count(*), md5(COALESCE(jsonb_agg(to_jsonb(d) ORDER BY id)::text, \'\')) FROM d -- set_config(x)',
         rehearsal.ACCOUNT_SQL,
+        rehearsal.IDENTITY_SQL,
     )
 
     def test_refused(self):
@@ -316,8 +444,25 @@ class Workflow(unittest.TestCase):
         self.assertIn('actions/cache/restore', text)
         self.assertIn('retention-days: 1', text)
         self.assertEqual(text.count('rehearse_lp_publication.py run'), 2)
+        self.assertEqual(text.count('rehearse_lp_publication.py baseline'), 2)
+        self.assertIn('--verify-only', text)
+        for name in ('expected_run_id:', 'expected_programs:', 'expected_programs_sha256:', 'artifact_expires_at',
+                     'select(.status != "completed")', '--reuse' if False else '--baseline-dir'):
+            self.assertIn(name, text)
         self.assertNotIn('secrets.SUPABASE_DB_URL', text)
-        self.assertEqual(text.count('LP_SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL }}'), 2)
+        self.assertEqual(text.count('LP_SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL }}'), 4)
+
+
+class NothingScheduledUsesIt(unittest.TestCase):
+    def test_only_the_manual_rehearsal_runs_the_tool_and_no_lp_code_imports_it(self):
+        users = [p.name for p in (ROOT / '.github/workflows').glob('*.yml')
+                 if 'rehearse_lp_publication' in p.read_text()]
+        self.assertEqual(users, ['rehearse-lp-publication.yml'])
+        for path in [*(ROOT / 'services').rglob('*.py'), *(ROOT / 'scripts').rglob('*.py')]:
+            if '/tests/' in str(path) or path.name == 'rehearse_lp_publication.py':
+                continue
+            with self.subTest(path=path.name):
+                self.assertNotIn('rehearse_lp_publication', path.read_text(errors='replace'))
 
 
 if __name__ == '__main__':

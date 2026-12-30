@@ -1,6 +1,16 @@
 """Run the LP publication on stored collection files without saving anything, and compare.
 
-    rehearse_lp_publication.py run --code-root DIR --inputs DIR --label NAME --output SUMMARY.json
+    rehearse_lp_publication.py baseline --code-root DIR --expected-run RUN --expected-programs N
+            --expected-sha256 HEX --out-dir DIR [--verify-only]
+        reads the stored state once (read only) and exports it with the publisher of DIR, the
+        way the daily collection exports its baseline. The stored run id, number of programs
+        and fingerprint of the programs (computed in the database) must be the expected ones,
+        or it stops. With --verify-only it only reads them again and compares them with the
+        card written before (the stored state must not have changed during the rehearsal).
+        It refuses to run in the daily collection windows (weekdays 09:00-11:30 and
+        15:00-17:30 Korea time).
+
+    rehearse_lp_publication.py run --code-root DIR --inputs DIR --baseline-dir DIR --label NAME --output SUMMARY.json
         imports the publisher of the checkout at DIR (main, or a branch under review), runs
         its own main() on the collection files in --inputs and stops at the save: the save
         function is replaced by one that only captures what would have been stored. Every
@@ -12,8 +22,17 @@
         LP_SUPABASE_DB_URL; without it the run stops (it never falls back to another address).
         Before the publisher runs, a read-only query records in the summary whether that
         account could write (superuser, row security bypass, tables it may change).
+        Both sides reuse the one exported baseline (--reuse-baseline) and stop if the stored
+        run is no longer the exported one; both run on the same fixed clock (the baseline's),
+        so a field that differs is a difference of the code, not of the time.
 
-    rehearse_lp_publication.py compare A.json B.json --output DIFF.json --markdown DIFF.md
+    rehearse_lp_publication.py compare A.json B.json --output DIFF.json --markdown DIFF.md [--input-card CARD.json]
+        names, per program, the fields that differ (no values), the pages that differ and
+        whether each mentions a program that differs, the data keys that differ, each kept
+        previous fact with whether main lost that field and the branch kept the stored value,
+        and a verdict per check.
+
+On an error only the kind of error is printed (no message: a database error can name the server).
 
 The summaries and the difference are uploaded as artifacts of a public repository, so they
 hold only program ids, field names, page paths, counts and SHA-256 values: no notice text,
@@ -51,7 +70,7 @@ _SHOW = re.compile(r'\s*SHOW\s+\w+\s*;?\s*', re.I)
 ALLOWED_FUNCTIONS = frozenset((
     'btrim', 'coalesce', 'count', 'decode', 'encode', 'has_table_privilege', 'jsonb_agg', 'jsonb_array_elements',
     'jsonb_build_object', 'jsonb_typeof', 'md5', 'now', 'octet_length', 'sha256', 'string_agg', 'strpos',
-    'substring', 'sum', 'to_jsonb', 'to_regclass', 'unnest'))
+    'substring', 'sum', 'to_jsonb', 'to_regclass', 'unnest', 'jsonb_array_length', 'convert_to'))
 _NOT_CALLS = frozenset(('in', 'any', 'all', 'some', 'exists', 'values', 'over', 'filter', 'and', 'or', 'not', 'on',
                         'from', 'where', 'select', 'join', 'using', 'when', 'then', 'else', 'is', 'as', 'with',
                         'array', 'row', 'distinct', 'by', 'lateral'))
@@ -191,7 +210,31 @@ def _hold_rows(data):
     return [{'list': k, 'stage': s, 'institution_id': i, 'count': n} for (k, s, i), n in sorted(counts.items())]
 
 
-def summarize(data, pages, report, baseline=None, label=''):
+EMPTY = frozenset(_sha(v) for v in (None, '', [], {}))
+
+
+def _fields(program):
+    return {str(k): _sha(v) for k, v in program.items()}
+
+
+def _page_text(page):
+    if isinstance(page, bytes):
+        return page.decode('utf-8', 'replace')
+    return page if isinstance(page, str) else json.dumps(page, ensure_ascii=False, default=str)
+
+
+def _page_programs(pages, ids):
+    """For each page, the program ids it mentions (ids are public; no page text is kept)."""
+    if not isinstance(pages, dict):
+        return {}
+    out = {}
+    for path, page in pages.items():
+        text = _page_text(page)
+        out[str(path)] = sorted(i for i in ids if i in text)
+    return out
+
+
+def summarize(data, pages, report, baseline=None, label='', card=None):
     programs = {p['id']: p for p in data.get('programs', []) if isinstance(p, dict) and 'id' in p}
     before = {p['id']: p for p in (baseline or {}).get('programs', []) if isinstance(p, dict) and 'id' in p}
     changed = {}
@@ -200,8 +243,15 @@ def summarize(data, pages, report, baseline=None, label=''):
             fields = sorted(k for k in set(program) | set(before[pid]) if _sha(program.get(k)) != _sha(before[pid].get(k)))
             if fields:
                 changed[pid] = fields
-    kept = [{k: str(item.get(k)) for k in ('program_id', 'id', 'field', 'since') if item.get(k) is not None}
-            for item in data.get('kept_previous_facts', []) or [] if isinstance(item, dict)]
+    kept = []
+    for item in data.get('kept_previous_facts', []) or []:
+        if not isinstance(item, dict):
+            continue
+        row = {k: str(item.get(k)) for k in ('program_id', 'id', 'field', 'group', 'state', 'since') if item.get(k) is not None}
+        if isinstance(item.get('lost'), list):
+            row['lost'] = [str(f) for f in item['lost'] if re.fullmatch(r'[a-z_]{1,40}', str(f))]
+        kept.append(row)
+    ids = set(programs) | set(before)
     return {
         'label': label,
         'programs': len(programs),
@@ -217,7 +267,106 @@ def summarize(data, pages, report, baseline=None, label=''):
         'page_sha256': {str(path): _sha(page) for path, page in sorted(pages.items(), key=lambda kv: str(kv[0]))}
         if isinstance(pages, dict) else {},
         'data_keys': sorted(data),
+        'data_key_sha256': {str(k): _sha(v) for k, v in sorted(data.items(), key=lambda kv: str(kv[0])) if k != 'programs'},
+        'program_fields': {pid: _fields(p) for pid, p in sorted(programs.items())},
+        'stored_fields': {pid: _fields(p) for pid, p in sorted(before.items())},
+        'page_programs': _page_programs(pages, ids),
+        'judge': sum(1 for k in kept if k.get('state') in ('unclear', 'emptied')),
+        'baseline': card,
     }
+
+
+# The data keys a branch may add or change on purpose; any other key that differs stops the rehearsal.
+EXPECTED_DATA_CHANGES = {
+    'kept_previous_facts': 'the branch keeps a published fact the collection lost (fact guard)',
+    'program_holds': 'each kept fact is also listed as a program hold',
+}
+TIME_ONLY_FIELDS = ('checked_at',)
+# The daily collection runs at 00:20 and 06:20 UTC on weekdays; a rehearsal stays out of its way.
+COLLECTION_WINDOWS_UTC = ((0, 0, 2, 30), (6, 0, 8, 30))
+
+
+def in_collection_window(now):
+    if now.weekday() >= 5:
+        return False
+    minutes = now.hour * 60 + now.minute
+    return any(h1 * 60 + m1 <= minutes < h2 * 60 + m2 for h1, m1, h2, m2 in COLLECTION_WINDOWS_UTC)
+
+
+IDENTITY_SQL = ("SELECT run_id, jsonb_array_length(data->'programs'), "
+                "encode(sha256(convert_to((data->'programs')::text, 'UTF8')), 'hex') "
+                "FROM lp_program_private.program_state WHERE id=1")
+
+
+def stored_identity(psycopg_module, url):
+    """The stored run id, number of programs and fingerprint of the programs, read in the database."""
+    with psycopg_module.connect(url) as conn:
+        row = conn.execute(IDENTITY_SQL).fetchone()
+    if not row:
+        raise RehearsalRefused('no stored LP state')
+    return {'run_id': str(row[0]), 'programs': int(row[1]), 'programs_sha256': str(row[2])}
+
+
+BASELINE, REVISION, CARD = 'baseline.json', 'baseline-revision.json', 'baseline-card.json'
+
+
+def take_baseline(code_root, out_dir, expected, now=None):
+    """Export the stored state once, as the daily collection does, after checking it is the expected one."""
+    from datetime import datetime, timezone
+    now = now or datetime.now(timezone.utc)
+    if in_collection_window(now):
+        raise RehearsalRefused('inside a daily collection window; run the rehearsal at another time')
+    url = rehearsal_url()
+    os.environ['SUPABASE_DB_URL'] = url
+    sys.path.insert(0, str(Path(code_root).resolve() / 'services/lp/src'))
+    import psycopg
+    guard_psycopg(psycopg)
+    found = stored_identity(psycopg, url)
+    if found != expected:
+        raise RehearsalRefused('the stored state is not the expected one: ' + ', '.join(
+            k for k in ('run_id', 'programs', 'programs_sha256') if found.get(k) != expected.get(k)))
+    publisher = importlib.import_module('publish_lp_programs')
+    with publisher.connect() as conn:
+        conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+        conn.execute("SET LOCAL statement_timeout='120s'")
+        state, reviews = publisher.publication_revision(conn)
+        value = publisher.baseline(conn, review_decisions=reviews)
+    raw = json.dumps(value, ensure_ascii=False).encode('utf-8')
+    if not state or str(state[0]) != expected['run_id'] or len(value.get('programs', [])) != expected['programs']:
+        raise RehearsalRefused('the stored state changed while it was exported')
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / BASELINE).write_bytes(raw)
+    (out / REVISION).write_text(json.dumps({'publication': publisher.baseline_publication(state),
+                                            'sha256': hashlib.sha256(raw).hexdigest()}))
+    card = {**found, 'export_sha256': hashlib.sha256(raw).hexdigest(), 'clock': now.replace(microsecond=0).isoformat()}
+    (out / CARD).write_text(json.dumps(card, sort_keys=True))
+    return card
+
+
+def verify_baseline(card):
+    url = rehearsal_url()
+    import psycopg
+    guard_psycopg(psycopg)
+    found = stored_identity(psycopg, url)
+    if found != {k: card[k] for k in ('run_id', 'programs', 'programs_sha256')}:
+        raise RehearsalRefused('the stored state changed during the rehearsal')
+    return found
+
+
+def _fixed_clock(datetime_class, clock):
+    fixed = datetime_class.fromisoformat(clock)
+
+    class FixedDatetime(datetime_class):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed if tz is None else fixed.astimezone(tz)
+
+        @classmethod
+        def utcnow(cls):
+            return fixed.replace(tzinfo=None)
+
+    return FixedDatetime
 
 
 # Every publisher function that writes to the database or uploads: each raises in a rehearsal,
@@ -264,8 +413,12 @@ def rehearsal_url(environ=None):
     return url
 
 
-def rehearse(code_root, inputs, label):
+def rehearse(code_root, inputs, label, baseline_dir):
     url = rehearsal_url()
+    folder = Path(baseline_dir)
+    card = json.loads((folder / CARD).read_text())
+    # The publisher stops if the stored run is no longer the exported one.
+    os.environ['LP_EXPECTED_PUBLICATION_BASELINE'] = card['run_id']
     os.environ['SUPABASE_DB_URL'] = url  # the publisher reads this name; it is set only from the LP address
     src = Path(code_root).resolve() / 'services/lp/src'
     sys.path.insert(0, str(src))
@@ -276,7 +429,19 @@ def rehearse(code_root, inputs, label):
         print('::warning::the rehearsal account could write (' + str(power['tables_it_can_change'])
               + ' tables, superuser ' + str(power['superuser']).lower() + '); the connection guard is the only wall')
     publisher = importlib.import_module('publish_lp_programs')
+    if hasattr(publisher, 'datetime'):
+        publisher.datetime = _fixed_clock(publisher.datetime, card['clock'])
     seen = {}
+    real_read = publisher.read_exported_baseline
+
+    def read_exported_baseline(*args, **kwargs):
+        value = real_read(*args, **kwargs)
+        if value is None:
+            raise RehearsalRefused('the exported baseline was not reused (the stored state changed or the file differs)')
+        seen['reused'] = True
+        return value
+
+    publisher.read_exported_baseline = read_exported_baseline
     real_prepare = publisher.prepare
 
     def prepare(current, report, **kwargs):
@@ -295,11 +460,14 @@ def rehearse(code_root, inputs, label):
         if flag == '--collection' and not path.is_file():
             raise SystemExit(f'missing {name}')
         argv += [flag, str(path)]
+    argv += ['--reuse-baseline', str(folder / BASELINE), str(folder / REVISION)]
     sys.argv = argv
     try:
         publisher.main()
     except Captured as captured:
-        summary = summarize(captured.data, captured.pages, captured.report, seen.get('baseline'), label)
+        if not seen.get('reused'):
+            raise RehearsalRefused('the exported baseline was not reused')
+        summary = summarize(captured.data, captured.pages, captured.report, seen.get('baseline'), label, card)
         summary['db_account'] = power
         return summary
     raise RehearsalRefused('the publisher finished without reaching the save; nothing to compare')
@@ -323,9 +491,69 @@ def compare(a, b):
         'kept_previous': [a['kept_previous'], b['kept_previous']],
         'holds': {'a': a['holds'], 'b': b['holds']} if a['holds'] != b['holds'] else 'same',
         'db_account': [a.get('db_account'), b.get('db_account')],
+        **_details(a, b, differ),
         'data_keys': {'only_in_a': sorted(set(a['data_keys']) - set(b['data_keys'])),
                       'only_in_b': sorted(set(b['data_keys']) - set(a['data_keys']))},
     }
+
+
+def _lost_in(fields, stored, field):
+    if field == 'result_events':
+        field = 'events'
+    return fields.get(field, _sha(None)) in EMPTY or (field == 'events' and fields.get(field) != stored.get(field))
+
+
+def _details(a, b, differ):
+    af, bf = a.get('program_fields', {}), b.get('program_fields', {})
+    stored = b.get('stored_fields', {})
+    field_diffs, time_only = {}, []
+    for pid in differ:
+        if pid in af and pid in bf:
+            fields = sorted(f for f in set(af[pid]) | set(bf[pid]) if af[pid].get(f) != bf[pid].get(f))
+            if fields and set(fields) <= set(TIME_ONLY_FIELDS):
+                time_only.append(pid)
+            else:
+                field_diffs[pid] = fields
+    touched = set(differ)
+    pages = set(a.get('page_sha256', {})) | set(b.get('page_sha256', {}))
+    pages_differ = sorted(p for p in pages if a.get('page_sha256', {}).get(p) != b.get('page_sha256', {}).get(p))
+    unrelated = [p for p in pages_differ if not (set(a.get('page_programs', {}).get(p, []))
+                                                 | set(b.get('page_programs', {}).get(p, []))) & touched]
+    keys = set(a.get('data_key_sha256', {})) | set(b.get('data_key_sha256', {}))
+    keys_differ = sorted(k for k in keys if a.get('data_key_sha256', {}).get(k) != b.get('data_key_sha256', {}).get(k))
+    kept = []
+    for item in b.get('kept_previous', []):
+        pid = item.get('program_id') or item.get('id')
+        fields = item.get('lost') or ([item['field']] if item.get('field') else [])
+        main_fields, new_fields, was = af.get(pid, {}), bf.get(pid, {}), stored.get(pid, {})
+        if item.get('state') == 'emptied':
+            # The branch empties an old deadline on purpose: stored had it, the branch has none.
+            checks = [(was.get(f, _sha(None)) not in EMPTY, new_fields.get(f, _sha(None)) in EMPTY) for f in fields]
+        else:
+            checks = [(_lost_in(main_fields, was, f),
+                       new_fields.get('events' if f == 'result_events' else f) == was.get('events' if f == 'result_events' else f))
+                      for f in fields]
+        kept.append({'program_id': pid, 'group': item.get('group'), 'state': item.get('state'), 'fields': fields,
+                     'main_lost': all(c[0] for c in checks) if checks else False,
+                     'branch_kept_stored': all(c[1] for c in checks) if checks else False,
+                     'valid': bool(checks) and all(c[0] and c[1] for c in checks)})
+    b_stored = b.get('against_stored') or {}
+    verdict = {
+        'same_baseline': a.get('baseline') is not None and a.get('baseline') == b.get('baseline'),
+        'nothing_only_in_main': not (set(a['program_sha256']) - set(b['program_sha256'])),
+        'nothing_removed_by_branch': not b_stored.get('removed'),
+        'no_new_program_in_branch': not [p for p in b_stored.get('added', []) if p not in a['program_sha256']],
+        'no_unrelated_page': not unrelated,
+        'no_unexpected_data_key': not [k for k in keys_differ if k not in EXPECTED_DATA_CHANGES],
+        'same_notices': a.get('notices_in_collection') == b.get('notices_in_collection'),
+        'every_kept_fact_was_lost_by_main': all(k['valid'] for k in kept),
+    }
+    return {'program_field_diffs': field_diffs, 'checked_at_only': sorted(time_only),
+            'pages_unrelated': unrelated, 'data_keys_differ': keys_differ,
+            'data_keys_unexpected': [k for k in keys_differ if k not in EXPECTED_DATA_CHANGES],
+            'kept_check': kept, 'judge': [a.get('judge', 0), b.get('judge', 0)],
+            'notices_in_collection': [a.get('notices_in_collection'), b.get('notices_in_collection')],
+            'baseline': a.get('baseline'), 'verdict': verdict, 'passed': all(verdict.values())}
 
 
 def markdown(diff, a, b):
@@ -335,7 +563,19 @@ def markdown(diff, a, b):
              f"- programs that differ: {len(diff['programs_differ'])}",
              f"- pages that differ: {len(diff['pages_differ'])}",
              f"- kept previous value: {len(diff['kept_previous'][0])} / {len(diff['kept_previous'][1])}",
-             f"- holds: {'same' if diff['holds'] == 'same' else 'differ'}"]
+             f"- holds: {'same' if diff['holds'] == 'same' else 'differ'}",
+             f"- programs differing only in checked_at: {len(diff.get('checked_at_only', []))}",
+             f"- pages that differ without a differing program on them: {len(diff.get('pages_unrelated', []))}",
+             f"- data keys that differ: {', '.join(diff.get('data_keys_differ', [])) or 'none'}",
+             f"- 판단 필요: {diff.get('judge', [0, 0])[0]} / {diff.get('judge', [0, 0])[1]}",
+             f"- notices in the collection: {diff.get('notices_in_collection')}"]
+    base = diff.get('baseline') or {}
+    lines.append(f"- stored state: run {base.get('run_id')}, {base.get('programs')} programs, "
+                 f"programs {str(base.get('programs_sha256'))[:12]}, clock {base.get('clock')}")
+    for name, ok in (diff.get('verdict') or {}).items():
+        lines.append(f"- check {name}: {'pass' if ok else '**fail**'}")
+    if 'passed' in diff:
+        lines.append(f"- **{'all checks pass' if diff['passed'] else 'a check failed: stop'}**")
     for side in (a, b):
         stored = side.get('against_stored') or {}
         lines.append(f"- {side['label']} against the stored state: {len(stored.get('added', []))} added, "
@@ -352,7 +592,15 @@ def markdown(diff, a, b):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='mode', required=True)
+    base = sub.add_parser('baseline')
+    base.add_argument('--code-root', required=True)
+    base.add_argument('--out-dir', required=True, type=Path)
+    base.add_argument('--expected-run', required=True)
+    base.add_argument('--expected-programs', required=True, type=int)
+    base.add_argument('--expected-sha256', required=True)
+    base.add_argument('--verify-only', action='store_true')
     run = sub.add_parser('run')
+    run.add_argument('--baseline-dir', required=True)
     run.add_argument('--code-root', required=True)
     run.add_argument('--inputs', required=True)
     run.add_argument('--label', required=True)
@@ -362,18 +610,44 @@ def main(argv=None):
     cmp.add_argument('b', type=Path)
     cmp.add_argument('--output', type=Path, required=True)
     cmp.add_argument('--markdown', type=Path)
+    cmp.add_argument('--input-card', type=Path)
     args = parser.parse_args(argv)
+    try:
+        return _run(args)
+    except RehearsalRefused as refused:
+        print(f'::error::rehearsal stopped: {refused}')  # the tool's own sentences, never database text
+        return 2
+    except Exception as error:  # noqa: BLE001 - only the kind: a database error can name the server
+        print(f'::error::rehearsal failed: {type(error).__name__}')
+        return 2
+
+
+def _run(args):
+    if args.mode == 'baseline':
+        expected = {'run_id': args.expected_run, 'programs': args.expected_programs, 'programs_sha256': args.expected_sha256}
+        if args.verify_only:
+            card = json.loads((args.out_dir / CARD).read_text())
+            if {k: card[k] for k in expected} != expected:
+                raise RehearsalRefused('the card is not the expected stored state')
+            verify_baseline(card)
+            print(json.dumps({'stored_state_unchanged': True, 'run_id': card['run_id'], 'programs': card['programs']}))
+            return 0
+        card = take_baseline(args.code_root, args.out_dir, expected)
+        print(json.dumps({k: card[k] for k in ('run_id', 'programs', 'clock')}))
+        return 0
     if args.mode == 'run':
-        summary = rehearse(args.code_root, args.inputs, args.label)
+        summary = rehearse(args.code_root, args.inputs, args.label, args.baseline_dir)
         args.output.write_text(json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True))
         print(json.dumps({'label': summary['label'], 'programs': summary['programs'], 'pages': summary['pages']}))
         return 0
     a, b = json.loads(args.a.read_text()), json.loads(args.b.read_text())
     diff = compare(a, b)
+    if args.input_card:
+        diff['input'] = json.loads(args.input_card.read_text())
     args.output.write_text(json.dumps(diff, ensure_ascii=False, indent=1, sort_keys=True))
     if args.markdown:
         args.markdown.write_text(markdown(diff, a, b))
-    return 0
+    return 0 if diff['passed'] else 1
 
 
 if __name__ == '__main__':
