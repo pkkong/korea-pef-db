@@ -293,6 +293,23 @@ class Rehearsal(unittest.TestCase):
         for content in ('other text', '2026-12-01', 'SECRET-VALUE'):
             self.assertNotIn(content, written)
 
+    def test_a_kept_result_event_is_allowed_only_when_main_lost_a_stored_one(self):
+        old = {'type': '선정 결과', 'date': '2026-08-20', 'url': 'https://x/1'}
+        new = {'type': '선정 결과', 'date': '2026-12-30', 'url': 'https://x/2'}
+        stored = {'programs': [{'id': 'p', 'events': [old]}]}
+        kept = [{'program_id': 'p', 'group': 'outcome', 'lost': ['result_events'], 'state': 'no_source', 'since': 'd'}]
+        branch = rehearsal.summarize({'programs': [{'id': 'p', 'events': [old]}], 'kept_previous_facts': kept},
+                                     {}, {'notices': []}, stored, 'new')
+        cases = (([], True),          # main lost the stored result: keeping it is right
+                 ([old, new], False),  # main added a newer result and kept the old: the branch blocks news
+                 ([new], True))        # main replaced the stored result: the stored one is lost
+        for events, valid in cases:
+            with self.subTest(events=len(events)):
+                main = rehearsal.summarize({'programs': [{'id': 'p', 'events': events}]}, {}, {'notices': []}, stored, 'main')
+                check = rehearsal.compare(main, branch)['kept_check'][0]
+                self.assertEqual(check['valid'], valid)
+                self.assertEqual(rehearsal.compare(main, branch)['verdict']['every_kept_fact_was_lost_by_main'], valid)
+
     def test_checked_at_only_is_counted_apart(self):
         a = rehearsal.summarize({'programs': [{'id': 'x', 'checked_at': '1'}]}, {}, {'notices': []}, label='main')
         b = rehearsal.summarize({'programs': [{'id': 'x', 'checked_at': '2'}]}, {}, {'notices': []}, label='new')

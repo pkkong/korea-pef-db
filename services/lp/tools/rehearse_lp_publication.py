@@ -217,6 +217,12 @@ def _fields(program):
     return {str(k): _sha(v) for k, v in program.items()}
 
 
+def _events(program):
+    """One fingerprint per event, so a lost event can be told from an added one."""
+    events = program.get('events')
+    return sorted({_sha(e) for e in events}) if isinstance(events, list) else []
+
+
 def _page_text(page):
     if isinstance(page, bytes):
         return page.decode('utf-8', 'replace')
@@ -270,6 +276,8 @@ def summarize(data, pages, report, baseline=None, label='', card=None):
         'data_key_sha256': {str(k): _sha(v) for k, v in sorted(data.items(), key=lambda kv: str(kv[0])) if k != 'programs'},
         'program_fields': {pid: _fields(p) for pid, p in sorted(programs.items())},
         'stored_fields': {pid: _fields(p) for pid, p in sorted(before.items())},
+        'event_sha256': {pid: _events(p) for pid, p in sorted(programs.items())},
+        'stored_event_sha256': {pid: _events(p) for pid, p in sorted(before.items())},
         'page_programs': _page_programs(pages, ids),
         'judge': sum(1 for k in kept if k.get('state') in ('unclear', 'emptied')),
         'baseline': card,
@@ -497,10 +505,12 @@ def compare(a, b):
     }
 
 
-def _lost_in(fields, stored, field):
-    if field == 'result_events':
-        field = 'events'
-    return fields.get(field, _sha(None)) in EMPTY or (field == 'events' and fields.get(field) != stored.get(field))
+def _lost_in(fields, stored, field, main_events=(), stored_events=()):
+    """Whether main lost a stored value. Events count as lost only when a stored event is missing from
+    main: main adding a new result while keeping the stored ones is news, not a loss."""
+    if field in ('result_events', 'events'):
+        return bool(set(stored_events) - set(main_events))
+    return fields.get(field, _sha(None)) in EMPTY
 
 
 def _details(a, b, differ):
@@ -530,7 +540,8 @@ def _details(a, b, differ):
             # The branch empties an old deadline on purpose: stored had it, the branch has none.
             checks = [(was.get(f, _sha(None)) not in EMPTY, new_fields.get(f, _sha(None)) in EMPTY) for f in fields]
         else:
-            checks = [(_lost_in(main_fields, was, f),
+            checks = [(_lost_in(main_fields, was, f, a.get('event_sha256', {}).get(pid, []),
+                                b.get('stored_event_sha256', {}).get(pid, [])),
                        new_fields.get('events' if f == 'result_events' else f) == was.get('events' if f == 'result_events' else f))
                       for f in fields]
         kept.append({'program_id': pid, 'group': item.get('group'), 'state': item.get('state'), 'fields': fields,
