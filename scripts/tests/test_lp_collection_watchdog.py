@@ -118,6 +118,46 @@ class WatchdogTests(unittest.TestCase):
         api=FakeAPI(collection=[old])
         self.assertEqual(self.invoke(api)['decision'],'dispatched')
 
+    def collect_job(self, stored='success', confirmed='success'):
+        return {'name': 'collect', 'conclusion': 'failure', 'steps': [
+            {'name': 'Store evidence and publish verified pages', 'conclusion': 'success'},
+            {'name': 'Check the stored publication', 'conclusion': stored},
+            {'name': 'Verify published page', 'conclusion': confirmed}]}
+
+    def test_started_run_must_also_have_saved(self):
+        covered = run()
+        cases = [([self.collect_job()], 'saved'),
+                 ([self.collect_job(confirmed='skipped')], 'saved'),
+                 ([self.collect_job(confirmed='failure')], 'not_saved'),
+                 ([self.collect_job(stored='failure', confirmed='skipped')], 'not_saved'),
+                 # 12/30: the collect job never got a runner, so it has no steps.
+                 ([{'name': 'collect-ktcu', 'conclusion': 'failure', 'steps': [{'name': 'x'}]}], 'not_saved'),
+                 ([], 'not_saved')]
+        for jobs, expected in cases:
+            with self.subTest(expected=expected, jobs=jobs):
+                api = FakeAPI(collection=[covered], jobs=jobs)
+                result = self.invoke(api)
+                self.assertEqual((result['decision'], result['reason'], result['save']), ('skip', 'window_covered', expected))
+                self.assertFalse(any(kw for _, kw in api.calls))  # never starts another run
+
+    def test_running_window_is_not_judged_yet(self):
+        api = FakeAPI(collection=[run(status='in_progress')], jobs=[self.collect_job(stored='failure')])
+        self.assertEqual(self.invoke(api)['save'], 'running')
+        self.assertFalse(any('/jobs?' in endpoint for endpoint, _ in api.calls))
+
+    def test_not_saved_fails_the_watchdog_run(self):
+        import io
+        from contextlib import redirect_stdout
+        for save, code in (('saved', 0), ('not_saved', 1), (None, 0)):
+            decision = {'decision': 'skip', 'reason': 'window_covered', 'save_run': 5, 'save_detail': 'd'}
+            if save:
+                decision['save'] = save
+            out = io.StringIO()
+            with patch.object(w, 'run_watchdog', return_value=decision), \
+                    patch('sys.argv', ['watchdog']), redirect_stdout(out):
+                self.assertEqual(w.main(), code)
+            self.assertEqual('LP collection did not save' in out.getvalue(), code == 1)
+
     def test_untrusted_context_no_execution(self):
         for change in ({'repository': 'someone/fork'}, {'ref': 'refs/heads/dev'},
                        {'event': 'pull_request'}, {'event': 'pull_request_target'},

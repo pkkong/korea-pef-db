@@ -1,4 +1,10 @@
-"""Detect a missed LP schedule start; never retry an existing failed run."""
+"""Detect a missed LP schedule start; never retry an existing failed run.
+
+A started run is not enough: once the run for the due window has finished, its collect
+job must have stored the publication ('Check the stored publication') and read it back
+('Verify published page'). Otherwise the watchdog reports 'not_saved' and exits non-zero,
+without starting another run.
+"""
 import argparse
 import datetime as dt
 import json
@@ -179,6 +185,36 @@ def prior_start_failed(base, rows, api):
     return False
 
 
+SAVE_JOB = 'collect'
+SAVE_STEPS = ('Check the stored publication', 'Verify published page')
+
+
+def save_result(base, rows, due, api):
+    """Whether the newest trusted run of this window stored and read back its publication."""
+    trusted = [r for r in rows if r['head_branch'] == 'main' and r.get('event') in ('schedule', 'workflow_dispatch')
+               and timestamp(r['created_at']) >= due - dt.timedelta(minutes=30)]
+    if not trusted:
+        return {}
+    latest = trusted[0]
+    if latest['status'] != 'completed':
+        return {'save': 'running', 'save_run': latest['id']}
+    jobs = api(f"{base}/runs/{latest['id']}/jobs?filter=latest&per_page=100")
+    if (not isinstance(jobs, dict) or not isinstance(jobs.get('jobs'), list)
+            or jobs.get('total_count') != len(jobs['jobs']) or len(jobs['jobs']) > 100):
+        raise WatchdogError('invalid save evidence')
+    collect = [j for j in jobs['jobs'] if isinstance(j, dict) and j.get('name') == SAVE_JOB]
+    if len(collect) != 1 or not isinstance(collect[0].get('steps'), list):
+        return {'save': 'not_saved', 'save_run': latest['id'], 'save_detail': 'collect job did not run'}
+    steps = {step.get('name'): step.get('conclusion') for step in collect[0]['steps'] if isinstance(step, dict)}
+    stored = steps.get(SAVE_STEPS[0]) == 'success'
+    # 'skipped' only when automatic static upload is on; its own job checks the screen then.
+    confirmed = steps.get(SAVE_STEPS[1]) in ('success', 'skipped')
+    if stored and confirmed:
+        return {'save': 'saved', 'save_run': latest['id']}
+    return {'save': 'not_saved', 'save_run': latest['id'],
+            'save_detail': ', '.join(f'{name}: {steps.get(name) or "not run"}' for name in SAVE_STEPS)}
+
+
 def run_watchdog(*, now, repository, ref, event, dry_run=True, api=gh_api):
     if repository != REPOSITORY or ref != 'refs/heads/main' or event not in ('schedule', 'workflow_dispatch'):
         return {'decision': 'skip', 'reason': 'untrusted_context'}
@@ -190,6 +226,8 @@ def run_watchdog(*, now, repository, ref, event, dry_run=True, api=gh_api):
     for status in ACTIVE:
         active.extend(read_runs(f'{base}/runs?status={status}', api))
     decision = decide(now, collection, active)
+    if decision.get('reason') == 'window_covered':
+        decision.update(save_result(base, collection, due_window(now), api))
     if decision['decision'] == 'dispatch':
         if prior_start_failed(base,collection,api):
             return {'decision':'skip','reason':'prior_run_did_not_start','due':decision['due']}
@@ -220,6 +258,10 @@ def main():
         print(json.dumps({'decision': 'error', 'reason': 'verification_failed'}))
         return 1
     print(json.dumps(decision, sort_keys=True))
+    if decision.get('save') == 'not_saved':
+        print(f"::error title=LP collection did not save::run {decision['save_run']}: "
+              f"{decision.get('save_detail', '')}")
+        return 1
     return 0
 
 
