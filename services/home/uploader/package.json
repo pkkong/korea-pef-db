@@ -1,0 +1,7 @@
+{
+  "name": "site-uploader",
+  "private": true,
+  "dependencies": {
+    "wrangler": "4.175.0"
+  }
+}

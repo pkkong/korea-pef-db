@@ -1,0 +1,12 @@
+/gps /gp/gps 301
+/gps.html /gp/gps 301
+/market /gp/market 301
+/market.html /gp/market 301
+/funds /gp/funds 301
+/funds.html /gp/funds 301
+/gp-* /gp/gp-:splat 301
+/person-* /gp/person-:splat 301
+/samples/lp/* /lp/:splat 301
+/lp-notices /lp/ 301
+/lp-notices.html /lp/ 301
+/gp/static/service.css /gp/assets/service.css 200
