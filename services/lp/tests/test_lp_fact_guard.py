@@ -74,13 +74,22 @@ class Losses(unittest.TestCase):
 
 
 class NewOriginals(unittest.TestCase):
-    """Each change listed on 12/31, backed by a new original that speaks to it: taken as read."""
+    """A loss stands only when a new original gave the new value, or its title says the value ends."""
 
     def accepted(self, new, texts=None):
         kept, listed = run(program(), new, texts)
         self.assertEqual(listed, [])
         self.assertEqual(kept, [new])
 
+    def judged(self, new, group, texts=None):
+        """Words only: the previous values stay and the group is listed as needing a judgment."""
+        kept, listed = run(program(), new, texts)
+        self.assertEqual([(k['group'], k['state']) for k in listed], [(group, 'unclear')])
+        for field in guard.GROUPS[group]:
+            self.assertEqual(kept[0].get(field), program().get(field), field)
+        return kept, listed
+
+    # The value ends, and the original's title says so.
     def test_recruitment_cancelled(self):
         cancel = notice('기타', 'https://www.kdb.co.kr/cancel', '「KDB 혁신성장」 위탁운용사 모집 취소 공고')
         self.accepted(program(status='모집 취소', deadline=None, selected_gps=[], events=[CALL, cancel]))
@@ -89,46 +98,92 @@ class NewOriginals(unittest.TestCase):
         failed = notice('공지', 'https://www.kdb.co.kr/fail', '위탁운용사 선정 유찰 안내')
         self.accepted(program(status='유찰', selected_gps=[], events=[CALL, failed]))
 
-    def test_re_announcement_real_title(self):
-        # Real: 12/29 kgrowth collection, 성장사다리펀드2 (3차년도) re-announcement.
-        again = notice('모집 공고', 'https://api.pe-vc-lp.com/kgrowth/kgrowth_1134.pdf',
-                       '【선정공고】(재공고)「성장사다리펀드2」 2026년(3차년도) 위탁운용사 선정계획 공고')
-        self.accepted(program(deadline=None, events=[CALL, RESULT, again]))
-
     def test_selection_cancelled(self):
         undo = notice('공지', 'https://www.kdb.co.kr/undo', '위탁운용사 선정 취소 안내')
         self.accepted(program(selected_gps=[dict(g) for g in GPS[:2]], events=[CALL, RESULT, undo]))
 
+    # A new value was read from the new original.
     def test_manager_replaced_by_a_new_final_selection(self):
         final = notice('최종 선정', 'https://www.kdb.co.kr/final', '위탁운용사 최종 선정 결과')
         gps = [dict(g) for g in GPS[:2]] + [{'name': '새운용', 'source_url': final['url']}]
         self.accepted(program(selected_gps=gps, events=[CALL, RESULT, final]))
 
     def test_manager_replaced_real_result_title(self):
-        # Real: 12/29 kgrowth collection, idx=1145, result of the re-announced call.
+        # Real: 12/29 kgrowth collection, idx=1145, result of the re-announced call; the roster is read from it.
         result = notice('선정 결과', 'https://www.kgrowth.or.kr/notice_view.asp?idx=1145&str_type=1&tab=1',
                         '【선정결과】(재공고)「성장사다리펀드2」 2026년(3차년도) 위탁운용사 선정 결과')
-        self.accepted(program(selected_gps=[dict(GPS[0])], events=[CALL, RESULT, result]))
+        self.accepted(program(selected_gps=[{**GPS[0], 'source_url': result['url']}], events=[CALL, RESULT, result]))
 
-    def test_deadline_extension_notice(self):
-        ext = notice('공지', 'https://www.kdb.co.kr/ext', '제안서 접수 마감 연장 안내')
-        self.accepted(program(deadline=None, events=[CALL, RESULT, ext]))
-
-    def test_amount_corrected_real_change_notice(self):
-        # Real: 12/29 kgrowth collection, idx=1082 「지역활성화 투자 펀드」 2024 plan change.
-        change = notice('모집 공고', 'https://www.kgrowth.or.kr/notice_view.asp?idx=1082&str_type=1&tab=1',
-                        '【선정공고】「지역활성화 투자 펀드」 2024년 위탁운용사 선정계획 변경공고')
-        self.accepted(program(commitment_amount_krw=None, commitment_label='', events=[CALL, RESULT, change]))
-
-    def test_amount_correction_named_only_in_the_opening_text(self):
-        fix = notice('공지', 'https://www.kdb.co.kr/notice9', '출자사업 안내')
-        new = program(commitment_amount_krw=None, events=[CALL, RESULT, fix])
-        self.accepted(new, {fix['url']: '출자사업 안내 출자 금액을 아래와 같이 정정합니다.'})
+    def test_re_announcement_whose_new_schedule_was_read(self):
+        # Real: 12/29 kgrowth collection, 성장사다리펀드2 (3차년도) re-announcement.
+        again = notice('모집 공고', 'https://api.pe-vc-lp.com/kgrowth/kgrowth_1134.pdf',
+                       '【선정공고】(재공고)「성장사다리펀드2」 2026년(3차년도) 위탁운용사 선정계획 공고')
+        stages = [{'date': '2027-01-03', 'stage': 'announcement', 'source_url': again['url']}, STAGES[2]]
+        self.accepted(program(deadline=None, events=[CALL, RESULT, again], schedule_stages=stages))
 
     def test_values_citing_the_new_original_stand_even_with_a_plain_title(self):
         roster = notice('공지', 'https://www.kdb.co.kr/notice10', '공지사항')
         self.accepted(program(selected_gps=[{'name': '새운용', 'source_url': roster['url']}],
                               events=[CALL, RESULT, roster]))
+
+
+class WordsOnly(unittest.TestCase):
+    """The title names the subject but no new value was read: never a silent disappearance."""
+
+    judged = NewOriginals.judged
+
+    def test_deadline_extension_without_the_new_deadline(self):
+        ext = notice('공지', 'https://www.kdb.co.kr/ext', '제안서 접수 마감 연장 안내')
+        self.judged(program(deadline=None, events=[CALL, RESULT, ext]), 'schedule')
+
+    def test_re_announcement_without_its_schedule(self):
+        again = notice('모집 공고', 'https://api.pe-vc-lp.com/kgrowth/kgrowth_1134.pdf',
+                       '【선정공고】(재공고)「성장사다리펀드2」 2026년(3차년도) 위탁운용사 선정계획 공고')
+        self.judged(program(deadline=None, events=[CALL, RESULT, again]), 'schedule')
+
+    def test_amount_change_notice_without_the_new_amount(self):
+        # Real: 12/29 kgrowth collection, idx=1082 「지역활성화 투자 펀드」 2024 plan change.
+        change = notice('모집 공고', 'https://www.kgrowth.or.kr/notice_view.asp?idx=1082&str_type=1&tab=1',
+                        '【선정공고】「지역활성화 투자 펀드」 2024년 위탁운용사 선정계획 변경공고')
+        self.judged(program(commitment_amount_krw=None, commitment_label='', events=[CALL, RESULT, change]), 'amount')
+
+    def test_amount_correction_named_in_the_title_without_the_amount(self):
+        fix = notice('정정 공고', 'https://www.kdb.co.kr/notice9', '출자 금액 정정 공고')
+        self.judged(program(commitment_amount_krw=None, events=[CALL, RESULT, fix]), 'amount')
+
+    def test_a_result_notice_whose_roster_was_not_read(self):
+        result = notice('선정 결과', 'https://www.kdb.co.kr/r2', '위탁운용사 선정 결과')
+        self.judged(program(selected_gps=[dict(GPS[0])], events=[CALL, RESULT, result]), 'outcome')
+
+    def test_a_manager_replacement_whose_new_manager_was_not_read(self):
+        swap = notice('공지', 'https://www.kdb.co.kr/swap', '위탁운용사 교체 안내')
+        self.judged(program(selected_gps=[dict(GPS[0])], events=[CALL, RESULT, swap]), 'outcome')
+
+    def test_a_cancellation_named_only_in_the_body_is_not_enough(self):
+        plain = notice('공지', 'https://www.kdb.co.kr/notice11', '출자사업 안내')
+        texts = guard.notice_text_index([{'url': plain['url'], 'title': plain['title'],
+                                          'body': '위탁운용사 모집을 취소합니다.'}])
+        self.judged(program(deadline=None, events=[CALL, RESULT, plain]), 'schedule', {plain['url']: texts(plain['url'])})
+
+
+class Negations(unittest.TestCase):
+    judged = NewOriginals.judged
+
+    def test_not_cancelled_does_not_end_the_value(self):
+        same = notice('공지', 'https://www.kdb.co.kr/same', '위탁운용사 모집 취소하지 않음 안내')
+        self.judged(program(deadline=None, events=[CALL, RESULT, same]), 'schedule')
+
+    def test_no_deadline_change_does_not_back_a_missing_deadline(self):
+        same = notice('공지', 'https://www.kdb.co.kr/nochange', '접수 마감 변경 없음 안내')
+        self.judged(program(deadline=None, events=[CALL, RESULT, same]), 'schedule')
+
+    def test_reading_of_negations(self):
+        for text, ending in (('모집 취소 공고', True), ('선정 취소 안내', True), ('유찰 안내', True),
+                             ('모집 취소하지 않음', False), ('선정 취소 없음', False), ('취소되지 않습니다', False),
+                             ('유찰 아님', False), ('마감 변경 없음', False), ('취소 불가', False),
+                             ('일정 연기, 모집은 취소하지 않음 / 2차 모집 취소', True)):
+            with self.subTest(text):
+                self.assertEqual(guard.ends(text), ending)
 
 
 class Unclear(unittest.TestCase):
@@ -144,7 +199,7 @@ class Unclear(unittest.TestCase):
         self.assertEqual((kept[0]['selected_gps'], kept[0]['status']), (GPS, '선정 완료'))
         self.assertEqual(listed[0]['state'], 'unclear')
         self.assertEqual(listed[0]['sources'], [qa['url']])
-        self.assertIn('판단하지 못해', listed[0]['reason'])
+        self.assertIn('새 값을 읽지 못해', listed[0]['reason'])
         self.assertEqual(kept[0]['fact_check'], [{'group': 'outcome', 'lost': ['selected_gps'], 'state': 'unclear',
                                                   'since': '2027-01-04'}])
         self.assertIn('새 원문 판단 필요', guard.kept_lines(listed, '2027-01-04')[0])
@@ -211,6 +266,56 @@ class Days(unittest.TestCase):
         self.assertLess(guard_at, source.index("update_aliases(current, data['programs']"))
         self.assertLess(source.index('fact_guard.notice_text_index('), guard_at)
         self.assertIn('source_text=source_text', source[guard_at:guard_at + 400])
+
+
+class MorningList(unittest.TestCase):
+    def test_the_run_summary_lists_what_needs_judging_first(self):
+        kept = [{'program_id': 'kdb-2026-x', 'group': 'schedule', 'lost': ['deadline'], 'state': 'unclear',
+                 'since': '2027-01-04', 'sources': ['https://www.kdb.co.kr/ext']},
+                {'program_id': 'ibk-2026-y', 'group': 'amount', 'lost': ['commitment_amount_krw'],
+                 'state': 'no_source', 'since': '2026-12-31'}]
+        text = guard.summary_markdown(kept)
+        self.assertTrue(text.startswith('### LP 판단 필요 1건'))
+        self.assertIn('| kdb-2026-x | schedule | deadline | 2027-01-04 | 1건 |', text)
+        self.assertIn('원문 없이 직전 값 유지: 1건 (ibk-2026-y)', text)
+        self.assertNotIn('https://', text)
+        self.assertIn('### LP 판단 필요 0건\n\n없음', guard.summary_markdown([]))
+
+    def test_the_stored_check_writes_the_list_to_the_run_summary(self):
+        source = (Path(__file__).resolve().parents[1] / 'src' / 'verify_lp_publication.py').read_text()
+        at = source.index('fact_guard.kept_lines(')
+        self.assertIn("fact_guard.summary_markdown(result.get('kept_previous_facts', []))", source[at:at + 600])
+        self.assertIn("GITHUB_STEP_SUMMARY", source[at:at + 600])
+
+
+class NotPublic(unittest.TestCase):
+    """fact_check and the kept list are internal: no public page or public JSON carries them."""
+
+    def test_public_pages_and_json_carry_no_internal_check(self):
+        import copy
+        import json
+        import tempfile
+        from lp_program_aliases import alias_pages
+        from lp_program_service import build
+        from services.lp.tests.test_lp_history_import_preflight import payload_fixture, current_fixture
+        data = current_fixture(payload_fixture())
+        marker = 'INTERNAL-CHECK-7f3a'
+        for item in data['programs']:
+            item['fact_check'] = [{'group': 'schedule', 'lost': ['deadline'], 'state': 'unclear', 'since': marker}]
+        data['kept_previous_facts'] = [{'program_id': data['programs'][0]['id'], 'group': 'schedule',
+                                        'lost': ['deadline'], 'state': 'unclear', 'reason': guard.REASONS['unclear'],
+                                        'since': marker, 'sources': ['https://example.org/' + marker]}]
+        data['program_holds'] = list(data.get('program_holds') or []) + [
+            {'program_id': data['programs'][0]['id'], 'reason': guard.REASONS['unclear'] + marker}]
+        with tempfile.TemporaryDirectory() as folder:
+            built = build(copy.deepcopy(data), Path(folder))
+            public = {f.name: f.read_text() for f in Path(folder).rglob('*') if f.is_file()}
+        public.update(alias_pages(data['programs'], data.get('program_aliases') or []))
+        public['public_notice_context.json'] = json.dumps(built['public_notice_context'], ensure_ascii=False)
+        self.assertGreater(len(public), 3)
+        for name, text in public.items():
+            for word in (marker, 'fact_check', 'kept_previous_facts', '확인 필요', '판단 필요', '직전 값'):
+                self.assertNotIn(word, text, name)
 
 
 if __name__ == '__main__':

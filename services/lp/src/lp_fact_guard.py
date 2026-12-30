@@ -15,17 +15,25 @@ The comparison is made per group of facts that must agree with each other:
 * ``amount``: the amounts, their label, segments and funding plan.
 
 A group *loses* a fact when a value becomes empty, a manager drops out or a result
-notice drops out. A changed value is not a loss. For a group that loses a fact:
+notice drops out. A changed value is not a loss. For a group that loses a fact, the
+new run's values stand only when a new official original attached to the program in
+this run backs the loss in one of two ways:
 
-1. a new official original attached to the program in this run that speaks to the
-   group (the group's new values cite it, or its title, type or opening text names
-   what the group is about: a result, cancellation, failed call, re-announcement,
-   extension, correction or change) is the original changing: the new values stand;
-2. no new original: the group keeps its previously published values (state
-   ``no_source``), listed as '확인 필요';
-3. a new original that cannot be judged to speak to the group: the group keeps its
-   previous values as well, but is marked ``unclear`` with that original, so a
-   reader sees '확인 필요' on the program instead of an unexplained old value.
+1. a new value was read from it: the group's values in this run cite it (a manager,
+   a result or a stage taken from that original);
+2. it plainly says the value ends: its title or type names a cancellation, failed
+   call, withdrawal or reversal (취소, 유찰, 무산, 철회, 번복), and not in a negation
+   ('취소하지 않음', '취소 없음').
+
+Otherwise the group keeps its previously published values:
+
+* no new original: state ``no_source``;
+* a new original whose title only names the subject (마감 연장, 금액 정정, 재공고,
+   선정 결과 ...) while no new value was read from it: state ``unclear``. Words alone
+   do not let a value go empty (12/29: values vanished while the notice was there).
+
+Both are listed every run for the morning check. ``fact_check`` on the program is
+internal: the public build strips it and never shows these states.
 
 Only the losing group is put back; other groups keep this run's values. Withdrawn
 programs are not compared: a reviewed withdrawal is the one way to take a program
@@ -33,7 +41,7 @@ out. A whole program that drops out is caught by the stored-state check, not her
 
 Each kept group carries the day it was first kept ('since'), carried over from the
 previous stored copy, so a program left '확인 필요' for days stands out. Kept groups
-are also written on the program itself (``fact_check``) for the screens.
+are also written on the stored program (``fact_check``) for internal checks only.
 """
 from __future__ import annotations
 
@@ -42,11 +50,9 @@ import re
 from datetime import date
 
 RESULT_TYPES = ('선정 결과', '최종 선정', '우선협상대상자', '1차 심사 결과', '접수 결과')
-# Notices that decide who is selected (an applicant count or first screening does not).
-SELECTION_TYPES = ('선정 결과', '최종 선정', '우선협상대상자')
 REASONS = {
     'no_source': '확인 필요: 직전 공개 값이 새 원문 없이 이번 수집에서 사라져 직전 값을 유지함',
-    'unclear': '확인 필요: 새 원문이 붙었으나 사라진 값을 그 원문이 말하는지 판단하지 못해 직전 값을 유지함',
+    'unclear': '확인 필요: 새 원문이 붙었으나 그 원문에서 새 값을 읽지 못해 직전 값을 유지함',
 }
 REASON = REASONS['no_source']
 AMOUNT_FIELDS = ('commitment_amount_krw', 'total_commitment_amount_krw', 'per_fund_amount_krw',
@@ -57,14 +63,10 @@ GROUPS = {
     'amount': AMOUNT_FIELDS,
 }
 GROUP_STAGES = {'outcome': ('selection', 'preferred'), 'schedule': ('announcement', 'application', 'deadline')}
-# What a new original says it is about, read from its title, type and opening text only:
-# attachment bodies repeat boilerplate (선정 취소 기준, 연장 가능 ...) in every call.
-GROUP_WORDS = {
-    'outcome': re.compile(r'선정\s*결과|최종\s*선정|우선협상|선정\s*취소|취소|유찰|철회|무산|번복|교체|운용사\s*변경'),
-    'schedule': re.compile(r'마감|연장|기한|일정|연기|취소|유찰|재공고|재\s*공모|변경|정정'),
-    'amount': re.compile(r'정정|변경|금액|규모|감액|증액|취소|유찰'),
-}
-OPENING_CHARS = 400
+# An original that says a value ends, read from its title and type only: bodies and
+# attachments repeat boilerplate (선정 취소 기준, 연장 가능 ...) in every call.
+ENDING_WORDS = re.compile(r'취소|유찰|무산|철회|번복')
+NEGATION = re.compile(r'^\s*(?:\S{0,3}\s*)?(?:하지|되지|하지는|되지는)\s*않|^\s*(?:\S{0,3}\s*)?(?:없|아님|아니|불가)')
 
 
 def _empty(value):
@@ -110,10 +112,10 @@ def _urls(program):
 
 
 def _cited(program, group):
-    """Originals the program's values for `group` cite."""
+    """Originals this run's values for `group` were read from (a result notice listed as an event
+    is not a roster read from it)."""
     if group == 'outcome':
         cited = {g.get('source_url') for g in program.get('selected_gps') or [] if isinstance(g, dict)}
-        cited |= {e.get('url') for e in program.get('events') or [] if e.get('type') in SELECTION_TYPES}
     else:
         cited = set()
     cited |= {s.get('source_url') for s in program.get('schedule_stages') or []
@@ -121,13 +123,20 @@ def _cited(program, group):
     return {url for url in cited if url}
 
 
-def _speaks(group, url, program, source_text):
+def ends(text):
+    """True when `text` (a title or type) says a value ends, outside a negation."""
+    return any(not NEGATION.search(text[m.end():m.end() + 12]) for m in ENDING_WORDS.finditer(text or ''))
+
+
+def _backs(group, url, program, source_text):
+    """'read' when this run's values for `group` come from `url`, 'ends' when its title says
+    the value ends, else None."""
     if url in _cited(program, group):
-        return True
-    said = ' '.join(str(e.get(k) or '') for e in program.get('events') or [] if e.get('url') == url
-                    for k in ('type', 'title'))
-    said += ' ' + (source_text(url) or '' if source_text else '')
-    return bool(GROUP_WORDS[group].search(said))
+        return 'read'
+    titles = [str(e.get(k) or '') for e in program.get('events') or [] if e.get('url') == url
+              for k in ('type', 'title')]
+    titles.append(source_text(url) or '' if source_text else '')
+    return 'ends' if any(ends(t) for t in titles) else None
 
 
 def _restore(group, previous, program):
@@ -181,8 +190,8 @@ def keep_previous(previous_programs, programs, withdrawn=(), previous_kept=(), t
         for group in ('outcome', 'schedule', 'amount'):
             if group not in lost:
                 continue
-            if any(_speaks(group, url, program, source_text) for url in new_sources):
-                continue  # the original changed: taken as read
+            if any(_backs(group, url, program, source_text) for url in new_sources):
+                continue  # a new value read from a new original, or one saying the value ends
             state = 'unclear' if new_sources else 'no_source'
             _restore(group, previous, program)
             since = started.get((program['id'], group)) or started.get((program['id'], None)) or today
@@ -201,15 +210,32 @@ def keep_previous(previous_programs, programs, withdrawn=(), previous_kept=(), t
 
 
 def notice_text_index(*notice_lists):
-    """url -> title and opening text of the notices read in this run (no attachment bodies)."""
+    """url -> title and type of the notices read in this run (no bodies or attachments)."""
     index = {}
     for notices in notice_lists:
         for notice in notices or []:
             if isinstance(notice, dict) and notice.get('url'):
-                text = ' '.join(str(notice.get(k) or '') for k in ('title', 'event_type', 'type'))
-                text += ' ' + str(notice.get('body') or '')[:OPENING_CHARS]
+                text = ' '.join(str(notice.get(k) or '') for k in ('title', 'event_type', 'type')).strip()
                 index[notice['url']] = (index.get(notice['url'], '') + ' ' + text).strip()
     return index.get
+
+
+def summary_markdown(kept):
+    """The run summary's morning list: '판단 필요' (a new original named the subject but no new
+    value was read) first, then '원문 없음'. Program ids, field groups, dates and counts only."""
+    unclear = [k for k in kept or [] if k.get('state') == 'unclear']
+    other = [k for k in kept or [] if k.get('state') != 'unclear']
+    lines = [f'### LP 판단 필요 {len(unclear)}건', '']
+    if unclear:
+        lines += ['| 사업 | 묶음 | 사라질 뻔한 값 | 시작 | 새 원문 |', '|---|---|---|---|---|']
+        lines += [f"| {k.get('program_id')} | {k.get('group')} | {', '.join(k.get('lost', []))} | {k.get('since')} "
+                  f"| {len(k.get('sources') or [])}건 |"
+                  for k in sorted(unclear, key=lambda k: (str(k.get('since')), str(k.get('program_id'))))]
+    else:
+        lines.append('없음')
+    lines += ['', f'원문 없이 직전 값 유지: {len(other)}건'
+              + (' (' + ', '.join(sorted({str(k.get('program_id')) for k in other})) + ')' if other else ''), '']
+    return '\n'.join(lines)
 
 
 def kept_lines(kept, today):

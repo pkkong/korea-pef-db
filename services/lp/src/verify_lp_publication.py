@@ -163,6 +163,10 @@ def main() -> None:
             import lp_fact_guard as fact_guard
         for line in fact_guard.kept_lines(result.get('kept_previous_facts', []), result['updated_at']):
             print(line)
+        # The morning list in the run summary (internal: never on a public page).
+        if os.environ.get('GITHUB_STEP_SUMMARY'):
+            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as handle:
+                handle.write(fact_guard.summary_markdown(result.get('kept_previous_facts', [])) + '\n')
         return
     try:
         result = verify(publication, baseline_ids, args.static_url.strip())
