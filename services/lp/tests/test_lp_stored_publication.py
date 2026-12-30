@@ -1,0 +1,121 @@
+import io
+import json
+import re
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+from services.lp.src import lp_stored_publication as stored
+from services.lp.src import verify_lp_publication as tool
+
+CHECK = {'run_id': 'run-new', 'program_ids': ['a', 'b'], 'program_aliases': {'old-a': 'a'},
+         'program_withdrawals': ['gone'], 'baseline_ids': ['a', 'old-a']}
+PAGES = {'program-a.html': '<h2>진행 일정</h2>', 'program-b.html': '진행 일정',
+         'program-old-a.html': '<meta url=program-a.html>', 'program-gone.html': 'data-program-withdrawn="gone"'}
+
+
+class FakeConn:
+    """Answers the three read-only statements the check sends, from an in-memory state."""
+
+    def __init__(self, run_id='run-new', ids=('a', 'b'), aliases=None, withdrawals=None, pages=None, empty=False):
+        self.run_id, self.ids, self.empty = run_id, list(ids), empty
+        self.aliases = {'old-a': 'a'} if aliases is None else aliases
+        self.withdrawals = {'gone': {}} if withdrawals is None else withdrawals
+        self.pages = dict(PAGES if pages is None else pages)
+        self.sql = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=()):
+        self.sql.append(sql)
+        result = Result(None)
+        if sql.startswith('SET TRANSACTION READ ONLY'):
+            return result
+        if self.empty:
+            return Result([])
+        if 'jsonb_array_elements' in sql:
+            return Result([(self.run_id, '2026-12-31 00:00:00+00', self.ids, self.aliases, self.withdrawals)])
+        if 'unnest' in sql:
+            names, markers = params
+            return Result([(n,) for n, m in sorted(zip(names, markers)) if m not in self.pages.get(n, '')])
+        if 'pages->>' in sql:
+            return Result([(self.pages.get(params[0]),)])
+        raise AssertionError(sql)
+
+
+class Result:
+    def __init__(self, rows):
+        self.rows = rows or []
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+    def fetchall(self):
+        return self.rows
+
+
+def check(conn):
+    return tool.stored_verify(dict(CHECK), 'postgresql://unused', connect=lambda _url: conn)
+
+
+class StoredPublication(unittest.TestCase):
+    def test_matching_state_is_confirmed_with_count_and_fingerprint(self):
+        conn = FakeConn()
+        result = check(conn)
+        self.assertEqual(result['programs'], 2)
+        self.assertEqual(result['fingerprint'], stored.fingerprint(['b', 'a']))
+        self.assertEqual(conn.sql[0], 'SET TRANSACTION READ ONLY')
+        self.assertFalse(any(re.search(r'\b(INSERT|UPDATE|DELETE)\b', s.upper()) for s in conn.sql))
+
+    def test_every_difference_is_a_failure(self):
+        cases = {
+            'stored run is run-old': FakeConn(run_id='run-old'),
+            'stored 1 programs, this run published 2': FakeConn(ids=('a',)),
+            'stored program ids differ': FakeConn(ids=('a', 'c')),
+            'alias addresses differ': FakeConn(aliases={}),
+            'withdrawal addresses differ': FakeConn(withdrawals={}),
+            'stored pages missing or incomplete': FakeConn(pages={**PAGES, 'program-b.html': 'empty'}),
+        }
+        for message, conn in cases.items():
+            with self.subTest(message), self.assertRaises(stored.StoredMismatch) as caught:
+                check(conn)
+            self.assertIn(message, str(caught.exception))
+
+    def test_no_stored_state_fails(self):
+        with self.assertRaises(stored.StoredMismatch):
+            check(FakeConn(empty=True))
+
+    def test_earlier_program_lost_is_a_data_failure_before_reading(self):
+        with self.assertRaises(AssertionError):
+            tool.stored_verify({**CHECK, 'baseline_ids': ['a', 'lost']}, 'x', connect=lambda _u: FakeConn())
+
+    def test_command_line_reads_database_not_a_public_address(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'c.json'
+            path.write_text(json.dumps(CHECK))
+            for conn, code, text in ((FakeConn(), 0, 'Stored LP state matches this run run-new (2 programs'),
+                                     (FakeConn(run_id='run-old'), 1, 'title=LP publication not confirmed in the database')):
+                out = io.StringIO()
+                with patch.object(sys, 'argv', ['verify', '--check', str(path), '--stored']), \
+                        patch.dict('os.environ', {'SUPABASE_DB_URL': 'postgresql://unused'}), \
+                        patch.object(stored, 'connect', lambda _url, conn=conn: conn), \
+                        patch.object(tool, 'fetch', side_effect=AssertionError('no web request')), \
+                        redirect_stdout(out):
+                    try:
+                        tool.main()
+                        got = 0
+                    except SystemExit as stop:
+                        got = stop.code
+                self.assertEqual(got, code, out.getvalue())
+                self.assertIn(text, out.getvalue())
+
+
+if __name__ == '__main__':
+    unittest.main()

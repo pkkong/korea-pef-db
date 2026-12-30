@@ -7,6 +7,10 @@ the site's /health.json and each page is checked by its content.
 
 The publication itself has already succeeded when this runs. A failure here means only that
 the public screen does not (yet) show it, and the message says so.
+
+With --stored nothing is fetched from a public address: the stored state is read back from
+the database and must hold exactly this run (run id, program count and id fingerprint,
+aliases, withdrawals, and each page with its expected text).
 """
 
 from __future__ import annotations
@@ -85,6 +89,19 @@ def verify(publication: dict, baseline_ids: set[str], static_url: str = "", *, g
     return {'host': 'static' if static_url else 'vercel', 'url': base, 'run_id': expected, 'pages': len(checks)}
 
 
+def stored_verify(check: dict, url: str, *, connect=None) -> dict:
+    """Read the stored state back (read only) and compare it with this run's receipt."""
+    try:
+        from . import lp_stored_publication as stored
+    except ImportError:
+        import lp_stored_publication as stored
+    markers = [(f'program-{program}.html', marker)
+               for program, marker in page_checks(check, set(check.get('baseline_ids', [])))]
+    with (connect or stored.connect)(url) as conn:
+        state = stored.read_state(conn, markers)
+    return stored.compare(check, state)
+
+
 def screen_check(publication: dict, baseline_ids: set[str]) -> dict:
     """The small, public part a later job needs to check the screen: no collection evidence."""
     page_checks(publication, baseline_ids)
@@ -103,6 +120,9 @@ def main() -> None:
     parser.add_argument('--check', help='a file written by --write-check (in place of --publication/--baseline)')
     parser.add_argument('--static-url', default=os.environ.get('STATIC_LP_URL', ''))
     parser.add_argument('--upload-result', default='', help='result of the upload job, for the message')
+    parser.add_argument('--stored', action='store_true',
+                        help='confirm the publication by reading the stored state back from the database '
+                             '(SUPABASE_DB_URL), not through a public address')
     args = parser.parse_args()
     if args.check:
         with open(args.check) as handle:
@@ -125,6 +145,15 @@ def main() -> None:
         with open(args.write_check, 'w') as handle:
             json.dump(check, handle, ensure_ascii=False)
         print(f"Stored LP publication {check['run_id']} is complete ({len(check['program_ids'])} programs)")
+        return
+    if args.stored:
+        try:
+            result = stored_verify(check, os.environ['SUPABASE_DB_URL'])
+        except Exception as error:
+            print(f'::error title=LP publication not confirmed in the database::{type(error).__name__}: {error}')
+            raise SystemExit(1) from None
+        print(f"Stored LP state matches this run {result['run_id']} ({result['programs']} programs, "
+              f"fingerprint {result['fingerprint'][:16]}, stored {result['updated_at']})")
         return
     try:
         result = verify(publication, baseline_ids, args.static_url.strip())
