@@ -4,9 +4,11 @@ The public address can be unavailable for reasons that have nothing to do with t
 data (a hosting plan, a manual upload host), and a screen check against it then
 fails even though the publication is stored. This check reads the stored state
 itself, in a read-only transaction, and compares it with what the run says it
-stored: the run id, the number of programs, a fingerprint of the program ids, the
-alias and withdrawal addresses, and every page the run must serve with the text
-that page must contain. It never writes and never fetches a web page.
+stored: the run id, the number of programs, a fingerprint of the program ids, a
+fingerprint of the whole program content (deadlines, amounts, managers: 12/31 review,
+a run whose ids and pages were right but whose content was wrong passed), the alias
+and withdrawal addresses, and every page the run must serve with the text that page
+must contain. It never writes and never fetches a web page.
 """
 
 from __future__ import annotations
@@ -25,6 +27,23 @@ def fingerprint(program_ids) -> str:
     return hashlib.sha256('\n'.join(sorted(program_ids)).encode('utf-8')).hexdigest()
 
 
+def content_fingerprint(programs) -> str:
+    """Fingerprint of the programs' full content, the same before saving and after reading back."""
+    import json
+
+    def plain(value):
+        # jsonb hands a whole-number float such as 1e16 back as an integer: count both alike.
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        if isinstance(value, dict):
+            return {k: plain(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [plain(v) for v in value]
+        return value
+    raw = json.dumps(plain(programs), ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    return hashlib.sha256(raw.encode('utf-8')).hexdigest()
+
+
 def read_state(conn, page_markers=()):
     """{run_id, updated_at, program_ids, program_aliases, program_withdrawals, missing_pages, kept_previous_facts}.
 
@@ -38,11 +57,12 @@ def read_state(conn, page_markers=()):
         f"COALESCE((SELECT jsonb_agg(p->>'id') FROM jsonb_array_elements(data->'programs') p), '[]'::jsonb), "
         f"COALESCE(data->'program_aliases', '{{}}'::jsonb), "
         f"COALESCE(data->'program_withdrawals', '{{}}'::jsonb), "
-        f"COALESCE(data->'kept_previous_facts', '[]'::jsonb) "
+        f"COALESCE(data->'kept_previous_facts', '[]'::jsonb), "
+        f"COALESCE(data->'programs', '[]'::jsonb) "
         f"FROM {STATE} WHERE id=1").fetchone()
     if row is None:
         raise StoredMismatch('No stored LP publication')
-    run_id, updated_at, ids, aliases, withdrawals, kept = row
+    run_id, updated_at, ids, aliases, withdrawals, kept, programs = row
     names = [name for name, _ in page_markers]
     markers = [marker for _, marker in page_markers]
     missing = []
@@ -55,7 +75,8 @@ def read_state(conn, page_markers=()):
         withdrawals = sorted(withdrawals)
     return {'run_id': run_id, 'updated_at': updated_at, 'program_ids': list(ids or []),
             'program_aliases': dict(aliases or {}), 'program_withdrawals': sorted(withdrawals or []),
-            'missing_pages': missing, 'kept_previous_facts': list(kept or [])}
+            'missing_pages': missing, 'kept_previous_facts': list(kept or []),
+            'programs_sha256': content_fingerprint(programs or [])}
 
 
 def stored_page(conn, name):
@@ -74,6 +95,8 @@ def compare(expected: dict, stored: dict) -> dict:
         problems.append(f'stored {len(got)} programs, this run published {len(want)}')
     if fingerprint(got) != fingerprint(want):
         problems.append('stored program ids differ from this run')
+    if expected.get('programs_sha256') and stored.get('programs_sha256') != expected['programs_sha256']:
+        problems.append('stored program content differs from what this run prepared')
     if dict(stored['program_aliases']) != dict(expected.get('program_aliases', {})):
         problems.append('stored alias addresses differ from this run')
     if sorted(stored['program_withdrawals']) != sorted(expected.get('program_withdrawals', [])):

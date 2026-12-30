@@ -108,6 +108,7 @@ def screen_check(publication: dict, baseline_ids: set[str]) -> dict:
     if publication.get('institution_validation_errors') != 0:
         raise AssertionError('Direct institution receipt validation failed; archive retained')
     return {'run_id': publication['run_id'], 'program_ids': publication['program_ids'],
+            'programs_sha256': publication.get('programs_sha256'),
             'program_aliases': publication['program_aliases'],
             'program_withdrawals': publication['program_withdrawals'], 'baseline_ids': sorted(baseline_ids)}
 

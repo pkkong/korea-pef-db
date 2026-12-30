@@ -103,7 +103,8 @@ class CommandLine(unittest.TestCase):
             code, out = self.run_main('--publication', pub, '--baseline', base, '--write-check', check)
             self.assertEqual(code, 0, out)
             stored = json.loads(Path(check).read_text())
-            self.assertEqual(set(stored), {'run_id', 'program_ids', 'program_aliases', 'program_withdrawals', 'baseline_ids'})
+            self.assertEqual(set(stored), {'run_id', 'program_ids', 'programs_sha256', 'program_aliases',
+                                           'program_withdrawals', 'baseline_ids'})
             code, out = self.run_main('--check', check, '--static-url', 'https://lp.example')
             self.assertEqual(code, 0, out)
 

@@ -955,7 +955,10 @@ def main():
 
 
 def print_receipt(run_id, report, data):
+    from lp_stored_publication import content_fingerprint
     print(json.dumps({'run_id':run_id,'programs':len(data['programs']),'program_ids':[p['id'] for p in data['programs']],
+                      # The same fingerprint is computed from the stored programs after saving.
+                      'programs_sha256':content_fingerprint(data['programs']),
                       'program_aliases':data.get('program_aliases',{}),
                       'program_withdrawals':sorted(data.get('program_withdrawals',{})),
                       'programs_by_institution':dict(sorted(Counter(p['institution_id'] for p in data['programs']).items())),

@@ -152,6 +152,7 @@ jobs:
               if path == 'health.json':
                   state = stored.read_state(conn)
                   stored.compare({'run_id': run, 'program_ids': publication['program_ids'],
+                                  'programs_sha256': publication['programs_sha256'],
                                   'program_aliases': publication['program_aliases'],
                                   'program_withdrawals': publication['program_withdrawals']}, state)
                   return {'status': 'ok', 'source': 'database', 'run_id': state['run_id'],

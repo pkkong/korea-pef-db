@@ -11,8 +11,11 @@ from unittest.mock import patch
 from services.lp.src import lp_stored_publication as stored
 from services.lp.src import verify_lp_publication as tool
 
+PROGRAMS = [{'id': 'a', 'deadline': '2027-01-20T17:00:00+09:00', 'commitment_amount_krw': 30_000_000_000,
+             'selected_gps': [{'name': '컴퍼니케이파트너스'}]}, {'id': 'b', 'status': '접수 마감'}]
 CHECK = {'run_id': 'run-new', 'program_ids': ['a', 'b'], 'program_aliases': {'old-a': 'a'},
-         'program_withdrawals': ['gone'], 'baseline_ids': ['a', 'old-a']}
+         'program_withdrawals': ['gone'], 'baseline_ids': ['a', 'old-a'],
+         'programs_sha256': stored.content_fingerprint(PROGRAMS)}
 PAGES = {'program-a.html': '<h2>진행 일정</h2>', 'program-b.html': '진행 일정',
          'program-old-a.html': '<meta url=program-a.html>', 'program-gone.html': 'data-program-withdrawn="gone"'}
 
@@ -21,8 +24,9 @@ class FakeConn:
     """Answers the three read-only statements the check sends, from an in-memory state."""
 
     def __init__(self, run_id='run-new', ids=('a', 'b'), aliases=None, withdrawals=None, pages=None, empty=False,
-                 kept=()):
+                 kept=(), programs=None):
         self.run_id, self.ids, self.empty, self.kept = run_id, list(ids), empty, list(kept)
+        self.programs = PROGRAMS if programs is None else programs
         self.aliases = {'old-a': 'a'} if aliases is None else aliases
         self.withdrawals = {'gone': {}} if withdrawals is None else withdrawals
         self.pages = dict(PAGES if pages is None else pages)
@@ -42,8 +46,10 @@ class FakeConn:
         if self.empty:
             return Result([])
         if 'jsonb_array_elements' in sql:
+            # jsonb hands the programs back with its own key order; the fingerprint must not care.
+            programs = json.loads(json.dumps([dict(sorted(p.items(), reverse=True)) for p in self.programs]))
             return Result([(self.run_id, '2026-12-31 00:00:00+00', self.ids, self.aliases, self.withdrawals,
-                            self.kept)])
+                            self.kept, programs)])
         if 'unnest' in sql:
             names, markers = params
             return Result([(n,) for n, m in sorted(zip(names, markers)) if m not in self.pages.get(n, '')])
@@ -83,6 +89,8 @@ class StoredPublication(unittest.TestCase):
             'alias addresses differ': FakeConn(aliases={}),
             'withdrawal addresses differ': FakeConn(withdrawals={}),
             'stored pages missing or incomplete': FakeConn(pages={**PAGES, 'program-b.html': 'empty'}),
+            # 12/31 review: same ids and pages, but a deadline stored wrong.
+            'stored program content differs': FakeConn(programs=[{**PROGRAMS[0], 'deadline': None}, PROGRAMS[1]]),
         }
         for message, conn in cases.items():
             with self.subTest(message), self.assertRaises(stored.StoredMismatch) as caught:
@@ -198,3 +206,19 @@ class Workflows(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Receipt(unittest.TestCase):
+    def test_the_save_receipt_carries_the_content_fingerprint_the_read_back_compares(self):
+        sys.path.insert(0, str(Path(stored.__file__).parent))
+        import publish_lp_programs as publisher
+        out = io.StringIO()
+        with redirect_stdout(out):
+            publisher.print_receipt('run-new', {'notices': []},
+                                    {'programs': [{**p, 'institution_id': 'kdb'} for p in PROGRAMS]})
+        receipt = json.loads(out.getvalue())
+        self.assertEqual(receipt['programs_sha256'],
+                         stored.content_fingerprint([{**p, 'institution_id': 'kdb'} for p in PROGRAMS]))
+        self.assertEqual(tool.screen_check({'institution_validation_errors': 0, **receipt, 'program_aliases': {},
+                                            'program_withdrawals': []}, set())['programs_sha256'],
+                         receipt['programs_sha256'])
