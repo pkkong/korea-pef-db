@@ -154,10 +154,14 @@ def main() -> None:
             raise SystemExit(1) from None
         print(f"Stored LP state matches this run {result['run_id']} ({result['programs']} programs, "
               f"fingerprint {result['fingerprint'][:16]}, stored {result['updated_at']})")
-        for kept in result.get('kept_previous_facts', []):
-            # Stored, but this program kept its previous version: a fact would have disappeared.
-            print(f"::warning title=LP 확인 필요 (직전 값 유지)::{kept.get('program_id')}: "
-                  f"{', '.join(kept.get('lost', []))}")
+        # Stored, but these programs kept their previous version: a fact would have disappeared.
+        # Longest-kept first, with the number of days once it is more than one.
+        try:
+            from . import lp_fact_guard as fact_guard
+        except ImportError:
+            import lp_fact_guard as fact_guard
+        for line in fact_guard.kept_lines(result.get('kept_previous_facts', []), result['updated_at']):
+            print(line)
         return
     try:
         result = verify(publication, baseline_ids, args.static_url.strip())

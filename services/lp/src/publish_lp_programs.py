@@ -572,9 +572,10 @@ def prepare(current, report, gp_profiles=None):
     # A published deadline, amount, result or manager never disappears without a reviewed reason:
     # the program keeps its previous version and is listed as '확인 필요' (lp_fact_guard).
     data['programs'], data['kept_previous_facts'] = fact_guard.keep_previous(
-        current.get('programs', []), data['programs'], data['program_withdrawals'])
+        current.get('programs', []), data['programs'], data['program_withdrawals'],
+        current.get('kept_previous_facts', []), str(report['checked_at'])[:10])
     data['program_holds'] = data.get('program_holds', []) + [
-        {'program_id': k['program_id'], 'reason': k['reason'] + ' (' + ', '.join(k['lost']) + ')'}
+        {'program_id': k['program_id'], 'reason': k['reason'] + ' (' + ', '.join(k['lost']) + f", {k['since']}부터)"}
         for k in data['kept_previous_facts']]
     # A merged duplicate's published URL stays as an alias of the kept program.
     data['program_aliases'] = update_aliases(current, data['programs'], basic_holds, load_alias_seeds())
