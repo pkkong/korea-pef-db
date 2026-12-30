@@ -1,0 +1,103 @@
+name: Rehearse LP publication (nothing saved)
+
+# Manual only. Runs main's publisher and the publisher of another ref on the same stored
+# collection files (one earlier collection run), stops both right before the save and
+# compares what each would have stored. Database access is read only. The artifacts are
+# public: they hold program ids, field names, page paths, counts and SHA-256 values only.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or commit to compare with main
+        required: true
+        type: string
+      collection_run:
+        description: Run id of an earlier 'Collect LP programs' run (its kgrowth-collection files)
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  # Not the collection group: a rehearsal never waits for or blocks a save.
+  group: lp-publication-rehearsal
+  cancel-in-progress: true
+jobs:
+  rehearse:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      REF: ${{ inputs.ref }}
+      RUN: ${{ inputs.collection_run }}
+    steps:
+      - name: Check the inputs
+        run: |
+          [[ "$RUN" =~ ^[0-9]{1,20}$ ]] || { echo "::error::collection_run must be a run id"; exit 1; }
+          [[ "$REF" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || { echo "::error::ref has unexpected characters"; exit 1; }
+      - name: Tool
+        uses: actions/checkout@v6
+        with:
+          path: tool
+          persist-credentials: false
+          sparse-checkout: services/lp/tools
+      - name: main
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          path: main
+          persist-credentials: false
+      - name: Ref under review
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          path: new
+          persist-credentials: false
+      - name: Restore the last LP state evidence copy (read only, never saved here)
+        uses: actions/cache/restore@v4
+        with:
+          path: .lp-state-evidence
+          key: lp-state-evidence-rehearsal-${{ github.run_id }}
+          restore-keys: lp-state-evidence-
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install publication dependencies
+        run: python3 -m pip install 'psycopg[binary]>=3.2,<4' beautifulsoup4 requests 'pypdf==6.10.0' 'olefile==0.47' 'cryptography==44.0.0'
+      - name: Download the collection files of that run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          umask 077
+          meta=$(gh run view "$RUN" --repo "$GITHUB_REPOSITORY" --json workflowName,headBranch --jq '.workflowName + "|" + .headBranch')
+          [ "$meta" = "Collect LP programs|main" ] || { echo "::error::run $RUN is not a main 'Collect LP programs' run"; exit 1; }
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name kgrowth-collection --dir "$RUNNER_TEMP/inputs"
+          test -s "$RUNNER_TEMP/inputs/kgrowth-collection.json"
+      - name: Rehearse main
+        env:
+          SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL || secrets.SUPABASE_DB_URL }}
+          LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
+        run: python3 tool/services/lp/tools/rehearse_lp_publication.py run --code-root main --inputs "$RUNNER_TEMP/inputs" --label main --output "$RUNNER_TEMP/rehearsal-main.json"
+      - name: Rehearse the ref
+        env:
+          SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL || secrets.SUPABASE_DB_URL }}
+          LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
+        run: python3 tool/services/lp/tools/rehearse_lp_publication.py run --code-root new --inputs "$RUNNER_TEMP/inputs" --label "$REF" --output "$RUNNER_TEMP/rehearsal-ref.json"
+      - name: Compare
+        run: |
+          python3 tool/services/lp/tools/rehearse_lp_publication.py compare "$RUNNER_TEMP/rehearsal-main.json" "$RUNNER_TEMP/rehearsal-ref.json" \
+            --output "$RUNNER_TEMP/rehearsal-diff.json" --markdown "$RUNNER_TEMP/rehearsal-diff.md"
+          cat "$RUNNER_TEMP/rehearsal-diff.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the downloaded collection files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/inputs" .lp-state-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lp-rehearsal
+          path: |
+            ${{ runner.temp }}/rehearsal-main.json
+            ${{ runner.temp }}/rehearsal-ref.json
+            ${{ runner.temp }}/rehearsal-diff.json
+            ${{ runner.temp }}/rehearsal-diff.md
+          if-no-files-found: ignore
+          retention-days: 1
