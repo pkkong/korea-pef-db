@@ -17,23 +17,33 @@ The comparison is made per group of facts that must agree with each other:
 A group *loses* a fact when a value becomes empty, a manager drops out or a result
 notice drops out. A changed value is not a loss. For a group that loses a fact, the
 new run's values stand only when a new official original attached to the program in
-this run backs the loss in one of two ways:
+this run backs the loss:
 
 1. a new value was read from it: the group's values in this run cite it (a manager,
-   a result or a stage taken from that original);
-2. it plainly says the value ends: its title or type names a cancellation, failed
-   call, withdrawal or reversal (취소, 유찰, 무산, 철회, 번복), and not in a negation
-   ('취소하지 않음', '취소 없음').
+   a result or a deadline stage taken from that original);
+2. for the outcome only: it plainly says the selection or the call ends. Its title or
+   type names a cancellation, failed call, withdrawal or reversal (취소, 유찰, 무산,
+   철회, 번복), not in a negation before or after the word ('미취소', '비취소',
+   '취소하지 않음', '취소 없음') and not as a mere question ('취소 여부', '취소 검토').
+   A cancellation never empties the amount or the schedule: the amount and the dates
+   of the original call are facts of that call (state ``cancel_kept``, values kept).
+
+A deadline is the one value that may go empty without a value read for it: when a new
+recruitment notice is attached (cited as the announcement or application stage, of
+type 모집 공고, or titled 재공고, 재모집, 추가 모집) and no deadline was read from it, the old deadline is
+not shown as the new call's deadline. It is emptied and listed (state ``emptied``).
 
 Otherwise the group keeps its previously published values:
 
 * no new original: state ``no_source``;
-* a new original whose title only names the subject (마감 연장, 금액 정정, 재공고,
-   선정 결과 ...) while no new value was read from it: state ``unclear``. Words alone
-   do not let a value go empty (12/29: values vanished while the notice was there).
+* a new original whose title only names the subject (마감 연장, 금액 정정, 선정 결과 ...)
+   or whose ending word is negated or uncertain, while no new value was read from it:
+   state ``unclear``. Words alone do not let a value go empty (12/29: values vanished
+   while the notice was there).
 
-Both are listed every run for the morning check. ``fact_check`` on the program is
-internal: the public build strips it and never shows these states.
+``unclear`` and ``emptied`` are the morning's '판단 필요' list; all states are listed
+every run. ``fact_check`` on the program is internal: the public build strips it and
+never shows these states.
 
 Only the losing group is put back; other groups keep this run's values. Withdrawn
 programs are not compared: a reviewed withdrawal is the one way to take a program
@@ -53,7 +63,10 @@ RESULT_TYPES = ('선정 결과', '최종 선정', '우선협상대상자', '1차
 REASONS = {
     'no_source': '확인 필요: 직전 공개 값이 새 원문 없이 이번 수집에서 사라져 직전 값을 유지함',
     'unclear': '확인 필요: 새 원문이 붙었으나 그 원문에서 새 값을 읽지 못해 직전 값을 유지함',
+    'emptied': '판단 필요: 새 모집 공고에서 마감을 읽지 못해 옛 마감을 새 모집의 마감으로 보이지 않도록 비움',
+    'cancel_kept': '취소 원문: 결과만 비우고 원래 공고의 금액과 일정은 직전 값을 유지함',
 }
+JUDGE_STATES = ('unclear', 'emptied')
 REASON = REASONS['no_source']
 AMOUNT_FIELDS = ('commitment_amount_krw', 'total_commitment_amount_krw', 'per_fund_amount_krw',
                  'commitment_label', 'segments', 'funding_plan')
@@ -67,6 +80,11 @@ GROUP_STAGES = {'outcome': ('selection', 'preferred'), 'schedule': ('announcemen
 # attachments repeat boilerplate (선정 취소 기준, 연장 가능 ...) in every call.
 ENDING_WORDS = re.compile(r'취소|유찰|무산|철회|번복')
 NEGATION = re.compile(r'^\s*(?:\S{0,3}\s*)?(?:하지|되지|하지는|되지는)\s*않|^\s*(?:\S{0,3}\s*)?(?:없|아님|아니|불가)')
+# A negating prefix on the word itself ('미취소', '비취소', '불철회'), at the start of a word.
+NEGATING_PREFIX = re.compile(r'(?:^|[^가-힣])[미비불무]\s?$')
+# Words after the ending word that make it a question or a rule rather than an ending.
+UNCERTAIN = re.compile(r'^\s*(?:\S{0,2}\s*)?(?:여부|검토|예정|가능|요청|신청|기준|절차|규정|조건|사유|우려|논의)')
+REISSUE_WORDS = re.compile(r'재\s?공고|재\s?공모|재\s?모집|추가\s?모집|추가\s?공고|수시\s?모집')
 
 
 def _empty(value):
@@ -124,8 +142,22 @@ def _cited(program, group):
 
 
 def ends(text):
-    """True when `text` (a title or type) says a value ends, outside a negation."""
-    return any(not NEGATION.search(text[m.end():m.end() + 12]) for m in ENDING_WORDS.finditer(text or ''))
+    """True when `text` (a title or type) says something ends: an ending word that is not
+    negated before or after it and not a question or a rule ('취소 여부', '취소 기준')."""
+    text = text or ''
+    for m in ENDING_WORDS.finditer(text):
+        before, after = text[max(0, m.start() - 3):m.start()], text[m.end():m.end() + 12]
+        if NEGATING_PREFIX.search(before) or NEGATION.search(after) or UNCERTAIN.search(after):
+            continue
+        return True
+    return False
+
+
+def _titles(url, program, source_text):
+    titles = [str(e.get(k) or '') for e in program.get('events') or [] if e.get('url') == url
+              for k in ('type', 'title')]
+    titles.append(source_text(url) or '' if source_text else '')
+    return titles
 
 
 def _backs(group, url, program, source_text):
@@ -133,10 +165,39 @@ def _backs(group, url, program, source_text):
     the value ends, else None."""
     if url in _cited(program, group):
         return 'read'
-    titles = [str(e.get(k) or '') for e in program.get('events') or [] if e.get('url') == url
-              for k in ('type', 'title')]
-    titles.append(source_text(url) or '' if source_text else '')
-    return 'ends' if any(ends(t) for t in titles) else None
+    return 'ends' if any(ends(t) for t in _titles(url, program, source_text)) else None
+
+
+def _deadline_read(url, program):
+    return any(isinstance(s, dict) and s.get('stage') == 'deadline' and s.get('source_url') == url
+               for s in program.get('schedule_stages') or [])
+
+
+def _new_call(url, program, source_text):
+    """A new recruitment notice: cited as this run's announcement or application stage, or titled
+    as a reissue or an added call."""
+    cited = any(isinstance(s, dict) and s.get('stage') in ('announcement', 'application') and s.get('source_url') == url
+                for s in program.get('schedule_stages') or [])
+    typed = any(e.get('url') == url and e.get('type') == '모집 공고' for e in program.get('events') or [])
+    return cited or typed or any(REISSUE_WORDS.search(t) for t in _titles(url, program, source_text))
+
+
+def _decide(group, lost, new_sources, program, source_text):
+    """None when this run's values stand; else the state of the group."""
+    if not new_sources:
+        return 'no_source'
+    if group == 'outcome':
+        if any(_backs(group, url, program, source_text) for url in new_sources):
+            return None
+        return 'unclear'
+    if group == 'schedule':
+        if any(_deadline_read(url, program) for url in new_sources):
+            return None
+        if 'deadline' in lost and any(_new_call(url, program, source_text) for url in new_sources):
+            return 'emptied'
+    if any(ends(t) for url in new_sources for t in _titles(url, program, source_text)):
+        return 'cancel_kept'
+    return 'unclear'
 
 
 def _restore(group, previous, program):
@@ -190,14 +251,15 @@ def keep_previous(previous_programs, programs, withdrawn=(), previous_kept=(), t
         for group in ('outcome', 'schedule', 'amount'):
             if group not in lost:
                 continue
-            if any(_backs(group, url, program, source_text) for url in new_sources):
-                continue  # a new value read from a new original, or one saying the value ends
-            state = 'unclear' if new_sources else 'no_source'
-            _restore(group, previous, program)
+            state = _decide(group, lost[group], new_sources, program, source_text)
+            if state is None:
+                continue  # a new value read from a new original, or one saying the outcome ends
+            if state != 'emptied':
+                _restore(group, previous, program)
             since = started.get((program['id'], group)) or started.get((program['id'], None)) or today
             entry = {'program_id': program['id'], 'group': group, 'lost': lost[group], 'state': state,
                      'reason': REASONS[state], 'since': since}
-            if state == 'unclear':
+            if state in ('unclear', 'emptied', 'cancel_kept'):
                 entry['sources'] = new_sources
             kept.append(entry)
             checks.append({k: entry[k] for k in ('group', 'lost', 'state', 'since')})
@@ -222,19 +284,23 @@ def notice_text_index(*notice_lists):
 
 def summary_markdown(kept):
     """The run summary's morning list: '판단 필요' (a new original named the subject but no new
-    value was read) first, then '원문 없음'. Program ids, field groups, dates and counts only."""
-    unclear = [k for k in kept or [] if k.get('state') == 'unclear']
-    other = [k for k in kept or [] if k.get('state') != 'unclear']
-    lines = [f'### LP 판단 필요 {len(unclear)}건', '']
-    if unclear:
-        lines += ['| 사업 | 묶음 | 사라질 뻔한 값 | 시작 | 새 원문 |', '|---|---|---|---|---|']
-        lines += [f"| {k.get('program_id')} | {k.get('group')} | {', '.join(k.get('lost', []))} | {k.get('since')} "
+    value was read, or an old deadline emptied for a new call) first, then the values kept on a
+    cancellation and those kept without an original. Program ids, field groups, dates and counts only."""
+    judge = [k for k in kept or [] if k.get('state') in JUDGE_STATES]
+    cancel = [k for k in kept or [] if k.get('state') == 'cancel_kept']
+    other = [k for k in kept or [] if k.get('state') not in JUDGE_STATES + ('cancel_kept',)]
+    lines = [f'### LP 판단 필요 {len(judge)}건', '']
+    if judge:
+        lines += ['| 사업 | 묶음 | 값 | 처리 | 시작 | 새 원문 |', '|---|---|---|---|---|---|']
+        lines += [f"| {k.get('program_id')} | {k.get('group')} | {', '.join(k.get('lost', []))} "
+                  f"| {'옛 마감 비움' if k.get('state') == 'emptied' else '직전 값 유지'} | {k.get('since')} "
                   f"| {len(k.get('sources') or [])}건 |"
-                  for k in sorted(unclear, key=lambda k: (str(k.get('since')), str(k.get('program_id'))))]
+                  for k in sorted(judge, key=lambda k: (str(k.get('since')), str(k.get('program_id'))))]
     else:
         lines.append('없음')
-    lines += ['', f'원문 없이 직전 값 유지: {len(other)}건'
-              + (' (' + ', '.join(sorted({str(k.get('program_id')) for k in other})) + ')' if other else ''), '']
+    names = lambda items: ' (' + ', '.join(sorted({str(k.get('program_id')) for k in items})) + ')' if items else ''
+    lines += ['', f'취소 원문, 금액·일정은 직전 값 유지: {len(cancel)}건' + names(cancel),
+              f'원문 없이 직전 값 유지: {len(other)}건' + names(other), '']
     return '\n'.join(lines)
 
 
@@ -249,8 +315,9 @@ def kept_lines(kept, today):
     lines = []
     for entry in sorted(kept or [], key=lambda k: (-days(k), str(k.get('program_id')), str(k.get('group')))):
         n = days(entry)
-        title = f'LP 확인 필요 {n}일째 (직전 값 유지)' if n > 1 else 'LP 확인 필요 (직전 값 유지)'
-        note = ' 새 원문 판단 필요' if entry.get('state') == 'unclear' else ''
+        what = '옛 마감 비움' if entry.get('state') == 'emptied' else '직전 값 유지'
+        title = f'LP 확인 필요 {n}일째 ({what})' if n > 1 else f'LP 확인 필요 ({what})'
+        note = ' 새 원문 판단 필요' if entry.get('state') in JUDGE_STATES else ''
         lines.append(f"::warning title={title}::{entry.get('program_id')}: {', '.join(entry.get('lost', []))}{note}"
                      + (f" ({entry['since']}부터)" if n > 1 else ''))
     return lines

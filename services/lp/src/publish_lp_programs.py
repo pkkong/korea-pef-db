@@ -571,7 +571,9 @@ def prepare(current, report, gp_profiles=None):
     official_results.apply(data['programs'], official_results.load())
     # A published deadline, amount, result or manager never disappears without a reviewed reason:
     # the program keeps its previous version and is listed as '확인 필요' (lp_fact_guard).
-    # A loss stands only when a new original read in this run gave the new value or its title says the value ends.
+    # A loss stands only when a new original read in this run gave the new value, or its title says the
+    # outcome ends (a cancellation never empties amount or schedule). A new call whose deadline was not
+    # read empties the old deadline and lists it for a judgment.
     source_text = fact_guard.notice_text_index(
         report['notices'], data.get('priority_notices'), data.get('supporting_notices'),
         data.get('institution_notices'), data.get('shared_notices'), data.get('history_notices'))

@@ -89,10 +89,29 @@ class NewOriginals(unittest.TestCase):
             self.assertEqual(kept[0].get(field), program().get(field), field)
         return kept, listed
 
-    # The value ends, and the original's title says so.
-    def test_recruitment_cancelled(self):
+    # The outcome ends, and the original's title says so.
+    def test_recruitment_cancelled_empties_the_outcome_and_keeps_amount_and_schedule(self):
         cancel = notice('기타', 'https://www.kdb.co.kr/cancel', '「KDB 혁신성장」 위탁운용사 모집 취소 공고')
-        self.accepted(program(status='모집 취소', deadline=None, selected_gps=[], events=[CALL, cancel]))
+        new = program(status='모집 취소', deadline=None, commitment_amount_krw=None, commitment_label='',
+                      selected_gps=[], events=[CALL, cancel])
+        kept, listed = run(program(), new)
+        self.assertEqual((kept[0]['status'], kept[0]['selected_gps']), ('모집 취소', []))
+        self.assertEqual(kept[0]['deadline'], program()['deadline'])
+        self.assertEqual((kept[0]['commitment_amount_krw'], kept[0]['commitment_label']),
+                         (30_000_000_000, '300억원 (PE·VC 합계)'))
+        self.assertEqual([(k['group'], k['state']) for k in listed], [('schedule', 'cancel_kept'), ('amount', 'cancel_kept')])
+        self.assertNotIn('판단 필요 1', guard.summary_markdown(listed))
+        self.assertIn('취소 원문, 금액·일정은 직전 값 유지: 2건 (kdb-2026-x)', guard.summary_markdown(listed))
+
+    def test_selection_cancelled_empties_only_the_outcome(self):
+        undo = notice('공지', 'https://www.kdb.co.kr/undo2', '위탁운용사 선정 취소 안내')
+        new = program(selected_gps=[], status='선정 취소', deadline=None, commitment_amount_krw=None,
+                      events=[CALL, RESULT, undo])
+        kept, listed = run(program(), new)
+        self.assertEqual(kept[0]['selected_gps'], [])
+        self.assertEqual((kept[0]['deadline'], kept[0]['commitment_amount_krw']),
+                         (program()['deadline'], 30_000_000_000))
+        self.assertEqual({k['state'] for k in listed}, {'cancel_kept'})
 
     def test_failed_call(self):
         failed = notice('공지', 'https://www.kdb.co.kr/fail', '위탁운용사 선정 유찰 안내')
@@ -114,17 +133,60 @@ class NewOriginals(unittest.TestCase):
                         '【선정결과】(재공고)「성장사다리펀드2」 2026년(3차년도) 위탁운용사 선정 결과')
         self.accepted(program(selected_gps=[{**GPS[0], 'source_url': result['url']}], events=[CALL, RESULT, result]))
 
-    def test_re_announcement_whose_new_schedule_was_read(self):
+    def test_re_announcement_whose_new_deadline_was_read(self):
         # Real: 12/29 kgrowth collection, 성장사다리펀드2 (3차년도) re-announcement.
         again = notice('모집 공고', 'https://api.pe-vc-lp.com/kgrowth/kgrowth_1134.pdf',
                        '【선정공고】(재공고)「성장사다리펀드2」 2026년(3차년도) 위탁운용사 선정계획 공고')
-        stages = [{'date': '2027-01-03', 'stage': 'announcement', 'source_url': again['url']}, STAGES[2]]
+        stages = [{'date': '2027-01-03', 'stage': 'announcement', 'source_url': again['url']},
+                  {'date': '2027-01-20', 'stage': 'deadline', 'source_url': again['url']}, STAGES[2]]
         self.accepted(program(deadline=None, events=[CALL, RESULT, again], schedule_stages=stages))
 
     def test_values_citing_the_new_original_stand_even_with_a_plain_title(self):
         roster = notice('공지', 'https://www.kdb.co.kr/notice10', '공지사항')
         self.accepted(program(selected_gps=[{'name': '새운용', 'source_url': roster['url']}],
                               events=[CALL, RESULT, roster]))
+
+
+class NewCallWithoutDeadline(unittest.TestCase):
+    """A new recruitment notice whose deadline was not read: the old deadline is not shown as the
+    new call's deadline. It is emptied and listed for a judgment."""
+
+    def emptied(self, new, texts=None):
+        kept, listed = run(program(), new, texts)
+        self.assertIsNone(kept[0]['deadline'])
+        self.assertEqual([(k['group'], k['state']) for k in listed], [('schedule', 'emptied')])
+        self.assertTrue(listed[0]['reason'].startswith('판단 필요'))
+        text = guard.summary_markdown(listed)
+        self.assertTrue(text.startswith('### LP 판단 필요 1건'))
+        self.assertIn('| 옛 마감 비움 |', text)
+        self.assertIn('(옛 마감 비움)', guard.kept_lines(listed, '2027-01-04')[0])
+        return kept, listed
+
+    def test_re_announcement_cited_as_the_announcement_stage(self):
+        # QA 12/31 minor 1: a new call cited as the announcement stage, no deadline read from it.
+        again = notice('공지', 'https://www.kdb.co.kr/again', '위탁운용사 선정계획 공고')
+        stages = [{'date': '2027-01-03', 'stage': 'announcement', 'source_url': again['url']}, STAGES[2]]
+        kept, _ = self.emptied(program(deadline=None, events=[CALL, RESULT, again], schedule_stages=stages))
+        self.assertEqual(kept[0]['schedule_stages'], stages)
+
+    def test_re_announcement_named_in_the_title(self):
+        again = notice('모집 공고', 'https://api.pe-vc-lp.com/kgrowth/kgrowth_1134.pdf',
+                       '【선정공고】(재공고)「성장사다리펀드2」 2026년(3차년도) 위탁운용사 선정계획 공고')
+        self.emptied(program(deadline=None, events=[CALL, RESULT, again]))
+
+    def test_withdrawal_and_re_announcement(self):
+        again = notice('공지', 'https://www.kdb.co.kr/redo', '공고 철회 및 재공고')
+        self.emptied(program(deadline=None, events=[CALL, RESULT, again]))
+
+    def test_added_call(self):
+        more = notice('공지', 'https://www.kdb.co.kr/more', '위탁운용사 추가 모집 안내')
+        self.emptied(program(deadline=None, events=[CALL, RESULT, more]))
+
+    def test_a_deadline_extension_is_not_a_new_call(self):
+        ext = notice('공지', 'https://www.kdb.co.kr/ext2', '제안서 접수 마감 연장 안내')
+        kept, listed = run(program(), program(deadline=None, events=[CALL, RESULT, ext]))
+        self.assertEqual(kept[0]['deadline'], program()['deadline'])
+        self.assertEqual(listed[0]['state'], 'unclear')
 
 
 class WordsOnly(unittest.TestCase):
@@ -136,10 +198,9 @@ class WordsOnly(unittest.TestCase):
         ext = notice('공지', 'https://www.kdb.co.kr/ext', '제안서 접수 마감 연장 안내')
         self.judged(program(deadline=None, events=[CALL, RESULT, ext]), 'schedule')
 
-    def test_re_announcement_without_its_schedule(self):
-        again = notice('모집 공고', 'https://api.pe-vc-lp.com/kgrowth/kgrowth_1134.pdf',
-                       '【선정공고】(재공고)「성장사다리펀드2」 2026년(3차년도) 위탁운용사 선정계획 공고')
-        self.judged(program(deadline=None, events=[CALL, RESULT, again]), 'schedule')
+    def test_a_result_notice_named_redo_does_not_release_the_managers(self):
+        again = notice('공지', 'https://www.kdb.co.kr/r3', '위탁운용사 재공고 결과 안내')
+        self.judged(program(selected_gps=[dict(GPS[0])], events=[CALL, RESULT, again]), 'outcome')
 
     def test_amount_change_notice_without_the_new_amount(self):
         # Real: 12/29 kgrowth collection, idx=1082 「지역활성화 투자 펀드」 2024 plan change.
@@ -181,9 +242,23 @@ class Negations(unittest.TestCase):
         for text, ending in (('모집 취소 공고', True), ('선정 취소 안내', True), ('유찰 안내', True),
                              ('모집 취소하지 않음', False), ('선정 취소 없음', False), ('취소되지 않습니다', False),
                              ('유찰 아님', False), ('마감 변경 없음', False), ('취소 불가', False),
-                             ('일정 연기, 모집은 취소하지 않음 / 2차 모집 취소', True)):
+                             ('일정 연기, 모집은 취소하지 않음 / 2차 모집 취소', True),
+                             # QA 12/31 minor 2: a negation in front of the word.
+                             ('미취소 안내', False), ('위탁운용사 미취소 안내', False), ('비취소 대상', False),
+                             ('선정 미철회', False), ('(미취소)', False), ('미 취소', False),
+                             # A question or a rule is not an ending.
+                             ('선정 취소 여부 검토', False), ('취소 예정', False), ('선정 취소 기준 안내', False),
+                             ('취소 요청 접수', False),
+                             # A word that only ends in 미/비 is not a negation.
+                             ('준비취소', True), ('사업 준비 취소', True), ('모집 무산', True)):
             with self.subTest(text):
                 self.assertEqual(guard.ends(text), ending)
+
+    def test_a_negated_or_uncertain_ending_keeps_the_managers_for_a_judgment(self):
+        for title in ('위탁운용사 미취소 안내', '선정 취소 여부 검토 중'):
+            with self.subTest(title):
+                note = notice('공지', 'https://www.kdb.co.kr/maybe', title)
+                self.judged(program(selected_gps=[dict(GPS[0])], events=[CALL, RESULT, note]), 'outcome')
 
 
 class Unclear(unittest.TestCase):
@@ -216,8 +291,9 @@ class Unclear(unittest.TestCase):
                                           'attachment_texts': {'a': '선정 취소 기준 … 마감 연장 가능'}}])
         kept, listed = run(program(), program(deadline=None, events=[CALL, RESULT, call]),
                            {call['url']: texts(call['url'])})
-        self.assertEqual(listed[0]['state'], 'unclear')
-        self.assertEqual(kept[0]['deadline'], program()['deadline'])
+        # Not read as a cancellation; a new call without a deadline: emptied for a judgment.
+        self.assertEqual(listed[0]['state'], 'emptied')
+        self.assertIsNone(kept[0]['deadline'])
 
     def test_an_old_correction_already_published_does_not_release_a_later_loss(self):
         fix = notice('정정 공고', 'https://www.kdb.co.kr/fix', '정정 공고', '2026-08-25')
@@ -276,7 +352,7 @@ class MorningList(unittest.TestCase):
                  'state': 'no_source', 'since': '2026-12-31'}]
         text = guard.summary_markdown(kept)
         self.assertTrue(text.startswith('### LP 판단 필요 1건'))
-        self.assertIn('| kdb-2026-x | schedule | deadline | 2027-01-04 | 1건 |', text)
+        self.assertIn('| kdb-2026-x | schedule | deadline | 직전 값 유지 | 2027-01-04 | 1건 |', text)
         self.assertIn('원문 없이 직전 값 유지: 1건 (ibk-2026-y)', text)
         self.assertNotIn('https://', text)
         self.assertIn('### LP 판단 필요 0건\n\n없음', guard.summary_markdown([]))
