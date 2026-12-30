@@ -154,7 +154,7 @@ class CollectionWorkflow(unittest.TestCase):
         verify = self.step('Verify published page', self.job('collect'))
         self.assertIn('id: lp_publication_verify', verify)
         self.assertIn('if: ${{ !(' + self.AUTO + ') }}', verify)
-        self.assertIn('STATIC_LP_URL: ${{ vars.STATIC_LP_URL }}', verify)
+        self.assertIn('--stored', verify)
         self.assertNotIn('kpef-lp.vercel.app', verify)
         collect = self.job('collect')
         self.assertLess(collect.index('Store evidence and publish verified pages'), collect.index('Check the stored publication'))
@@ -199,13 +199,19 @@ class CollectionWorkflow(unittest.TestCase):
         self.assertNotIn('STATIC_LP_URL', deploy)
         self.assertIn('check_addresses', self.step('Check the service and the three new addresses', self.deploy))
         self.assertLess(self.deploy.index('check_addresses'), self.deploy.index('pages deploy'))
-        # Address without automatic upload: the collect job checks the new address as before.
-        self.assertIn('STATIC_LP_URL', self.step('Verify published page', self.job('collect')))
+        # Without automatic upload the collect job reads the stored state back from the database,
+        # never the hand-uploaded or 402 public address.
+        verify = self.step('Verify published page', self.job('collect'))
+        self.assertIn('--check /tmp/lp-screen-check.json --stored', verify)
+        self.assertNotIn('STATIC_LP_URL', verify)
 
     def test_source_outages_are_reported_even_when_the_screen_check_fails(self):
         outages = self.step('Report official source outages')
         self.assertIn('if: ${{ !cancelled() }}', outages)
         self.assertLess(self.text.index('Verify published page'), self.text.index('Report official source outages'))
+        self.assertIn('report_lp_source_outages.py', outages)
+        self.assertNotIn('raise SystemExit', outages)
+        self.assertIn('/tmp/lp-source-outages.json', self.step('Keep collection report', self.job('collect')))
 
 
 if __name__ == '__main__':

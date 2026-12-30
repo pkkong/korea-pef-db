@@ -348,14 +348,14 @@ jobs:
         id: lp_publication_data
         run: python3 services/lp/src/verify_lp_publication.py --publication /tmp/kgrowth-publication.json --baseline /tmp/lp-baseline.json --write-check /tmp/lp-screen-check.json
       - name: Verify published page
-        # Without automatic static upload, as before: with STATIC_LP_URL the new address is checked
-        # through /health.json and page content, without it the Vercel headers. With it, the
+        # Without automatic static upload the public address is uploaded by hand and cannot show
+        # this run yet (and the old Vercel address answers 402), so the stored state is read back
+        # from the database instead: run id, program count and id fingerprint, aliases,
+        # withdrawals and every page's expected text. With automatic upload the
         # 'verify-static-lp' job checks the screen after the upload instead.
         id: lp_publication_verify
         if: ${{ !(vars.STATIC_LP_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main') }}
-        env:
-          STATIC_LP_URL: ${{ vars.STATIC_LP_URL }}
-        run: python3 services/lp/src/verify_lp_publication.py --check /tmp/lp-screen-check.json
+        run: python3 services/lp/src/verify_lp_publication.py --check /tmp/lp-screen-check.json --stored
       - name: Record institution counts and separate publication from collection health
         if: always()
         env:
@@ -365,35 +365,12 @@ jobs:
           python3 services/lp/src/build_lp_collection_health.py --growth /tmp/kgrowth-collection.json --priority /tmp/lp-priority-collection.json --institution /tmp/lp-institution-collection.json --shared /tmp/lp-shared-collection.json --publication /tmp/kgrowth-publication.json --publication-verified "$LP_PUBLICATION_VERIFIED" --output /tmp/lp-collection-health.json --markdown /tmp/lp-collection-health.md
           cat /tmp/lp-collection-health.md >> "$GITHUB_STEP_SUMMARY"
       - name: Report official source outages
-        # Runs even when the screen check failed (12/21: the Vercel 402 skipped this step),
-        # so a source that could not be read is reported as such, never as 'no new notice'.
+        # Runs even when the stored-state check failed. Each unread source keeps its previous
+        # programs and is listed as '못 읽음' (warning, job summary, lp-source-outages.json); it
+        # no longer marks the run failed, so a failed run means the publication was not stored
+        # or not read back. Never reported as 'no new notice'.
         if: ${{ !cancelled() }}
-        run: |
-          python3 - <<'PY'
-          import json
-          sources=json.load(open('/tmp/lp-priority-collection.json'))['sources']
-          errors={key:value['error'] for key,value in sources.items() if value.get('error')}
-          if errors:
-              raise SystemExit(f'LP official source collection failed: {errors}')
-          from pathlib import Path
-          path=Path('/tmp/lp-shared-collection.json')
-          if not path.exists():
-              raise SystemExit('Association source evidence artifact is missing; previous archive retained')
-          if not Path('/tmp/lp-kfinco-collection.json').exists():
-              raise SystemExit('K-FINCO original evidence artifact is missing; previous archive retained')
-          institution=Path('/tmp/lp-institution-collection.json')
-          if not institution.exists():
-              raise SystemExit('Direct institution evidence artifact is missing; previous archive retained')
-          direct=json.loads(institution.read_text())
-          direct_errors=[h for h in direct.get('holds', []) if h.get('stage') in ('institution_listing','institution_detail','institution_depth')]
-          if direct_errors:
-              raise SystemExit(f'Institution board discovery failed: {direct_errors}')
-          print(f"Direct institution collection: {len(direct['notices'])} notices; attachment holds: {len(direct.get('holds', []))}")
-          shared=json.loads(path.read_text())
-          errors=[h for h in shared.get('holds', []) if h.get('stage') in ('listing','detail','original_board') or (h.get('stage') in ('growth_search','kfinco_original') and h.get('phase') in ('listing','detail'))]
-          if errors:
-              raise SystemExit(f'Official board listing/detail collection failed: {errors}')
-          PY
+        run: python3 services/lp/src/report_lp_source_outages.py --priority /tmp/lp-priority-collection.json --shared /tmp/lp-shared-collection.json --kfinco /tmp/lp-kfinco-collection.json --institution /tmp/lp-institution-collection.json --output /tmp/lp-source-outages.json --summary "$GITHUB_STEP_SUMMARY"
       - name: Keep collection report
         if: always()
         uses: actions/upload-artifact@v4
@@ -412,6 +389,7 @@ jobs:
             /tmp/lp-discovery-audit.md
             /tmp/lp-collection-health.json
             /tmp/lp-collection-health.md
+            /tmp/lp-source-outages.json
           if-no-files-found: ignore
           retention-days: 30
       - name: Keep the LP state evidence copy for the next run
