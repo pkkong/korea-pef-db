@@ -859,6 +859,27 @@ def publish_prepared(report, data, pages, revision, institution, wrap_json=None,
     return run_id
 
 
+PRIORITY_SOURCES = ('ktcu', 'koreapost', 'kexim')
+
+
+def read_side_collection(path, label, key):
+    """A side collection file, or None when it is missing or not a JSON object with `key`.
+
+    One broken file keeps that source's previous data (as a missing file always did) instead of
+    stopping the whole save (12/31 review). The growth collection itself stays required.
+    """
+    if not path.exists():
+        return None
+    try:
+        value = json.loads(path.read_text())
+    except (ValueError, UnicodeDecodeError):
+        value = None
+    if not isinstance(value, dict) or not isinstance(value.get(key), (list, dict)):
+        print(f'::warning title=LP {label} 수집 파일 깨짐::{path.name}: 이전 자료 유지', file=sys.stderr)
+        return None
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--export-baseline', type=Path)
@@ -913,15 +934,16 @@ def main():
         parser.error('A collection or pinned historical candidate is required')
     report = json.loads(args.collection.read_text())
     if args.priority_collection:
-        priority_report = json.loads(args.priority_collection.read_text())
-        report['priority_sources'] = priority_report['sources']
+        priority_report = read_side_collection(args.priority_collection, '우선 기관', 'sources')
+        report['priority_sources'] = (priority_report['sources'] if priority_report is not None else
+            {source: {'notices': [], 'holds': [{'stage': 'listing', 'error': '우선 기관 수집 파일 없음 또는 깨짐; 이전 자료 유지'}]}
+             for source in PRIORITY_SOURCES})
     if args.shared_collection:
-        report['shared_collection'] = (json.loads(args.shared_collection.read_text()) if args.shared_collection.exists() else
-                                      {'notices': [], 'holds': [{'stage': 'listing', 'error': '협회 수집 파일 없음; 이전 자료 유지'}]})
+        report['shared_collection'] = read_side_collection(args.shared_collection, '협회', 'notices') or {
+            'notices': [], 'holds': [{'stage': 'listing', 'error': '협회 수집 파일 없음 또는 깨짐; 이전 자료 유지'}]}
     if args.institution_collection:
-        report['institution_collection'] = (json.loads(args.institution_collection.read_text())
-            if args.institution_collection.exists() else {'notices': [], 'holds': [
-                {'stage': 'institution_listing', 'error': '기관 게시판 수집 파일 없음; 이전 자료 유지'}]})
+        report['institution_collection'] = read_side_collection(args.institution_collection, '기관 게시판', 'notices') or {
+            'notices': [], 'holds': [{'stage': 'institution_listing', 'error': '기관 게시판 수집 파일 없음 또는 깨짐; 이전 자료 유지'}]}
     # Late original searches happen after the native collection report.
     report['collection_checked_at'] = report['checked_at']
     report['checked_at'] = datetime.now(timezone.utc).isoformat()
