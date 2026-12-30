@@ -189,6 +189,9 @@ SAVE_JOB = 'collect'
 # The Ubuntu save job runs only when 'collect' got no runner; either one saving counts.
 FALLBACK_SAVE_JOB = 'collect-fallback'
 SAVE_STEPS = ('Check the stored publication', 'Verify published page')
+# The save job's first step; the fallback runs only when this never succeeded (got a runner
+# but was cancelled before it, or got no runner at all).
+STARTED_STEP = 'Mark that the save job started'
 
 
 def save_result(base, rows, due, api):
@@ -207,7 +210,9 @@ def save_result(base, rows, due, api):
     collect = [j for j in jobs['jobs'] if isinstance(j, dict) and j.get('name') == SAVE_JOB]
     fallback = [j for j in jobs['jobs'] if isinstance(j, dict) and j.get('name') == FALLBACK_SAVE_JOB
                 and j.get('conclusion') not in ('skipped', None) and j.get('steps')]
-    if len(fallback) == 1 and len(collect) == 1 and not collect[0].get('steps'):
+    if len(fallback) == 1 and len(collect) == 1 and not any(
+            isinstance(step, dict) and step.get('name') == STARTED_STEP and step.get('conclusion') == 'success'
+            for step in collect[0].get('steps') or []):
         collect = fallback
     if len(collect) != 1 or not isinstance(collect[0].get('steps'), list):
         return {'save': 'not_saved', 'save_run': latest['id'], 'save_detail': 'collect job did not run'}

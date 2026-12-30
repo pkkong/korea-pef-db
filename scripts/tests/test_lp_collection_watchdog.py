@@ -120,6 +120,7 @@ class WatchdogTests(unittest.TestCase):
 
     def collect_job(self, stored='success', confirmed='success'):
         return {'name': 'collect', 'conclusion': 'failure', 'steps': [
+            {'name': 'Mark that the save job started', 'conclusion': 'success'},
             {'name': 'Store evidence and publish verified pages', 'conclusion': 'success'},
             {'name': 'Check the stored publication', 'conclusion': stored},
             {'name': 'Verify published page', 'conclusion': confirmed}]}
@@ -138,6 +139,12 @@ class WatchdogTests(unittest.TestCase):
                    {**self.collect_job(), 'name': 'collect-fallback'}], 'saved'),
                  ([{'name': 'collect', 'conclusion': 'cancelled', 'steps': []},
                    {**self.collect_job(stored='failure'), 'name': 'collect-fallback'}], 'not_saved'),
+                 # 12/31 QA: the macOS job got a runner but was cancelled before its first step
+                 # (only 'Set up job'); the fallback saved, and that counts.
+                 ([{'name': 'collect', 'conclusion': 'cancelled', 'steps': [
+                     {'name': 'Set up job', 'conclusion': 'success'},
+                     {'name': 'Mark that the save job started', 'conclusion': 'cancelled'}]},
+                   {**self.collect_job(), 'name': 'collect-fallback'}], 'saved'),
                  # A fallback never replaces a macOS job that did run.
                  ([self.collect_job(stored='failure'), {**self.collect_job(), 'name': 'collect-fallback'}], 'not_saved')]
         for jobs, expected in cases:
@@ -146,6 +153,12 @@ class WatchdogTests(unittest.TestCase):
                 result = self.invoke(api)
                 self.assertEqual((result['decision'], result['reason'], result['save']), ('skip', 'window_covered', expected))
                 self.assertFalse(any(kw for _, kw in api.calls))  # never starts another run
+
+    def test_started_step_name_matches_the_save_jobs_first_step(self):
+        text=(Path(__file__).resolve().parents[2]/'.github/workflows'/w.WORKFLOW).read_text()
+        save=text[text.index('  collect:\n'):text.index('  collect-fallback:\n')]
+        steps=save[save.index('    steps:\n'):]
+        self.assertTrue(steps.split('- name: ',1)[1].startswith(w.STARTED_STEP+'\n'))
 
     def test_running_window_is_not_judged_yet(self):
         api = FakeAPI(collection=[run(status='in_progress')], jobs=[self.collect_job(stored='failure')])
