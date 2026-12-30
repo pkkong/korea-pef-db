@@ -1,0 +1,21 @@
+{
+  "official_result_reviews": [
+    {
+      "program_id": "kdb-2026-a3119e57d7265946",
+      "institution_id": "kdb",
+      "original_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186557%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+      "result_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+      "notice_number": "186923",
+      "announced_date": "2026-08-20",
+      "evidence": "<「2026 회수시장 지원 세컨더리 펀드(재공고)」 위탁운용사 선정 결과 > 지원분야 선정 운용사명 소형 컴퍼니케이파트너스",
+      "managers": [
+        {
+          "name": "컴퍼니케이파트너스",
+          "league": "소형"
+        }
+      ],
+      "reviewed_at": "2026-12-23",
+      "reviewed_by": "Claude (산업은행 출자사업 게시판 결과 PDF 확인)"
+    }
+  ]
+}

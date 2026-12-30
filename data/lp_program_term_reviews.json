@@ -1,0 +1,75 @@
+{
+  "_note": "출자 개요 숫자를 원문과 대조해 바로잡은 사업. 보이는 숫자는 모두 evidence에 인용돼 있어야 한다(lp_program_term_reviews.py).",
+  "term_reviews": [
+    {
+      "program_id": "sema-2025-e9b39277c860b2fc",
+      "institution_id": "sema",
+      "source_url": "https://www.sema.or.kr/sema/bbs/B0000022/view.do?nttId=126513&menuNo=200017&searchWrd=%ED%8E%80%EB%93%9C&searchCnd=1&optn1=S&pageIndex=1",
+      "evidence": "기본적격요건 · 총 1,200억원 (바이오·헬스케어 분야 200억원 / 크레딧 분야 1,000억원) 최소 결성금액 · 바이오·헬스케어 분야 : 500억원 / 크레딧 분야 : 펀드 당 2,000억원 … 바이오·헬스케어 분야 출자규모 총 200억원 운용사당 약정규모 200억원 선정 운용사수 1개社 … 크레딧(Credit) 분야 출자규모 총 1,000억원 운용사당 약정규모 500억원 선정 운용사수 2개社 (공고 본문 이미지의 글. 2025.04.10 게시)",
+      "reviewed_at": "2026-12-22",
+      "reviewed_by": "Claude",
+      "commitment_label": "총 1,200억원",
+      "commitment_amount_krw": 120000000000,
+      "manager_count_label": "3개사",
+      "fund_target_label": "최소 500억원(바이오·헬스케어) · 펀드당 최소 2,000억원(크레딧)",
+      "segments": [
+        {
+          "name": "바이오·헬스케어",
+          "amount_krw": 20000000000,
+          "manager_count": "1개사",
+          "per_fund_amount_krw": 20000000000
+        },
+        {
+          "name": "크레딧",
+          "amount_krw": 100000000000,
+          "manager_count": "2개사",
+          "per_fund_amount_krw": 50000000000
+        }
+      ]
+    },
+    {
+      "program_id": "kdb-2020-3e5529c3639f2cac",
+      "institution_id": "kdb",
+      "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22163058%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D",
+      "evidence": "블라인드:펀드당 최소결성 1,000억원×2개, 출자비율 60% … (블라인드 펀드) 정책출자 1,200억원(재정 1,000, 산업은행 200)을 마중물로 2,000억원 이상의 펀드 조성 예정",
+      "reviewed_at": "2026-12-22",
+      "reviewed_by": "Claude",
+      "fund_target_label": "펀드당 최소 1,000억원(2개 합계 2,000억원 이상)"
+    },
+    {
+      "program_id": "kdb-2021-0e09e216e5b59266",
+      "institution_id": "kdb",
+      "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=471&str_type=1&tab=1",
+      "evidence": "분야별 출자계획 ➊ 일반 위탁운용금액 1,300 최소결성금액 2,000 ➋ 반도체 800 1,000 … 선정 운용사수 ◦ 2개사 ◦ 1개사 … ◦ 펀드별 1,000억원 최소 결성금액 … 운용사별 배정금액 ◦ 650억원 이내 ◦ 800억원 이내 (붙임 공고문)",
+      "reviewed_at": "2026-12-22",
+      "reviewed_by": "Claude",
+      "fund_target_label": "펀드별 최소 1,000억원"
+    },
+    {
+      "program_id": "moel_iaci-2025-d14e8c856818a863",
+      "institution_id": "moel_iaci",
+      "source_url": "https://www.moel.go.kr/info/astmgmt/employ/imchaeBbsView.do?bbs_seq=20250400085",
+      "evidence": "투자 금액 : 총 2,400억원 (대형 1,200억원(2건), 중형 1,200억원(3건) 선정 예정) … 선정 운용사 수 2개사(각 600억원) 3개사(각 400억원) 제안 펀드 요건 운용 규모 펀드별 결성총액 5,000억원 초과 / 펀드별 결성총액 5,000억원 이하 펀드별 결성총액 1,500억원 이상 (붙임 공고문)",
+      "reviewed_at": "2026-12-22",
+      "reviewed_by": "Claude",
+      "fund_target_label": "대형 5,000억원 초과 · 중형 1,500억원 이상~5,000억원 이하",
+      "commitment_label": "총 2,400억원",
+      "commitment_amount_krw": 240000000000,
+      "manager_count_label": "5개사",
+      "segments": [
+        {
+          "name": "대형",
+          "amount_krw": 120000000000,
+          "manager_count": "2개사",
+          "per_fund_amount_krw": 60000000000
+        },
+        {
+          "name": "중형",
+          "amount_krw": 120000000000,
+          "manager_count": "3개사",
+          "per_fund_amount_krw": 40000000000
+        }
+      ]
+    }
+  ]
+}

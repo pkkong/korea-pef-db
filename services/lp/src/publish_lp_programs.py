@@ -29,6 +29,9 @@ from lp_history_notices import update_catalog as update_history_catalog
 from lp_program_aliases import update_aliases, alias_pages, load_seeds as load_alias_seeds
 import lp_program_withdrawals as withdrawals
 import lp_credit_programs as credit_programs
+import lp_program_term_reviews as term_reviews
+import lp_program_deadline_reviews as deadline_reviews
+import lp_program_official_result_reviews as official_results
 import lp_fact_guard as fact_guard
 from lp_state_storage import CACHE_ENV, last_cache_event, load_cache_cipher, pack_state, read_packed_state, remember_evidence, unpack_state
 
@@ -560,6 +563,12 @@ def prepare(current, report, gp_profiles=None):
     data['programs'], data['program_withdrawals'] = withdrawals.apply(current, data['programs'], withdrawals.load())
     # Reviewed PE credit leagues stay public but are labelled `크레딧` (user decision 2026-12-04).
     credit_programs.apply(data['programs'], credit_programs.load())
+    # Offering figures a reviewer corrected against the original (e.g. 과기공 2025 상반기).
+    term_reviews.apply(data['programs'], term_reviews.load())
+    # Submission deadlines a reviewer read from the original (e.g. 2026 IBK 혁신펀드).
+    deadline_reviews.apply(data['programs'], deadline_reviews.load())
+    # Official result notices a reviewer tied to their call (e.g. 산업은행 세컨더리 소형 재공고).
+    official_results.apply(data['programs'], official_results.load())
     # A published deadline, amount, result or manager never disappears without a reviewed reason:
     # the program keeps its previous version and is listed as '확인 필요' (lp_fact_guard).
     data['programs'], data['kept_previous_facts'] = fact_guard.keep_previous(

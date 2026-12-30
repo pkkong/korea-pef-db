@@ -1,0 +1,22 @@
+{
+  "deadline_reviews": [
+    {
+      "program_id": "ibk-2026-ad0cc4cea10d4090",
+      "institution_id": "ibk",
+      "source_url": "https://www.ibk.co.kr/cyber/noticeDetailCyber.ibk?pageId=IR03010400&srno=317347",
+      "evidence": "(출자 금액) 총 1,500억원 이내 (선정 운용사 수) 4개사 (선정 절차) 제안서 접수 → 서류심사 → 현장실사 → 구술심사 → 최종선정 (제출 일자) 2026.12.28.(월), 10:00 ~ 15:00 까지",
+      "deadline": "2026-12-28T15:00:00+09:00",
+      "reviewed_at": "2026-12-23",
+      "reviewed_by": "Claude (원 공고 본문 확인)"
+    },
+    {
+      "program_id": "ibk-2024-c9b6a442662014b6",
+      "institution_id": "ibk",
+      "source_url": "https://www.ibk.co.kr/cyber/noticeDetailCyber.ibk?pageId=IR03010400&srno=315849",
+      "evidence": "(붙임) 모태펀드(보건계정) 2024년 12월 수시 출자사업 계획 공고.pdf — 접수마감시한 · 2025년 1월 21일(화), 14:00 (온라인방식으로만 접수)",
+      "deadline": "2025-01-21T14:00:00+09:00",
+      "reviewed_at": "2026-12-23",
+      "reviewed_by": "Claude (원 공고 첨부 공고문 PDF 확인)"
+    }
+  ]
+}
