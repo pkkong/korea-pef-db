@@ -1,0 +1,14 @@
+{
+ "kind": "lp_rehearsal_expected_events_v1",
+ "about": "Result events the branch under review is expected to add, written down before the rehearsal. A program listed here passes only when the events the branch adds are exactly these; any other event that neither the stored state nor main has stops the rehearsal. Taken from data/lp_program_official_result_reviews.json of the branch (reviewed official result).",
+ "events": {
+  "kdb-2026-a3119e57d7265946": [
+   {
+    "type": "선정 결과",
+    "date": "2026-08-20",
+    "title": "선정 결과",
+    "url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D"
+   }
+  ]
+ }
+}

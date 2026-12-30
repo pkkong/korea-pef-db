@@ -481,7 +481,7 @@ def rehearse(code_root, inputs, label, baseline_dir):
     raise RehearsalRefused('the publisher finished without reaching the save; nothing to compare')
 
 
-def compare(a, b):
+def compare(a, b, expected_events=None):
     ids = set(a['program_sha256']) | set(b['program_sha256'])
     differ = sorted(i for i in ids if a['program_sha256'].get(i) != b['program_sha256'].get(i))
     pages = set(a['page_sha256']) | set(b['page_sha256'])
@@ -499,7 +499,7 @@ def compare(a, b):
         'kept_previous': [a['kept_previous'], b['kept_previous']],
         'holds': {'a': a['holds'], 'b': b['holds']} if a['holds'] != b['holds'] else 'same',
         'db_account': [a.get('db_account'), b.get('db_account')],
-        **_details(a, b, differ),
+        **_details(a, b, differ, expected_events),
         'data_keys': {'only_in_a': sorted(set(a['data_keys']) - set(b['data_keys'])),
                       'only_in_b': sorted(set(b['data_keys']) - set(a['data_keys']))},
     }
@@ -510,7 +510,37 @@ def _lost_in(fields, stored, field):
     return fields.get(field, _sha(None)) in EMPTY
 
 
-def _details(a, b, differ):
+EXPECTED_EVENTS_KIND = 'lp_rehearsal_expected_events_v1'
+
+
+def load_expected_events(path):
+    """{program id: set of event fingerprints} a branch is expected to add, written down before the run."""
+    data = json.loads(Path(path).read_text(encoding='utf-8'))
+    if data.get('kind') != EXPECTED_EVENTS_KIND or not isinstance(data.get('events'), dict):
+        raise RehearsalRefused('unexpected expected-events file')
+    return {str(pid): {_sha(e) for e in events} for pid, events in data['events'].items()}
+
+
+def invented_events(a, b, expected=None):
+    """Events the branch has that neither the stored state nor main has, per program. A program in
+    `expected` passes only when those events are exactly its expected events (less any already there)."""
+    expected = expected or {}
+    found, refused = {}, {}
+    stored_all = b.get('stored_event_sha256', {})
+    for pid, events in b.get('event_sha256', {}).items():
+        known = set(stored_all.get(pid, [])) | set(a.get('event_sha256', {}).get(pid, []))
+        new = set(events) - known
+        want = expected.get(pid, set()) - known
+        if new or want:
+            found[pid] = len(new)
+            if new != want:
+                refused[pid] = {'new': len(new), 'expected': len(want), 'matching': len(new & want)}
+    for pid in set(expected) - set(b.get('event_sha256', {})):
+        refused[pid] = {'new': 0, 'expected': len(expected[pid]), 'matching': 0}
+    return found, refused
+
+
+def _details(a, b, differ, expected_events=None):
     af, bf = a.get('program_fields', {}), b.get('program_fields', {})
     stored = b.get('stored_fields', {})
     field_diffs, time_only = {}, []
@@ -547,7 +577,8 @@ def _details(a, b, differ):
                     # state lacks (a new result, a replacement) must be in the branch too, or the kept
                     # old event would hide the news.
                     checks.append((bool(stored_events - main_events),
-                                   stored_events <= branch_events and (main_events - stored_events) <= branch_events))
+                                   stored_events <= branch_events and (main_events - stored_events) <= branch_events
+                                   and branch_events <= stored_events | main_events))
                 else:
                     checks.append((_lost_in(main_fields, was, f), new_fields.get(f) == was.get(f)))
         kept.append({'program_id': pid, 'group': item.get('group'), 'state': item.get('state'), 'fields': fields,
@@ -555,7 +586,9 @@ def _details(a, b, differ):
                      'branch_kept_stored': all(c[1] for c in checks) if checks else False,
                      'valid': bool(checks) and all(c[0] and c[1] for c in checks)})
     b_stored = b.get('against_stored') or {}
+    invented, refused_events = invented_events(a, b, expected_events)
     verdict = {
+        'no_invented_event': not refused_events,
         'same_baseline': a.get('baseline') is not None and a.get('baseline') == b.get('baseline'),
         'nothing_only_in_main': not (set(a['program_sha256']) - set(b['program_sha256'])),
         'nothing_removed_by_branch': not b_stored.get('removed'),
@@ -568,6 +601,7 @@ def _details(a, b, differ):
     return {'program_field_diffs': field_diffs, 'checked_at_only': sorted(time_only),
             'pages_unrelated': unrelated, 'data_keys_differ': keys_differ,
             'data_keys_unexpected': [k for k in keys_differ if k not in EXPECTED_DATA_CHANGES],
+            'invented_events': invented, 'invented_events_refused': refused_events,
             'kept_check': kept, 'judge': [a.get('judge', 0), b.get('judge', 0)],
             'notices_in_collection': [a.get('notices_in_collection'), b.get('notices_in_collection')],
             'baseline': a.get('baseline'), 'verdict': verdict, 'passed': all(verdict.values())}
@@ -585,7 +619,9 @@ def markdown(diff, a, b):
              f"- pages that differ without a differing program on them: {len(diff.get('pages_unrelated', []))}",
              f"- data keys that differ: {', '.join(diff.get('data_keys_differ', [])) or 'none'}",
              f"- 판단 필요: {diff.get('judge', [0, 0])[0]} / {diff.get('judge', [0, 0])[1]}",
-             f"- notices in the collection: {diff.get('notices_in_collection')}"]
+             f"- notices in the collection: {diff.get('notices_in_collection')}",
+             f"- events only the branch has: {sum(diff.get('invented_events', {}).values())} in "
+             f"{len(diff.get('invented_events', {}))} programs, refused {len(diff.get('invented_events_refused', {}))}"]
     base = diff.get('baseline') or {}
     lines.append(f"- stored state: run {base.get('run_id')}, {base.get('programs')} programs, "
                  f"programs {str(base.get('programs_sha256'))[:12]}, clock {base.get('clock')}")
@@ -628,6 +664,7 @@ def main(argv=None):
     cmp.add_argument('--output', type=Path, required=True)
     cmp.add_argument('--markdown', type=Path)
     cmp.add_argument('--input-card', type=Path)
+    cmp.add_argument('--expected-events', type=Path, help='events the branch is expected to add (written before the run)')
     args = parser.parse_args(argv)
     try:
         return _run(args)
@@ -658,7 +695,10 @@ def _run(args):
         print(json.dumps({'label': summary['label'], 'programs': summary['programs'], 'pages': summary['pages']}))
         return 0
     a, b = json.loads(args.a.read_text()), json.loads(args.b.read_text())
-    diff = compare(a, b)
+    expected = load_expected_events(args.expected_events) if args.expected_events else None
+    diff = compare(a, b, expected)
+    if args.expected_events:
+        diff['expected_events_sha256'] = hashlib.sha256(args.expected_events.read_bytes()).hexdigest()
     if args.input_card:
         diff['input'] = json.loads(args.input_card.read_text())
     args.output.write_text(json.dumps(diff, ensure_ascii=False, indent=1, sort_keys=True))

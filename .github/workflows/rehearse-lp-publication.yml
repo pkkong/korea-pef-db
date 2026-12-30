@@ -131,7 +131,8 @@ jobs:
         run: |
           python3 tool/services/lp/tools/rehearse_lp_publication.py compare "$RUNNER_TEMP/rehearsal-main.json" "$RUNNER_TEMP/rehearsal-ref.json" \
             --output "$RUNNER_TEMP/rehearsal-diff.json" --markdown "$RUNNER_TEMP/rehearsal-diff.md" \
-            --input-card "$RUNNER_TEMP/rehearsal-input.json" || status=$?
+            --input-card "$RUNNER_TEMP/rehearsal-input.json" \
+            --expected-events tool/services/lp/tools/rehearsal_expected_events.json || status=$?
           cat "$RUNNER_TEMP/rehearsal-diff.md" >> "$GITHUB_STEP_SUMMARY"
           exit "${status:-0}"
       - name: Remove the downloaded collection files

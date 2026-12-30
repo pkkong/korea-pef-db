@@ -311,6 +311,54 @@ class Rehearsal(unittest.TestCase):
                 self.assertEqual(check['valid'], valid)
                 self.assertEqual(rehearsal.compare(main, branch)['verdict']['every_kept_fact_was_lost_by_main'], valid)
 
+    def test_an_event_neither_stored_nor_in_main_stops_unless_written_down_exactly(self):
+        old = {'type': '모집 공고', 'date': '2026-07-01', 'url': 'https://x/0'}
+        made = {'type': '선정 결과', 'date': '2026-08-20', 'title': '선정 결과', 'url': 'https://x/9'}
+        stored = {'programs': [{'id': 'p', 'events': [old]}, {'id': 'q', 'events': [old]}]}
+        main = rehearsal.summarize(stored, {}, {'notices': []}, stored, 'main')
+        def branch(p_events, q_events=(old,)):
+            return rehearsal.summarize({'programs': [{'id': 'p', 'events': p_events}, {'id': 'q', 'events': list(q_events)}]},
+                                       {}, {'notices': []}, stored, 'new')
+        expected = {'p': {rehearsal._sha(made)}}
+        cases = ((branch([old]), None, True),                                   # nothing added
+                 (branch([old, made]), None, False),                            # an event nobody had: stop
+                 (branch([old, made]), expected, True),                         # exactly the expected event
+                 (branch([old, dict(made, date='2026-08-21')]), expected, False),  # not letter for letter
+                 (branch([old]), expected, False),                              # the expected event is missing
+                 (branch([old, made], [old, made]), expected, False))           # the same event on another program
+        for i, (b, exp, ok) in enumerate(cases):
+            with self.subTest(case=i):
+                diff = rehearsal.compare(main, b, exp)
+                self.assertEqual(diff['verdict']['no_invented_event'], ok, diff['invented_events_refused'])
+                self.assertNotIn('2026-08-2', json.dumps(diff, ensure_ascii=False))
+
+    def test_a_kept_result_with_an_event_nobody_had_is_not_valid(self):
+        old = {'type': '선정 결과', 'date': '2026-08-20', 'url': 'https://x/1'}
+        made = {'type': '선정 결과', 'date': '2026-12-01', 'url': 'https://x/3'}
+        stored = {'programs': [{'id': 'p', 'events': [old]}]}
+        kept = [{'program_id': 'p', 'group': 'outcome', 'lost': ['result_events'], 'state': 'no_source', 'since': 'd'}]
+        main = rehearsal.summarize({'programs': [{'id': 'p', 'events': []}]}, {}, {'notices': []}, stored, 'main')
+        branch = rehearsal.summarize({'programs': [{'id': 'p', 'events': [old, made]}], 'kept_previous_facts': kept},
+                                     {}, {'notices': []}, stored, 'new')
+        self.assertFalse(rehearsal.compare(main, branch)['kept_check'][0]['valid'])
+
+    def test_the_expected_events_file_is_read_and_the_workflow_passes_it(self):
+        path = ROOT / 'services/lp/tools/rehearsal_expected_events.json'
+        events = rehearsal.load_expected_events(path)
+        self.assertEqual(list(events), ['kdb-2026-a3119e57d7265946'])
+        self.assertIn('--expected-events tool/services/lp/tools/rehearsal_expected_events.json',
+                      (ROOT / '.github/workflows/rehearse-lp-publication.yml').read_text())
+        review = ROOT / 'data/lp_program_official_result_reviews.json'
+        if review.exists():  # on the branch that carries the reviewed result: the same event, letter for letter
+            row = json.loads(review.read_text())['official_result_reviews'][0]
+            self.assertEqual(events[row['program_id']], {rehearsal._sha({'type': '선정 결과', 'date': row['announced_date'],
+                                                                        'title': '선정 결과', 'url': row['result_url']})})
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / 'e.json'
+            bad.write_text(json.dumps({'kind': 'other', 'events': {}}))
+            with self.assertRaises(rehearsal.RehearsalRefused):
+                rehearsal.load_expected_events(bad)
+
     def test_checked_at_only_is_counted_apart(self):
         a = rehearsal.summarize({'programs': [{'id': 'x', 'checked_at': '1'}]}, {}, {'notices': []}, label='main')
         b = rehearsal.summarize({'programs': [{'id': 'x', 'checked_at': '2'}]}, {}, {'notices': []}, label='new')
