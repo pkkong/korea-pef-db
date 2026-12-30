@@ -10,7 +10,28 @@ from services.lp.src import collect_lp_institution_boards as boards
 URL='https://www.kfcc.co.kr/mgNotice/mgNoticeList.do?schType=subject&schValue=test&pageNo=1'
 
 
+class RelaySwitchedOff(unittest.TestCase):
+    def test_kfcc_kfinco_and_sema_are_unread_without_any_request(self):
+        self.assertEqual(relay.RELAY_OFF, frozenset({'KFCC', 'KFINCO', 'SEMA'}))
+        with patch.object(relay, 'build_opener') as opener:
+            calls = (lambda: relay.fetch_kfcc('https://www.kfcc.co.kr/mgNotice/mgNoticeList.do', None, 't'),
+                     lambda: relay._fetch('https://www.kfinco.co.kr/pr/notice', None, 't', 'KFINCO'),
+                     lambda: relay._fetch('https://www.sema.or.kr/x', None, 't', 'SEMA'))
+            for call in calls:
+                with self.assertRaises(relay.RelayOff) as caught:
+                    call()
+                self.assertIn('못 읽음', str(caught.exception))
+            opener.assert_not_called()
+
+
 class RegionalTransportTests(unittest.TestCase):
+    # The dormant relay code stays tested with the switch lifted, so a reviewed decision
+    # can turn a source back on without surprises.
+    def setUp(self):
+        switch = patch.object(relay, 'RELAY_OFF', frozenset())
+        switch.start()
+        self.addCleanup(switch.stop)
+
     def response(self, raw=b'<html>official</html>'):
         response=Mock()
         response.__enter__=Mock(return_value=response);response.__exit__=Mock(return_value=False)

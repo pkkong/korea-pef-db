@@ -41,7 +41,19 @@ def fetch_kfcc(url, referer, token):
         official_url(referer)
     return _fetch(url, referer, token, 'KFCC')
 
+# Off (12/31): reading these sources through the Seoul relay after they blocked or refused the
+# runner's own address is a way around that block. They stay '못 읽음' and keep their previous
+# programs; the code stays so a reviewed decision can turn a source back on. No request leaves.
+RELAY_OFF = frozenset({'KFCC', 'KFINCO', 'SEMA'})
+
+
+class RelayOff(ValueError):
+    """The relay is switched off for this source: unread, previous data kept."""
+
+
 def _fetch(url, referer, token, institution):
+    if institution in RELAY_OFF:
+        raise RelayOff(f'{institution} 지역 중계 꺼짐: 못 읽음, 직전 자료 유지')
     if not isinstance(token, str) or not token or len(token) > 512:
         raise ValueError('regional transport token unavailable')
     payload = {'url': url}
