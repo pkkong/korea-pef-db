@@ -326,6 +326,8 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
           LP_REPORT_RELEASE_TOKEN: ${{ github.token }}
+          # A sealed copy of the state this save replaces must be verified first (manual restore).
+          LP_STATE_SNAPSHOT: required
         run: |
           set -o pipefail
           python3 services/lp/src/lp_publication_runner.py \
@@ -523,6 +525,8 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
           LP_REPORT_RELEASE_TOKEN: ${{ github.token }}
+          # A sealed copy of the state this save replaces must be verified first (manual restore).
+          LP_STATE_SNAPSHOT: required
         run: |
           set -o pipefail
           python3 services/lp/src/lp_publication_runner.py \

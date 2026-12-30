@@ -14,7 +14,7 @@ import subprocess
 REPOSITORY = 'pkkong/korea-pef-db'
 WORKFLOW = 'collect-kgrowth-programs.yml'
 ACTIVE = ('queued', 'in_progress', 'waiting', 'pending', 'requested')
-SOURCE_WORKFLOWS = frozenset((WORKFLOW, 'recover-lp-publication.yml',
+SOURCE_WORKFLOWS = frozenset((WORKFLOW, 'recover-lp-publication.yml', 'restore-lp-state.yml',
     'audit-lp-official-inventory.yml',
     'diagnose-lp-board-http.yml',
     'deploy-lp-source-worker.yml',

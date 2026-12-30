@@ -1,0 +1,59 @@
+name: Restore LP stored state
+
+# Manual only. Run 'show' first (read only) to see the stored state's fingerprint and the
+# sealed copies; then 'restore' with the copy, that fingerprint and the confirmation word.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: show (read only) or restore
+        type: choice
+        options: [show, restore]
+        default: show
+      copy:
+        description: Copy to put back (state-<run>-<sha16>.bin), for restore
+        required: false
+        type: string
+      expect_fingerprint:
+        description: Fingerprint of the state stored now, from a show run, for restore
+        required: false
+        type: string
+      confirm:
+        description: Type restore-lp-state to restore
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  # The same group as the daily collection, history import and recovery: never at once.
+  group: lp-program-collection
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install database driver and cipher
+        run: python3 -m pip install --quiet 'psycopg[binary]==3.2.10' 'cryptography==44.0.0'
+      - name: Show the stored state and the sealed copies
+        if: inputs.mode == 'show'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL || secrets.SUPABASE_DB_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 services/lp/tools/restore_lp_state.py --show
+      - name: Restore one sealed copy
+        if: inputs.mode == 'restore'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COPY: ${{ inputs.copy }}
+          EXPECT: ${{ inputs.expect_fingerprint }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: python3 services/lp/tools/restore_lp_state.py --restore "$COPY" --expect-fingerprint "$EXPECT" --confirm "$CONFIRM"
