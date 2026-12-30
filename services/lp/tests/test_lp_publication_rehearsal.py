@@ -164,6 +164,32 @@ class RealPublisherShape(unittest.TestCase):
         self.assertIn('data, pages = prepare(current, report', source)
 
 
+class WriteFunctions(unittest.TestCase):
+    def test_every_writing_function_of_the_real_publisher_fails_in_a_rehearsal(self):
+        sys.path.insert(0, str(ROOT / 'services/lp/src'))
+        import importlib
+        publisher = importlib.import_module('publish_lp_programs')
+        saved = {name: getattr(publisher, name) for name in rehearsal.WRITE_FUNCTIONS}
+        try:
+            rehearsal.block_writes(publisher)
+            for name in rehearsal.WRITE_FUNCTIONS:
+                with self.subTest(name), self.assertRaisesRegex(rehearsal.RehearsalRefused, name):
+                    getattr(publisher, name)(None, None, None, None, None)
+        finally:
+            for name, function in saved.items():
+                setattr(publisher, name, function)
+
+    def test_the_list_names_every_function_that_writes_or_uploads(self):
+        source = (ROOT / 'services/lp/src/publish_lp_programs.py').read_text()
+        import re
+        writers = set()
+        for match in re.finditer(r'^def (\w+)\(', source, re.M):
+            body = source[match.end():].split('\ndef ', 1)[0]
+            if re.search(r'INSERT INTO|UPDATE lp_|DELETE FROM|\.upload\(|release_store', body):
+                writers.add(match.group(1))
+        self.assertLessEqual(writers, set(rehearsal.WRITE_FUNCTIONS) | {'main', 'publish_prepared'}, writers)
+
+
 class Workflow(unittest.TestCase):
     def test_manual_read_only_and_kept_for_one_day(self):
         text = (ROOT / '.github/workflows/rehearse-lp-publication.yml').read_text()

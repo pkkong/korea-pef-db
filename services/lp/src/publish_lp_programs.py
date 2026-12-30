@@ -821,52 +821,29 @@ def prepare_historical_addition(payload, expected_run, checked_at):
 
 
 SNAPSHOT_ENV = 'LP_STATE_SNAPSHOT'
+COPY_LOCAL_ENV = 'LP_STATE_COPY_LOCAL'
 
 
-def snapshot_before_save(revision, *, store=None, key_loader=None, read_row=None):
-    """Seal and verify a copy of the stored state before it is replaced (lp_state_snapshot).
+def check_state_copy(conn):
+    """With LP_STATE_SNAPSHOT=required (the daily collection), write only over the stored run
+    a confirmed sealed copy was taken of (lp_state_snapshot, 'seal' and 'confirm' steps).
 
-    With LP_STATE_SNAPSHOT=required (the daily collection) a missing or failed copy stops the
-    save, so the previous state stays and the copy can always be put back. Elsewhere a copy is
-    taken when release credentials are present and skipped otherwise. Returns the copy's
-    description, or None. The state read is the same revision the publication was prepared on.
+    Runs inside the write transaction, after the publisher's lock: a save that slipped in
+    between the copy and this save, or a missing or unconfirmed copy, keeps the existing
+    publication. Elsewhere (manual recovery, history import) it does nothing.
     """
-    import lp_state_snapshot as snap
-    started = time.monotonic()
-    required = os.environ.get(SNAPSHOT_ENV, '') == 'required'
-    repository, token = os.environ.get('GITHUB_REPOSITORY', ''), os.environ.get('LP_REPORT_RELEASE_TOKEN', '')
-    if store is None and not (repository and token):
-        if required:
-            raise RuntimeError('State copy before save unavailable; keep existing publication')
-        publication_phase('state_snapshot_unavailable', started)
+    if os.environ.get(SNAPSHOT_ENV, '') != 'required':
         return None
     try:
-        import lp_report_offload as off
-        if read_row is None:
-            with connect() as conn:
-                conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
-                conn.execute("SET LOCAL statement_timeout='120s'")
-                if publication_revision(conn) != revision:
-                    raise RuntimeError('LP publication or review changed during source validation; keep existing publication')
-                row = snap.SqlStateTable(conn, read_packed_state).read()
-        else:
-            row = read_row()
-        if row is None:
-            publication_phase('state_snapshot_first_publication', started)
-            return None
-        store = store or off.ReleaseStore(repository, token, release_tag=snap.RELEASE_TAG,
-                                          release_name=snap.RELEASE_NAME, release_body=snap.RELEASE_BODY)
-        copy = snap.take(row, store, (key_loader or _offload_key)())
-    except RuntimeError:
-        raise
-    except Exception as error:  # noqa: BLE001 - sanitized; never a key or storage reply
-        publication_phase('state_snapshot_failed', started, error=type(error).__name__)
-        if required:
-            raise RuntimeError('State copy before save failed; keep existing publication') from None
-        return None
-    publication_phase('state_snapshot', started, asset=copy['asset_name'], blob_bytes=copy['blob_bytes'],
-                      replaced_run=copy['run_id'], pruned=len(copy['pruned']))
-    return copy
+        local = json.loads(Path(os.environ.get(COPY_LOCAL_ENV, '')).read_text())
+    except (OSError, ValueError):
+        local = {}
+    if not local.get('confirmed') or not local.get('run_id'):
+        raise RuntimeError('No confirmed state copy before save; keep existing publication')
+    row = conn.execute('SELECT run_id FROM lp_program_private.program_state WHERE id=1').fetchone()
+    if row is None or row[0] != local['run_id']:
+        raise RuntimeError('Stored state changed after its copy was taken; keep existing publication')
+    return local['state_fingerprint']
 
 
 def publish_prepared(report, data, pages, revision, institution, wrap_json=None, *, source_only=False):
@@ -886,8 +863,6 @@ def publish_prepared(report, data, pages, revision, institution, wrap_json=None,
     if stub is None:
         stub = archive_collection_report(report, report_json, run_id)
     stored = offload_document_evidence(report, {} if source_only else data, run_id)
-    # A sealed copy of the state this save replaces, verified before the save (manual restore).
-    snapshot_before_save(revision)
     with connect() as conn:
         # READ COMMITTED sees changes made while this lock was waiting.
         conn.execute('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
@@ -899,6 +874,9 @@ def publish_prepared(report, data, pages, revision, institution, wrap_json=None,
         publication_phase('publication_lock', started)
         if publication_revision(conn) != revision:
             raise RuntimeError('LP publication or review changed during source validation; keep existing publication')
+        copied = check_state_copy(conn)
+        if copied:
+            publication_phase('state_copy_matches', time.monotonic(), state=copied[:16])
         started = time.monotonic()
         if stub is not None:
             store_report_locator(conn, stub, run_id, institution)

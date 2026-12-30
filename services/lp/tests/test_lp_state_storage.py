@@ -279,7 +279,8 @@ class EvidenceCacheWorkflowContract(unittest.TestCase):
     """Each state-reading job restores the sealed copy first, gives the cache
     path only to its reading steps, has the cipher and saves only new copies."""
     ROOT = Path(__file__).resolve().parents[3] / '.github' / 'workflows'
-    JOBS = {'collect-kgrowth-programs.yml': 2, 'verify-lp-history-import.yml': 1,
+    JOBS = {'collect-kgrowth-programs.yml': 3,  # load baseline, seal the pre-save copy, save
+            'verify-lp-history-import.yml': 1,
             'publish-lp-history-import.yml': 1}
 
     def test_restore_env_cipher_and_conditional_save(self):

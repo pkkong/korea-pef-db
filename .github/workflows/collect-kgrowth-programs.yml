@@ -316,6 +316,26 @@ jobs:
           if [ -f /tmp/lp-shared-collection.json ]; then
             python3 services/lp/src/discover_growth_originals.py --input /tmp/lp-shared-collection.json --native-input /tmp/kgrowth-collection.json --output /tmp/lp-shared-collection.json
           fi
+      - name: Seal the stored state before saving
+        # Read only. The sealed copy and its card (program count and fingerprints only) go to a
+        # 14-day artifact; the run id it is of stays on the runner for the save to check.
+        env:
+          LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
+        run: python3 services/lp/tools/lp_state_copy.py seal --out /tmp/lp-state-copy --local /tmp/lp-state-copy.local.json
+      - name: Keep the sealed copy for 14 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: lp-state-copy
+          path: /tmp/lp-state-copy/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Read the kept copy back
+        uses: actions/download-artifact@v4
+        with:
+          name: lp-state-copy
+          path: /tmp/lp-state-copy-back
+      - name: Confirm the kept copy before saving
+        run: python3 services/lp/tools/lp_state_copy.py confirm --made /tmp/lp-state-copy --back /tmp/lp-state-copy-back --local /tmp/lp-state-copy.local.json
       - name: Store evidence and publish verified pages
         # Storage keys only for the full private report archive in this step.
         # The release token is the sealed-asset fallback; both failing keeps the
@@ -326,8 +346,9 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
           LP_REPORT_RELEASE_TOKEN: ${{ github.token }}
-          # A sealed copy of the state this save replaces must be verified first (manual restore).
+          # Writes only over the stored run a confirmed sealed copy was taken of (manual restore).
           LP_STATE_SNAPSHOT: required
+          LP_STATE_COPY_LOCAL: /tmp/lp-state-copy.local.json
         run: |
           set -o pipefail
           python3 services/lp/src/lp_publication_runner.py \
@@ -399,6 +420,10 @@ jobs:
             /tmp/lp-source-outages.json
           if-no-files-found: ignore
           retention-days: 30
+      - name: Stop unnoticed days without a save
+        # Saves stop when no copy can be kept; more than two weekdays without a change is an error.
+        if: always()
+        run: python3 services/lp/tools/lp_state_copy.py age --max-business-days 2
       - name: Keep the LP state evidence copy for the next run
         if: always() && hashFiles('.lp-state-evidence.updated') != ''
         uses: actions/cache/save@v4
@@ -515,6 +540,26 @@ jobs:
           if [ -f /tmp/lp-shared-collection.json ]; then
             python3 services/lp/src/discover_growth_originals.py --input /tmp/lp-shared-collection.json --native-input /tmp/kgrowth-collection.json --output /tmp/lp-shared-collection.json
           fi
+      - name: Seal the stored state before saving
+        # Read only. The sealed copy and its card (program count and fingerprints only) go to a
+        # 14-day artifact; the run id it is of stays on the runner for the save to check.
+        env:
+          LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
+        run: python3 services/lp/tools/lp_state_copy.py seal --out /tmp/lp-state-copy --local /tmp/lp-state-copy.local.json
+      - name: Keep the sealed copy for 14 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: lp-state-copy
+          path: /tmp/lp-state-copy/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Read the kept copy back
+        uses: actions/download-artifact@v4
+        with:
+          name: lp-state-copy
+          path: /tmp/lp-state-copy-back
+      - name: Confirm the kept copy before saving
+        run: python3 services/lp/tools/lp_state_copy.py confirm --made /tmp/lp-state-copy --back /tmp/lp-state-copy-back --local /tmp/lp-state-copy.local.json
       - name: Store evidence and publish verified pages
         # Storage keys only for the full private report archive in this step.
         # The release token is the sealed-asset fallback; both failing keeps the
@@ -525,8 +570,9 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
           LP_REPORT_RELEASE_TOKEN: ${{ github.token }}
-          # A sealed copy of the state this save replaces must be verified first (manual restore).
+          # Writes only over the stored run a confirmed sealed copy was taken of (manual restore).
           LP_STATE_SNAPSHOT: required
+          LP_STATE_COPY_LOCAL: /tmp/lp-state-copy.local.json
         run: |
           set -o pipefail
           python3 services/lp/src/lp_publication_runner.py \
@@ -598,6 +644,10 @@ jobs:
             /tmp/lp-source-outages.json
           if-no-files-found: ignore
           retention-days: 30
+      - name: Stop unnoticed days without a save
+        # Saves stop when no copy can be kept; more than two weekdays without a change is an error.
+        if: always()
+        run: python3 services/lp/tools/lp_state_copy.py age --max-business-days 2
       - name: Keep the LP state evidence copy for the next run
         if: always() && hashFiles('.lp-state-evidence.updated') != ''
         uses: actions/cache/save@v4

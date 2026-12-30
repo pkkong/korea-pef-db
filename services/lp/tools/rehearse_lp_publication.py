@@ -152,6 +152,22 @@ def summarize(data, pages, report, baseline=None, label=''):
     }
 
 
+# Every publisher function that writes to the database or uploads: each raises in a rehearsal,
+# so a path that skips publish_prepared still cannot save (the connection guard is the other wall).
+WRITE_FUNCTIONS = ('publish_prepared', 'store_documents', 'store_collection_report', 'offload_collection_report',
+                   'offload_document_evidence', 'store_report_locator', 'store_public_state', 'check_state_copy')
+
+
+def block_writes(publisher):
+    def refuse(name):
+        def blocked(*args, **kwargs):
+            raise RehearsalRefused(f'{name} writes; a rehearsal saves nothing')
+        return blocked
+    for name in WRITE_FUNCTIONS:
+        if hasattr(publisher, name):
+            setattr(publisher, name, refuse(name))
+
+
 def rehearse(code_root, inputs, label):
     src = Path(code_root).resolve() / 'services/lp/src'
     sys.path.insert(0, str(src))
@@ -168,6 +184,7 @@ def rehearse(code_root, inputs, label):
     def stop_before_save(report, data, pages, revision, institution, *args, **kwargs):
         raise Captured(data, pages, report)
 
+    block_writes(publisher)
     publisher.prepare = prepare
     publisher.publish_prepared = stop_before_save
     argv = ['publish_lp_programs.py']

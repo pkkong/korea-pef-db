@@ -1,150 +1,149 @@
 """Sealed copy of the stored LP state taken just before each save, and the manual restore.
 
-Before a collection replaces ``lp_program_private.program_state`` (one row, no history),
-the row it replaces (data with its evidence payload, pages, run id, updated time) is
-sealed with the existing offload key (AES-256-GCM, ``lp_report_offload.seal``) and put
-on the ``lp-state-snapshots`` release of the public repository. The copy is downloaded
-again and opened before the save goes on; without a verified copy the daily collection
-does not save (the previous stored state stays). Only the newest ``KEEP`` copies stay:
-older assets of this one release are deleted, nothing else.
+``lp_program_private.program_state`` is one row with no history, so a wrong save could
+not be undone. Before the daily collection saves, a separate step reads that row (data
+with its evidence payload, pages, run id) read-only, seals it with the existing offload
+key (AES-256-GCM over gzip, the key stays in the private LP database) and writes two files:
 
-``restore`` puts one copy back. It runs only by hand: the operator gives the copy's
-asset name, the fingerprint of the state now stored (``fingerprint``; shown by the
-restore tool's read-only mode) and a confirmation word. Under the publisher's lock it
-checks that fingerprint, replaces the row in one transaction, reads it back and
-compares it with the copy.
+* ``state.sealed``: the sealed copy, unreadable without the key;
+* ``state.json``: its card: the number of programs and fingerprints only (state, sealed
+  file, key id). The repository is public, so nothing else is written in clear text.
 
-The database work goes through a small table object (``read`` / ``replace``) so the
-whole path is proven against an in-memory table in the tests; the real one is SQL.
+The workflow uploads both as the ``lp-state-copy`` artifact (kept 14 days, GitHub removes
+it afterwards: no deletion code), downloads it again and compares it before the save step
+runs. The run id the copy was taken of is kept only on the runner; the save refuses to
+write unless the stored run is still that one.
+
+The restore runs by hand in two runs: ``preview`` shows what would change (counts and
+fingerprints) and gives a token; ``restore`` needs that token, the stored state's
+fingerprint, the copy and a confirmation word, seals the state it replaces first, then
+under the publisher's lock checks the fingerprint, replaces the row in one transaction,
+reads it back and compares it with the copy. Any mismatch raises before the commit.
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
+import io
 import json
+import os
 import re
+from pathlib import Path
 
-try:
-    from . import lp_report_offload as off
-except ImportError:  # the publisher runs with services/lp/src as its import root
-    import lp_report_offload as off
-
-KIND = 'lp_state_snapshot_v1'
-RELEASE_TAG = 'lp-state-snapshots'
-RELEASE_NAME = 'LP stored state snapshots (encrypted)'
-RELEASE_BODY = ('Encrypted copies of the LP stored state, each taken just before a save replaced it '
-                '(AES-256-GCM). Not readable without the key held in the private LP database. '
-                'The newest seven are kept for a manual restore.')
-KEEP = 7
+KIND = 'lp_state_copy_v1'
+MAGIC = b'LPSC1\n'
+SEALED, CARD = 'state.sealed', 'state.json'
 CONFIRM = 'restore-lp-state'
 PUBLISHER_LOCK = 728160921
-_ASSET = re.compile(r'state-([A-Za-z0-9_-]{1,100})-([0-9a-f]{16})\.(bin|json)')
+MAX_RAW_BYTES = 512 * 1024 * 1024
+_CARD_FIELDS = {'kind', 'programs', 'state_fingerprint', 'sealed_sha256', 'key_id'}
+_HEX64 = re.compile('[0-9a-f]{64}')
 
 
 class SnapshotError(ValueError):
-    """Sanitized failure: no key, storage reply or state content in the message."""
+    """Sanitized failure: no key, state content or database value in the message."""
+
+
+def _sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _canonical(value):
+    try:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'),
+                          allow_nan=False).encode('utf-8')
+    except (TypeError, ValueError):
+        raise SnapshotError('state is not canonical JSON') from None
 
 
 def fingerprint(data, pages, run_id):
     """Fingerprint of a stored state: the same value from the table and from a copy."""
-    try:
-        raw = off.canonical({'data': data, 'pages': pages, 'run_id': run_id})
-    except off.OffloadError:
-        raise SnapshotError('state is not canonical JSON') from None
-    return hashlib.sha256(raw).hexdigest()
+    return _sha(_canonical({'data': data, 'pages': pages, 'run_id': run_id}))
 
 
-def _name(run_id):
-    if not isinstance(run_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', run_id):
-        raise SnapshotError('invalid stored run id')
-    return f'state-{run_id}'
+def key_id(key):
+    if not isinstance(key, bytes) or len(key) != 32:
+        raise SnapshotError('copy key must be 32 bytes')
+    return _sha(b'lp-report-offload-key:' + key)[:16]
 
 
-def _document(row):
+def _aad(state_fingerprint):
+    return f'lp-state-copy:v1:{state_fingerprint}'.encode()
+
+
+def _programs(data):
+    programs = data.get('programs') if isinstance(data, dict) else None
+    return len(programs) if isinstance(programs, list) else 0
+
+
+def seal(row, key):
+    """(sealed bytes, card) for one stored row (data, pages, run_id, updated_at)."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     data, pages, run_id, updated_at = row
-    return {'kind': KIND, 'run_id': run_id, 'updated_at': str(updated_at), 'data': data, 'pages': pages,
-            'fingerprint': fingerprint(data, pages, run_id)}
+    document = {'kind': KIND, 'run_id': run_id, 'updated_at': str(updated_at), 'data': data, 'pages': pages}
+    state = fingerprint(data, pages, run_id)
+    nonce = os.urandom(12)
+    sealed = MAGIC + nonce + AESGCM(key).encrypt(nonce, gzip.compress(_canonical(document), 9, mtime=0), _aad(state))
+    card = {'kind': KIND, 'programs': _programs(data), 'state_fingerprint': state,
+            'sealed_sha256': _sha(sealed), 'key_id': key_id(key)}
+    return sealed, card
 
 
-def take(row, store, key, keep=KEEP):
-    """Seal ``row`` (data, pages, run_id, updated_at), upload, read back and open it.
-
-    Returns the copy's description; raises SnapshotError when any step fails."""
-    document = _document(row)
-    name = _name(document['run_id'])
+def open_sealed(sealed, card, key):
+    """The copy's document, after checking the card, the key, the seal and the fingerprint."""
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    if not isinstance(card, dict) or set(card) != _CARD_FIELDS or card['kind'] != KIND:
+        raise SnapshotError('copy card is not an LP state copy')
+    if not isinstance(sealed, bytes) or _sha(sealed) != card['sealed_sha256'] or not sealed.startswith(MAGIC):
+        raise SnapshotError('sealed copy differs from its card')
+    if key_id(key) != card['key_id']:
+        raise SnapshotError('copy was sealed with another key')
+    nonce, body = sealed[len(MAGIC):len(MAGIC) + 12], sealed[len(MAGIC) + 12:]
     try:
-        blob, descriptor = off.seal(name, document, key)
-        release = store.ensure_release()
-        asset_id = store.upload(release['id'], descriptor['asset_name'], blob)
-        # The description (sizes, checksums, key id; nothing secret) opens the copy later.
-        store.upload(release['id'], descriptor['asset_name'][:-len('.bin')] + '.json',
-                     json.dumps(descriptor, sort_keys=True).encode())
-        back = store.download(asset_id, len(blob))
-        if off.open_blob(name, back, descriptor, key)['fingerprint'] != document['fingerprint']:
-            raise SnapshotError('state copy differs after reading it back')
-    except off.OffloadError as error:
-        raise SnapshotError(f'state copy failed: {error}') from None
-    removed = prune(store, release['id'], keep)
-    return {'asset_name': descriptor['asset_name'], 'asset_id': asset_id, 'blob_bytes': descriptor['blob_bytes'],
-            'raw_bytes': descriptor['raw_bytes'], 'run_id': document['run_id'], 'updated_at': document['updated_at'],
-            'fingerprint': document['fingerprint'], 'pruned': removed}
+        compressed = AESGCM(key).decrypt(nonce, body, _aad(card['state_fingerprint']))
+        with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as handle:
+            raw = handle.read(MAX_RAW_BYTES + 1)
+    except (InvalidTag, OSError, EOFError):
+        raise SnapshotError('sealed copy could not be opened') from None
+    if len(raw) > MAX_RAW_BYTES:
+        raise SnapshotError('copy exceeds size limit')
+    document = json.loads(raw)
+    if (not isinstance(document, dict) or document.get('kind') != KIND
+            or fingerprint(document['data'], document['pages'], document['run_id']) != card['state_fingerprint']):
+        raise SnapshotError('copy content does not match its fingerprint')
+    return document
 
 
-def list_copies(store, release_id):
-    """Copies on the snapshot release, newest first: [{'id','name','run_id','created_at','size'}]."""
-    copies, page = [], 1
-    while page <= 10:
-        assets = store._json('GET', f'/repos/{store.repository}/releases/{release_id}/assets?per_page=100&page={page}')
-        if not isinstance(assets, list):
-            raise SnapshotError('unexpected asset listing')
-        for asset in assets:
-            match = _ASSET.fullmatch(str(asset.get('name') or '')) if isinstance(asset, dict) else None
-            if match and type(asset.get('id')) is int:
-                copies.append({'id': asset['id'], 'name': asset['name'], 'run_id': match.group(1),
-                               'created_at': str(asset.get('created_at') or ''), 'size': asset.get('size')})
-        if len(assets) < 100:
-            break
-        page += 1
-    return sorted(copies, key=lambda c: (c['created_at'], c['id']), reverse=True)
+def write_copy(folder, sealed, card):
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / SEALED).write_bytes(sealed)
+    (folder / CARD).write_text(json.dumps(card, sort_keys=True) + '\n')
 
 
-def prune(store, release_id, keep=KEEP):
-    """Delete the copies older than the newest ``keep`` on this release only."""
-    if store.release_tag != RELEASE_TAG or type(keep) is not int or keep < 2:
-        raise SnapshotError('prune applies only to the snapshot release, keeping at least two')
-    removed = []
-    copies = list_copies(store, release_id)
-    for copy in [c for c in copies if c['name'].endswith('.bin')][keep:]:
-        stem = copy['name'][:-len('.bin')]
-        for asset in [c for c in copies if c['name'] in (stem + '.bin', stem + '.json')]:
-            status, _, _ = store._call('DELETE', f'{off.API}/repos/{store.repository}/releases/assets/{asset["id"]}')
-            if status != 204:
-                raise SnapshotError(f'old copy could not be removed (HTTP {status})')
-        removed.append(copy['name'])
-    return removed
-
-
-def open_copy(store, asset_name, key):
-    """Download and open one copy by name; returns the snapshot document."""
-    match = _ASSET.fullmatch(asset_name or '')
-    if not match or match.group(3) != 'bin':
-        raise SnapshotError('not a state copy name')
-    release = store.ensure_release()
-    asset = store.find_asset(release['id'], asset_name)
-    described = store.find_asset(release['id'], asset_name[:-len('.bin')] + '.json')
-    if not asset or not described or type(asset.get('size')) is not int or type(described.get('size')) is not int:
-        raise SnapshotError('state copy or its description not found')
+def read_copy(folder):
+    folder = Path(folder)
     try:
-        descriptor = json.loads(store.download(described['id'], described['size']))
-        if not isinstance(descriptor, dict) or descriptor.get('asset_name') != asset_name:
-            raise SnapshotError('state copy description does not match its name')
-        name = f'state-{match.group(1)}'
-        copy = off.open_blob(name, store.download(asset['id'], asset['size']), descriptor, key)
-    except (off.OffloadError, ValueError, KeyError) as error:
-        raise SnapshotError(f'state copy could not be opened: {type(error).__name__}') from None
-    if (not isinstance(copy, dict) or copy.get('kind') != KIND or copy.get('run_id') != match.group(1)
-            or fingerprint(copy['data'], copy['pages'], copy['run_id']) != copy.get('fingerprint')):
-        raise SnapshotError('state copy content does not match its name or fingerprint')
-    return copy
+        return (folder / SEALED).read_bytes(), json.loads((folder / CARD).read_text())
+    except (OSError, ValueError):
+        raise SnapshotError('copy files missing or unreadable') from None
+
+
+def same_copy(first, second):
+    """True when two copy folders (made, and downloaded back) hold the same sealed bytes and card."""
+    (a, card_a), (b, card_b) = read_copy(first), read_copy(second)
+    return a == b and card_a == card_b and _sha(a) == card_a.get('sealed_sha256')
+
+
+def take(row, key, folder):
+    """Seal ``row`` into ``folder`` and open it again; returns (card, run id the copy is of)."""
+    sealed, card = seal(row, key)
+    write_copy(folder, sealed, card)
+    again, card_again = read_copy(folder)
+    if open_sealed(again, card_again, key)['run_id'] != row[2]:
+        raise SnapshotError('copy differs after reading it back')
+    return card, row[2]
 
 
 class SqlStateTable:
@@ -161,9 +160,8 @@ class SqlStateTable:
         return self._read(self.conn, ('pages', 'run_id', 'updated_at'), verify_stored=True)
 
     def replace(self, data, pages, run_id, expected_run_id):
-        import json as _json
-        data_json = _json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
-        pages_json = _json.dumps(pages, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+        data_json = json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+        pages_json = json.dumps(pages, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
         self.conn.execute('CREATE TEMP TABLE lp_state_restore_parts '
                           '(part smallint,seq integer,payload text NOT NULL,PRIMARY KEY(part,seq)) ON COMMIT DROP')
         for field, payload in enumerate((data_json, pages_json)):
@@ -187,29 +185,61 @@ class SqlStateTable:
 
 
 def current(table):
-    """Read-only view for the operator: run id, updated time and fingerprint of the stored state."""
+    """The stored state's fingerprint and program count (and its run id, kept off the logs)."""
     row = table.read()
     if row is None:
         raise SnapshotError('no stored state')
-    data, pages, run_id, updated_at = row
-    return {'run_id': run_id, 'updated_at': str(updated_at), 'fingerprint': fingerprint(data, pages, run_id)}
+    data, pages, run_id, _ = row
+    return {'fingerprint': fingerprint(data, pages, run_id), 'programs': _programs(data), 'run_id': run_id}
 
 
-def restore(table, copy, *, expect_fingerprint, confirm):
-    """Replace the stored state with ``copy`` (an opened snapshot document) in the caller's
-    transaction: lock, check the current fingerprint, replace, read back, compare."""
+def preview_token(current_fingerprint, copy_fingerprint):
+    return _sha(f'lp-state-restore-preview:{current_fingerprint}:{copy_fingerprint}'.encode())[:16]
+
+
+def _sha_by_id(data):
+    return {p.get('id'): _sha(_canonical(p)) for p in (data or {}).get('programs', []) if isinstance(p, dict)}
+
+
+def preview(table, copy):
+    """What a restore would change, as counts and fingerprints only, and the token restore needs."""
+    row = table.read()
+    if row is None:
+        raise SnapshotError('no stored state')
+    data, pages, run_id, _ = row
+    now_fp, target = fingerprint(data, pages, run_id), fingerprint(copy['data'], copy['pages'], copy['run_id'])
+    before, after = _sha_by_id(data), _sha_by_id(copy['data'])
+    pages, after_pages = pages or {}, copy['pages'] or {}
+    return {'stored_fingerprint': now_fp, 'copy_fingerprint': target,
+            'programs_now': len(before), 'programs_after': len(after),
+            'programs_added': len(set(after) - set(before)), 'programs_removed': len(set(before) - set(after)),
+            'programs_changed': sum(1 for i in set(before) & set(after) if before[i] != after[i]),
+            'pages_now': len(pages), 'pages_after': len(after_pages),
+            'pages_changed': sum(1 for p in set(pages) | set(after_pages) if pages.get(p) != after_pages.get(p)),
+            'token': preview_token(now_fp, target)}
+
+
+def restore(table, copy, *, expect_fingerprint, token, confirm, pre_restore_run=None):
+    """Replace the stored state with ``copy`` in the caller's transaction: lock, check the
+    fingerprint, the preview token and the pre-restore copy, replace, read back, compare."""
     if confirm != CONFIRM:
         raise SnapshotError(f'confirmation word must be {CONFIRM}')
-    if not isinstance(expect_fingerprint, str) or not re.fullmatch('[0-9a-f]{64}', expect_fingerprint):
+    if not isinstance(expect_fingerprint, str) or not _HEX64.fullmatch(expect_fingerprint):
         raise SnapshotError('expected fingerprint of the stored state is required')
     table.lock()
     before = current(table)
+    target = fingerprint(copy['data'], copy['pages'], copy['run_id'])
     if before['fingerprint'] != expect_fingerprint:
         raise SnapshotError('stored state is not the one named; nothing replaced')
-    if before['fingerprint'] == copy['fingerprint']:
+    if token != preview_token(before['fingerprint'], target):
+        raise SnapshotError('no preview of this copy over this stored state; run preview first')
+    if pre_restore_run is not None and pre_restore_run != before['run_id']:
+        raise SnapshotError('the state sealed before this restore is not the stored one; nothing replaced')
+    if before['fingerprint'] == target:
         raise SnapshotError('stored state already equals this copy; nothing replaced')
     table.replace(copy['data'], copy['pages'], copy['run_id'], before['run_id'])
     after = current(table)
-    if after['fingerprint'] != copy['fingerprint']:
+    if after['fingerprint'] != target:
         raise SnapshotError('read-back differs from the copy; the transaction must not commit')
-    return {'replaced': before, 'restored': after}
+    return {'replaced': {k: before[k] for k in ('fingerprint', 'programs')},
+            'restored': {k: after[k] for k in ('fingerprint', 'programs')}}
