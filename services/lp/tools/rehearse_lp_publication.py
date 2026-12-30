@@ -5,7 +5,13 @@
         its own main() on the collection files in --inputs and stops at the save: the save
         function is replaced by one that only captures what would have been stored. Every
         database connection opened anywhere in the process goes through a guard that
-        allows only reads, each inside a READ ONLY transaction.
+        allows only reads, each inside a READ ONLY transaction: SELECT and SHOW with the
+        functions in ALLOWED_FUNCTIONS, SET TRANSACTION (isolation level, READ ONLY) and SET
+        LOCAL of the timeouts in ALLOWED_SETTINGS. Anything else is refused, including SET of
+        transaction_read_only and set_config(). The database address comes only from
+        LP_SUPABASE_DB_URL; without it the run stops (it never falls back to another address).
+        Before the publisher runs, a read-only query records in the summary whether that
+        account could write (superuser, row security bypass, tables it may change).
 
     rehearse_lp_publication.py compare A.json B.json --output DIFF.json --markdown DIFF.md
 
@@ -33,7 +39,23 @@ INPUT_FILES = {
 }
 _ALLOWED = re.compile(r'\s*(SELECT|SHOW|SET\s+LOCAL|SET\s+TRANSACTION)\b', re.I)
 _WRITE_WORDS = re.compile(r'\b(INSERT|UPDATE|DELETE|MERGE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|COPY|VACUUM|'
-                          r'CALL|DO|LOCK|COMMENT|REFRESH|REINDEX|CLUSTER|nextval|setval|pg_notify|lo_\w+|dblink\w*)\b', re.I)
+                          r'CALL|DO|LOCK|COMMENT|REFRESH|REINDEX|CLUSTER|INTO|nextval|setval|pg_notify|lo_\w+|dblink\w*)\b', re.I)
+# The timeouts the publisher sets; any other SET LOCAL (transaction_read_only, role, ...) is refused.
+ALLOWED_SETTINGS = ('statement_timeout', 'lock_timeout', 'idle_in_transaction_session_timeout')
+_SET_LOCAL = re.compile(r'\s*SET\s+LOCAL\s+(\w+)\s*(?:=|\bTO\b)\s*(?:\'\'|\d+)\s*;?\s*', re.I)
+_SET_TRANSACTION = re.compile(r'\s*SET\s+TRANSACTION(?:\s+ISOLATION\s+LEVEL\s+(?:READ\s+COMMITTED|REPEATABLE\s+READ|SERIALIZABLE))?'
+                              r'(\s+READ\s+ONLY)?\s*;?\s*', re.I)
+_SHOW = re.compile(r'\s*SHOW\s+\w+\s*;?\s*', re.I)
+# The functions the publisher's reads use, plus has_table_privilege for the account check.
+# Any other call (set_config, pg_advisory_lock, pg_terminate_backend, ...) is refused.
+ALLOWED_FUNCTIONS = frozenset((
+    'btrim', 'coalesce', 'count', 'decode', 'encode', 'has_table_privilege', 'jsonb_agg', 'jsonb_array_elements',
+    'jsonb_build_object', 'jsonb_typeof', 'md5', 'now', 'octet_length', 'sha256', 'string_agg', 'strpos',
+    'substring', 'sum', 'to_jsonb', 'to_regclass', 'unnest'))
+_NOT_CALLS = frozenset(('in', 'any', 'all', 'some', 'exists', 'values', 'over', 'filter', 'and', 'or', 'not', 'on',
+                        'from', 'where', 'select', 'join', 'using', 'when', 'then', 'else', 'is', 'as', 'with',
+                        'array', 'row', 'distinct', 'by', 'lateral'))
+_CALL = re.compile(r'(?<![\w.$"])((?:"?[A-Za-z_][\w$]*"?\s*\.\s*)?"?[A-Za-z_][\w$]*"?)\s*\(')
 
 
 class RehearsalRefused(RuntimeError):
@@ -48,6 +70,54 @@ class Captured(Exception):
 
 def _strip_literals(sql):
     return re.sub(r"'(?:[^']|'')*'", "''", sql)
+
+
+def _bare(sql):
+    """The statement without string literals and comments; refused if it cannot be read plainly."""
+    bare = _strip_literals(sql)
+    bare = re.sub(r'--[^\n]*', ' ', bare)
+    bare = re.sub(r'/\*.*?\*/', ' ', bare, flags=re.S)
+    if '/*' in bare or '*/' in bare or re.search(r'\$\w*\$', bare):
+        raise RehearsalRefused('rehearsal statements are read plainly: no nested comments or dollar quoting')
+    if ';' in bare.rstrip().rstrip(';'):
+        raise RehearsalRefused('rehearsal sends one statement at a time')
+    return bare
+
+
+def unlisted_functions(bare):
+    found = []
+    for match in _CALL.finditer(bare):
+        if re.search(r'\bAS\s*$', bare[:match.start()], re.I):
+            continue  # a column list of an alias: unnest(...) AS k(u, h)
+        name = re.sub(r'[\s"]', '', match.group(1)).lower()
+        if name in _NOT_CALLS:
+            continue
+        if name.startswith('pg_catalog.'):
+            name = name[len('pg_catalog.'):]
+        if name not in ALLOWED_FUNCTIONS:
+            found.append(name)
+    return found
+
+
+def check_statement(sql):
+    """Refuses what a rehearsal never sends; returns the statement without literals."""
+    bare = _bare(sql)
+    if not _ALLOWED.match(bare) or _WRITE_WORDS.search(bare):
+        raise RehearsalRefused('rehearsal sends reads only')
+    if re.match(r'\s*SET\s+LOCAL\b', bare, re.I):
+        setting = _SET_LOCAL.fullmatch(bare)
+        if not setting or setting.group(1).lower() not in ALLOWED_SETTINGS:
+            raise RehearsalRefused('rehearsal sets only the statement, lock and idle timeouts')
+    elif re.match(r'\s*SET\b', bare, re.I):
+        if not _SET_TRANSACTION.fullmatch(bare):
+            raise RehearsalRefused('rehearsal transactions stay read only')
+    elif re.match(r'\s*SHOW\b', bare, re.I):
+        if not _SHOW.fullmatch(bare):
+            raise RehearsalRefused('rehearsal shows one setting at a time')
+    unlisted = unlisted_functions(bare)
+    if unlisted:
+        raise RehearsalRefused('rehearsal calls only listed functions; refused: ' + ', '.join(sorted(set(unlisted))))
+    return bare
 
 
 class ReadOnlyConnection:
@@ -77,9 +147,7 @@ class ReadOnlyConnection:
 
     def execute(self, sql, params=None, **kwargs):
         text = sql if isinstance(sql, str) else str(sql)
-        bare = _strip_literals(text)
-        if not _ALLOWED.match(bare) or _WRITE_WORDS.search(bare):
-            raise RehearsalRefused('rehearsal sends reads only')
+        bare = check_statement(text)
         if self._fresh:
             self._fresh = False
             if re.match(r'\s*SET\s+TRANSACTION\b', bare, re.I):
@@ -168,11 +236,45 @@ def block_writes(publisher):
             setattr(publisher, name, refuse(name))
 
 
+ACCOUNT_SQL = (
+    "SELECT r.rolsuper, r.rolbypassrls, (SELECT count(*) FROM pg_catalog.pg_class c "
+    "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p') "
+    "AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' "
+    "AND has_table_privilege(c.oid,'INSERT,UPDATE,DELETE,TRUNCATE')) "
+    "FROM pg_catalog.pg_roles r WHERE r.rolname=current_user")
+
+
+def account_power(psycopg_module, url):
+    """Whether the rehearsal account could write, read in a READ ONLY transaction (counts only)."""
+    with psycopg_module.connect(url) as conn:
+        superuser, bypass_rls, tables = conn.execute(ACCOUNT_SQL).fetchone()
+        default_read_only = conn.execute('SHOW default_transaction_read_only').fetchone()[0]
+    power = {'superuser': bool(superuser), 'bypass_rls': bool(bypass_rls), 'tables_it_can_change': int(tables),
+             'default_read_only': str(default_read_only)}
+    power['can_write'] = power['superuser'] or power['tables_it_can_change'] > 0
+    return power
+
+
+def rehearsal_url(environ=None):
+    """The LP read address. A missing one stops the run: there is no fallback to the write account."""
+    environ = os.environ if environ is None else environ
+    url = (environ.get('LP_SUPABASE_DB_URL') or '').strip()
+    if not url:
+        raise RehearsalRefused('LP_SUPABASE_DB_URL is not set; the rehearsal does not use another address')
+    return url
+
+
 def rehearse(code_root, inputs, label):
+    url = rehearsal_url()
+    os.environ['SUPABASE_DB_URL'] = url  # the publisher reads this name; it is set only from the LP address
     src = Path(code_root).resolve() / 'services/lp/src'
     sys.path.insert(0, str(src))
     import psycopg
     guard_psycopg(psycopg)
+    power = account_power(psycopg, url)
+    if power['can_write']:
+        print('::warning::the rehearsal account could write (' + str(power['tables_it_can_change'])
+              + ' tables, superuser ' + str(power['superuser']).lower() + '); the connection guard is the only wall')
     publisher = importlib.import_module('publish_lp_programs')
     seen = {}
     real_prepare = publisher.prepare
@@ -197,7 +299,9 @@ def rehearse(code_root, inputs, label):
     try:
         publisher.main()
     except Captured as captured:
-        return summarize(captured.data, captured.pages, captured.report, seen.get('baseline'), label)
+        summary = summarize(captured.data, captured.pages, captured.report, seen.get('baseline'), label)
+        summary['db_account'] = power
+        return summary
     raise RehearsalRefused('the publisher finished without reaching the save; nothing to compare')
 
 
@@ -218,6 +322,7 @@ def compare(a, b):
         'pages_differ': sorted(p for p in pages if a['page_sha256'].get(p) != b['page_sha256'].get(p)),
         'kept_previous': [a['kept_previous'], b['kept_previous']],
         'holds': {'a': a['holds'], 'b': b['holds']} if a['holds'] != b['holds'] else 'same',
+        'db_account': [a.get('db_account'), b.get('db_account')],
         'data_keys': {'only_in_a': sorted(set(a['data_keys']) - set(b['data_keys'])),
                       'only_in_b': sorted(set(b['data_keys']) - set(a['data_keys']))},
     }
@@ -235,6 +340,12 @@ def markdown(diff, a, b):
         stored = side.get('against_stored') or {}
         lines.append(f"- {side['label']} against the stored state: {len(stored.get('added', []))} added, "
                      f"{len(stored.get('removed', []))} removed, {len(stored.get('changed_fields', {}))} changed")
+        account = side.get('db_account') or {}
+        lines.append(f"- {side['label']} database account: "
+                     + ('**could write**' if account.get('can_write') else 'read only' if account else 'not checked')
+                     + (f" (tables it may change {account.get('tables_it_can_change')}, superuser "
+                        f"{str(account.get('superuser')).lower()}, row security bypass {str(account.get('bypass_rls')).lower()}, "
+                        f"default read only {account.get('default_read_only')})" if account else ''))
     return '\n'.join(lines) + '\n'
 
 

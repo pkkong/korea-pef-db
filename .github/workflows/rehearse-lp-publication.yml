@@ -74,12 +74,12 @@ jobs:
           test -s "$RUNNER_TEMP/inputs/kgrowth-collection.json"
       - name: Rehearse main
         env:
-          SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL || secrets.SUPABASE_DB_URL }}
+          LP_SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL }}
           LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
         run: python3 tool/services/lp/tools/rehearse_lp_publication.py run --code-root main --inputs "$RUNNER_TEMP/inputs" --label main --output "$RUNNER_TEMP/rehearsal-main.json"
       - name: Rehearse the ref
         env:
-          SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL || secrets.SUPABASE_DB_URL }}
+          LP_SUPABASE_DB_URL: ${{ secrets.LP_SUPABASE_DB_URL }}
           LP_STATE_EVIDENCE_CACHE: ${{ github.workspace }}/.lp-state-evidence
         run: python3 tool/services/lp/tools/rehearse_lp_publication.py run --code-root new --inputs "$RUNNER_TEMP/inputs" --label "$REF" --output "$RUNNER_TEMP/rehearsal-ref.json"
       - name: Compare
