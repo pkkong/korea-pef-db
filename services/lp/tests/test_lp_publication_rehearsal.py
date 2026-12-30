@@ -293,18 +293,19 @@ class Rehearsal(unittest.TestCase):
         for content in ('other text', '2026-12-01', 'SECRET-VALUE'):
             self.assertNotIn(content, written)
 
-    def test_a_kept_result_event_is_allowed_only_when_main_lost_a_stored_one(self):
+    def test_a_kept_result_event_is_allowed_only_when_main_lost_a_stored_one_and_added_nothing_the_branch_lacks(self):
         old = {'type': '선정 결과', 'date': '2026-08-20', 'url': 'https://x/1'}
         new = {'type': '선정 결과', 'date': '2026-12-30', 'url': 'https://x/2'}
         stored = {'programs': [{'id': 'p', 'events': [old]}]}
         kept = [{'program_id': 'p', 'group': 'outcome', 'lost': ['result_events'], 'state': 'no_source', 'since': 'd'}]
-        branch = rehearsal.summarize({'programs': [{'id': 'p', 'events': [old]}], 'kept_previous_facts': kept},
-                                     {}, {'notices': []}, stored, 'new')
-        cases = (([], True),          # main lost the stored result: keeping it is right
-                 ([old, new], False),  # main added a newer result and kept the old: the branch blocks news
-                 ([new], True))        # main replaced the stored result: the stored one is lost
-        for events, valid in cases:
-            with self.subTest(events=len(events)):
+        cases = (([], [old], True),            # main lost the stored result: keeping it is right
+                 ([old, new], [old], False),   # main added a newer result; the branch blocks the news
+                 ([new], [old], False),        # main replaced the result; keeping only the old hides the change
+                 ([new], [old, new], True))    # the branch keeps the old result and has the new one too
+        for events, branch_events, valid in cases:
+            with self.subTest(main=len(events), branch=len(branch_events)):
+                branch = rehearsal.summarize({'programs': [{'id': 'p', 'events': branch_events}], 'kept_previous_facts': kept},
+                                             {}, {'notices': []}, stored, 'new')
                 main = rehearsal.summarize({'programs': [{'id': 'p', 'events': events}]}, {}, {'notices': []}, stored, 'main')
                 check = rehearsal.compare(main, branch)['kept_check'][0]
                 self.assertEqual(check['valid'], valid)

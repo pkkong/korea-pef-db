@@ -505,11 +505,8 @@ def compare(a, b):
     }
 
 
-def _lost_in(fields, stored, field, main_events=(), stored_events=()):
-    """Whether main lost a stored value. Events count as lost only when a stored event is missing from
-    main: main adding a new result while keeping the stored ones is news, not a loss."""
-    if field in ('result_events', 'events'):
-        return bool(set(stored_events) - set(main_events))
+def _lost_in(fields, stored, field):
+    """Whether main lost a stored value (events are judged one by one in _details)."""
     return fields.get(field, _sha(None)) in EMPTY
 
 
@@ -540,10 +537,19 @@ def _details(a, b, differ):
             # The branch empties an old deadline on purpose: stored had it, the branch has none.
             checks = [(was.get(f, _sha(None)) not in EMPTY, new_fields.get(f, _sha(None)) in EMPTY) for f in fields]
         else:
-            checks = [(_lost_in(main_fields, was, f, a.get('event_sha256', {}).get(pid, []),
-                                b.get('stored_event_sha256', {}).get(pid, [])),
-                       new_fields.get('events' if f == 'result_events' else f) == was.get('events' if f == 'result_events' else f))
-                      for f in fields]
+            main_events = set(a.get('event_sha256', {}).get(pid, []))
+            stored_events = set(b.get('stored_event_sha256', {}).get(pid, []))
+            branch_events = set(b.get('event_sha256', {}).get(pid, []))
+            checks = []
+            for f in fields:
+                if f in ('result_events', 'events'):
+                    # Allowed only when main dropped a stored event; every event main has that the stored
+                    # state lacks (a new result, a replacement) must be in the branch too, or the kept
+                    # old event would hide the news.
+                    checks.append((bool(stored_events - main_events),
+                                   stored_events <= branch_events and (main_events - stored_events) <= branch_events))
+                else:
+                    checks.append((_lost_in(main_fields, was, f), new_fields.get(f) == was.get(f)))
         kept.append({'program_id': pid, 'group': item.get('group'), 'state': item.get('state'), 'fields': fields,
                      'main_lost': all(c[0] for c in checks) if checks else False,
                      'branch_kept_stored': all(c[1] for c in checks) if checks else False,
