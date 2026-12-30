@@ -41,7 +41,10 @@ class MaintenanceWorkflowTests(unittest.TestCase):
             with self.subTest(filename=filename):
                 self.assertNotIn('archive_lp_collection_reports.py', text)
                 self.assertNotIn('report-maintenance.json', text)
-                self.assertIn('raise SystemExit', text)
+                # Outages stay visible: the daily job lists each unread source ('못 읽음') without
+                # failing the stored publication; the recovery job still stops on them.
+                self.assertIn('report_lp_source_outages.py' if filename == 'collect-kgrowth-programs.yml'
+                              else 'raise SystemExit', text)
                 self.assertIn('if: always()', text)
                 self.assertIn('timeout-minutes: 25', text)
 
