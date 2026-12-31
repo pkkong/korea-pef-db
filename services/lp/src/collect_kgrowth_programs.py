@@ -10,6 +10,7 @@ import copy
 import hashlib
 import json
 import re
+import sys
 import time
 from urllib.error import URLError
 from datetime import datetime, timezone
@@ -387,8 +388,19 @@ def main():
             parser.error('--inventory-only requires --lookback-days')
         result = discover_window(official_fetcher(), days=args.lookback_days, as_of=args.as_of, max_pages=args.listing_pages)
     else:
-        result = collect(json.loads(args.seed.read_text()), baseline, listing_pages=args.listing_pages,
-                         lookback_days=args.lookback_days, as_of=args.as_of)
+        try:
+            result = collect(json.loads(args.seed.read_text()), baseline, listing_pages=args.listing_pages,
+                             lookback_days=args.lookback_days, as_of=args.as_of)
+        except Exception as error:
+            # Growth finance stands alone: a failure report lets the run save the other
+            # institutions while the stored growth data stays with this error. Not '공고 0건'.
+            try:
+                from .lp_collection_failure import report as failure_report, write as write_report
+            except ImportError:
+                from lp_collection_failure import report as failure_report, write as write_report
+            write_report(args.output, failure_report(datetime.now(timezone.utc).isoformat(), error))
+            print(f'::warning title=LP 성장금융 수집 실패::{type(error).__name__}: 이전 자료 유지', file=sys.stderr)
+            return
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_suffix(args.output.suffix + ".tmp")
     temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")

@@ -21,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def _current_artifact(path: Path, checked_at: str, institution: str) -> dict:
     report = json.loads(path.read_text())
+    if report.get("error"):
+        # The collector's own failure report: keep its cause rather than '공고 0건'.
+        raise ValueError(f"{institution} collection failed: {report['error']}")
     collected_at = datetime.fromisoformat(report["checked_at"])
     now = datetime.fromisoformat(checked_at)
     if collected_at.tzinfo is None or now.tzinfo is None or not (-timedelta(minutes=5) <= now - collected_at <= timedelta(hours=2)):

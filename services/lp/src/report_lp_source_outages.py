@@ -21,9 +21,16 @@ def _load(path: Path):
     return json.loads(path.read_text()) if path.exists() else None
 
 
-def outages(priority: Path, shared: Path, kfinco: Path, institution: Path) -> list[dict]:
+def outages(priority: Path, shared: Path, kfinco: Path, institution: Path, growth: Path | None = None) -> list[dict]:
     """[{source, reason}] for every source this run did not read completely."""
     found = []
+    if growth is not None:
+        # Growth finance stands alone since 12/31: its failure report keeps the stored data.
+        growth_report = _load(growth)
+        if growth_report is None:
+            found.append({'source': 'kgrowth', 'reason': '성장금융 수집 파일 없음; 이전 자료 유지'})
+        elif growth_report.get('error'):
+            found.append({'source': 'kgrowth', 'reason': str(growth_report['error'])[:300]})
     report = _load(priority)
     if report is None:
         found.append({'source': 'priority', 'reason': '우체국·교직원공제회·수출입은행 수집 결과 파일 없음'})
@@ -63,8 +70,9 @@ def main() -> None:
     parser.add_argument('--institution', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--summary', type=Path)
+    parser.add_argument('--growth', type=Path)
     args = parser.parse_args()
-    found = outages(args.priority, args.shared, args.kfinco, args.institution)
+    found = outages(args.priority, args.shared, args.kfinco, args.institution, args.growth)
     args.output.write_text(json.dumps({'unread': found}, ensure_ascii=False, indent=1))
     for row in found:
         print(f"::warning title=LP source not read (못 읽음)::{row['source']}: {row['reason']}")
