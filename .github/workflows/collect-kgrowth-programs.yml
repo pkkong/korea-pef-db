@@ -246,13 +246,7 @@ jobs:
     if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 6
-    outputs:
-      # Absent only when no runner was given; the '-retry' job then runs the same steps elsewhere.
-      started: ${{ steps.started.outputs.started }}
     steps:
-      - name: Mark that this job started
-        id: started
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
@@ -276,11 +270,11 @@ jobs:
           path: /tmp/lp-kfinco-collection.json
           if-no-files-found: error
   # GitHub gave no Mac runner to 55 of 280 jobs from 12/4 to 12/30 (none of 40 Ubuntu jobs), and
-  # such a job ends 'cancelled' after 15 minutes without a step. Each of the three jobs below then
+  # such a job ends 'cancelled' after 15 minutes without a step. Each of the two jobs below then
   # runs the same steps once on another kind of runner; a job that did start is never repeated.
-  # KEXIM has none: another Mac kind can read its one scan differently and the save does not compare
-  # the two. We also do not add visits to a site counted as declining them. Unread, it keeps its
-  # stored programs.
+  # KEXIM and K-FINCO have none: both sites count as declining automated visits, so we add none from
+  # another runner. Another Mac kind can also read KEXIM's one scan differently, and the save does not
+  # compare the two. Unread, they keep their stored programs.
   collect-ktcu-retry:
     # Its files need no Mac reader.
     needs: collect-ktcu
@@ -331,37 +325,8 @@ jobs:
           name: koreapost-collection
           path: /tmp/koreapost-collection.json
           if-no-files-found: error
-  collect-kfinco-retry:
-    # Its site leaves out a certificate that only the Mac completes.
-    needs: [collect-shared, collect-kfinco]
-    if: ${{ !cancelled() && needs.collect-kfinco.result == 'cancelled' && needs.collect-kfinco.outputs.started != 'true' }}
-    runs-on: macos-26-intel
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Install readers and native certificate verifier
-        run: python3 -m pip install 'pypdf==6.10.0' 'olefile==0.47' 'truststore==0.10.5'
-      - name: Receive discovered association evidence
-        uses: actions/download-artifact@v4
-        with:
-          name: lp-shared-collection
-          path: /tmp
-      - name: Collect K-FINCO originals with system TLS verification
-        env:
-          LP_SOURCE_WORKER_TOKEN: ${{ secrets.LP_SOURCE_WORKER_TOKEN }}
-        run: python3 services/lp/src/discover_kfinco_originals.py --system-trust --input /tmp/lp-shared-collection.json --output /tmp/lp-kfinco-collection.json
-      - name: Pass original evidence to publisher
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: lp-kfinco-collection
-          path: /tmp/lp-kfinco-collection.json
-          if-no-files-found: error
   collect:
-    needs: [slot, collect-ktcu, collect-koreapost, collect-kexim, collect-shared, collect-kfinco, collect-institution-boards, collect-ktcu-retry, collect-koreapost-retry, collect-kfinco-retry]
+    needs: [slot, collect-ktcu, collect-koreapost, collect-kexim, collect-shared, collect-kfinco, collect-institution-boards, collect-ktcu-retry, collect-koreapost-retry]
     if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     # Reproduce bounded Vision extraction from raw scan bytes during publication.
     runs-on: macos-latest

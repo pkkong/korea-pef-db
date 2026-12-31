@@ -220,8 +220,7 @@ class Workflows(unittest.TestCase):
         steps = lambda body: re.sub(r'\n  #.*', '', body[body.index('    steps:\n'):]).rstrip()
         mark = ("      - name: Mark that this job started\n        id: started\n"
                 "        run: echo \"started=true\" >> \"$GITHUB_OUTPUT\"\n")
-        for name, runner in (('collect-ktcu', 'ubuntu-latest'), ('collect-koreapost', 'ubuntu-latest'),
-                             ('collect-kfinco', 'macos-26-intel')):
+        for name, runner in (('collect-ktcu', 'ubuntu-latest'), ('collect-koreapost', 'ubuntu-latest')):
             with self.subTest(job=name):
                 first, retry = jobs[name], jobs[name + '-retry']
                 self.assertTrue(steps(first).startswith('    steps:\n' + mark))
@@ -230,7 +229,9 @@ class Workflows(unittest.TestCase):
                 self.assertIn(f"if: ${{{{ !cancelled() && needs.{name}.result == 'cancelled' && needs.{name}.outputs.started != 'true' }}}}\n", retry)
                 self.assertIn(name, save_needs)
                 self.assertIn(name + '-retry', save_needs)      # the save waits for whichever ran
-        self.assertNotIn('collect-kexim-retry', jobs)           # its scan could be read differently, unnoticed
+        for name in ('collect-kexim', 'collect-kfinco'):        # sites counted as declining automated visits
+            self.assertNotIn(name + '-retry', jobs)
+            self.assertIn(name, save_needs)
 
     def test_a_failed_institution_still_reaches_the_save_and_the_unread_list(self):
         import re

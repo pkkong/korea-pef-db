@@ -32,6 +32,7 @@ PHASE_COUNTS = {
     'collection_report_archive': {'report_bytes', 'manifest_bytes'},
     'collection_report_archive_fallback': set(),
     'publication_lock': set(),
+    'state_copy_matches': set(),
     'collection_report_parts': {'report_bytes', 'parts'},
     'collection_report_storage': set(),
     'evidence_storage': {'documents'},
@@ -139,6 +140,11 @@ def _phase(line):
             result[key] = count
         if name == 'publication_baseline' and value.get('source') in ('runner_export', 'database'):
             result['source'] = value['source']
+        if name == 'state_copy_matches':
+            # Which confirmed copy this save was allowed to replace: 16 hex digits, nothing else.
+            if not isinstance(value.get('state'), str) or not re.fullmatch('[0-9a-f]{16}', value['state']):
+                return None
+            result['state'] = value['state']
         return result
     except (ValueError, TypeError, UnicodeError):
         return None

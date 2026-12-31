@@ -142,6 +142,13 @@ class PublicationRunnerTests(unittest.TestCase):
         self.assertIsNone(a._phase(b'{"lp_phase":"publication_lock","seconds":NaN}'))
         self.assertIsNone(a._phase(b'{"lp_phase":"evidence_storage","seconds":1,"documents":"SECRET"}'))
 
+    def test_the_confirmed_copy_stays_on_record_as_sixteen_hex_digits(self):
+        line = '{"lp_phase":"state_copy_matches","seconds":0.0,"state":"edcab8e267830206","note":"SECRET"}'
+        self.assertEqual(a._phase(line.encode()),
+                         {'lp_phase': 'state_copy_matches', 'seconds': 0.0, 'state': 'edcab8e267830206'})
+        for state in ('"SECRET"', '"edcab8e26783020"', '"EDCAB8E267830206"', '7', 'null'):
+            self.assertIsNone(a._phase(line.replace('"edcab8e267830206"', state).encode()))
+
     def test_baseline_phase_only_retains_known_sources(self):
         baseline = {'lp_phase': 'publication_baseline', 'seconds': 1}
         for source in ('runner_export', 'database'):
