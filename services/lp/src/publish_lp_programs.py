@@ -421,16 +421,17 @@ def source_index(conn):
 
 
 def growth_failure(report):
-    """Why this run's growth-finance collection cannot be used, or None when it was read.
+    """The recorded failure of this run's growth-finance collection, or None when it was read.
 
-    A failed, empty or program-less collection is that institution's failure, never '공고 0건':
-    the stored growth data stays as it was."""
+    Only a failure the collector recorded (its failure report, or a missing or broken file) keeps the
+    stored growth data and lets the other institutions save. An empty result or no verified
+    program without a recorded reason stops the whole publication, as before."""
     if report.get('error'):
         return str(report['error'])[:300]
     if not report.get('notices'):
-        return '성장금융 공고 0건: 읽은 결과로 보지 않고 이전 자료 유지'
+        raise ValueError('Empty collection cannot replace published data')
     if not report.get('programs'):
-        return '성장금융 검증 사업 0건: 이전 자료 유지'
+        raise ValueError('No verified programs; keep existing publication')
     return None
 
 

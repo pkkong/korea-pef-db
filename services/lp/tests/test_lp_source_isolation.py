@@ -112,8 +112,8 @@ class SourceIsolation(unittest.TestCase):
     def test_growth_failure_keeps_stored_growth_and_saves_the_others(self):
         growth = {g['id']: g for g in self.data['programs'] if g['institution_id'] == 'kgrowth'}
         for name, report in (('error', {'checked_at': CHECKED, 'notices': [], 'error': 'growth listing timed out'}),
-                             ('empty', {'checked_at': CHECKED, 'notices': [], 'programs': []}),
-                             ('no programs', {**self.growth_report, 'programs': []})):
+                             ('missing file', {'checked_at': CHECKED, 'notices': [], 'programs': [],
+                                               'error': '성장금융 수집 파일 없음 또는 깨짐; 이전 자료 유지'})):
             with self.subTest(growth=name):
                 data, _ = prepare(self.data, self.report(growth=report))
                 self.assertEqual(rendered({p['id']: p for p in data['programs'] if p['institution_id'] == 'kgrowth'}),
@@ -123,6 +123,14 @@ class SourceIsolation(unittest.TestCase):
                 self.assertEqual(data['source_status']['kgrowth']['state'], 'kept_previous')
                 for i in PRIORITY:
                     self.assertEqual(self.program(data, i)['title'], self.changed[i]['title'])
+
+    def test_an_empty_growth_result_without_a_recorded_failure_still_stops(self):
+        # '까닭 없는 빈 결과는 지금처럼 멈춥니다', even when the other institutions were read.
+        for name, report in (('empty', {'checked_at': CHECKED, 'notices': [], 'programs': []}),
+                             ('no programs', {**self.growth_report, 'programs': []})):
+            with self.subTest(growth=name):
+                with self.assertRaises(ValueError):
+                    prepare(self.data, self.report(growth=report))
 
     def test_last_read_time_survives_a_failure(self):
         data, _ = prepare(self.data, self.report())
@@ -136,8 +144,8 @@ class SourceIsolation(unittest.TestCase):
         growth = {'checked_at': CHECKED, 'notices': [], 'error': 'growth listing timed out'}
         with self.assertRaises(ValueError):
             prepare(self.data, self.report(growth=growth, failed=PRIORITY))
-        # Empty is never read: an empty growth report with empty priority sources still stops.
-        report = self.report(growth={'checked_at': CHECKED, 'notices': []})
+        # Recorded growth failure and empty priority sources: nothing was read, nothing is saved.
+        report = self.report(growth={'checked_at': CHECKED, 'notices': [], 'error': 'x'})
         for i in PRIORITY:
             report['priority_sources'][i] = {'notices': [], 'holds': []}
         with self.assertRaises(ValueError):
