@@ -35,6 +35,7 @@ jobs:
       actions: read
     outputs:
       run: ${{ steps.slot.outputs.run }}
+      not_saved: ${{ steps.slot.outputs.not_saved }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -45,6 +46,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WATCHDOG_ORIGIN: ${{ inputs.watchdog_origin }}
         run: python3 scripts/lp_collection_watchdog.py --slot
+  slot-not-saved:
+    # Two runs of this slot stored nothing and it is not read a third time: the run must not look like a
+    # success. A job of its own, so the check above still ends well and its answer reaches every job.
+    needs: slot
+    if: ${{ !cancelled() && needs.slot.outputs.not_saved == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Nothing was stored for this slot
+        run: |
+          echo "::error title=Nothing stored for this slot::The earlier two runs are named in the slot check's summary"
+          exit 1
   collect-shared:
     needs: slot
     if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}

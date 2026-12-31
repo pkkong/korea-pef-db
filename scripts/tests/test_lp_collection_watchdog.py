@@ -301,7 +301,8 @@ class StartedByTheExactClock(unittest.TestCase):
 class SlotTests(unittest.TestCase):
     """The collection's own first job: a slot that is stored is not read again."""
     SAVED = [{'name': 'collect', 'conclusion': 'success', 'steps': [
-        {'name': 'Check the stored publication', 'conclusion': 'success'}]}]
+        {'name': 'Check the stored publication', 'conclusion': 'success'},
+        {'name': 'Verify published page', 'conclusion': 'success'}]}]
     LOST = [{'name': 'collect', 'conclusion': 'cancelled', 'steps': []}]
 
     def decide(self, mine, earlier, jobs, event='schedule', origin=''):
@@ -333,22 +334,47 @@ class SlotTests(unittest.TestCase):
         self.assertTrue(self.decide(*args, origin='manual_watchdog')['run'])
         self.assertFalse(self.decide(*args, origin='scheduled_watchdog')['run'])
 
-    def test_a_failed_check_collects_anyway(self):
+    def test_the_four_answers_of_the_slot_check(self):
         import io, tempfile
         from contextlib import redirect_stdout
-        for outcome, text in ((w.WatchdogError('GitHub API failed'), 'run=true'), ({'run': False, 'reason': 'x', 'by': 1}, 'run=false')):
-            with tempfile.NamedTemporaryFile('r') as out, redirect_stdout(io.StringIO()), \
-                    patch.dict('os.environ', {'GITHUB_OUTPUT': out.name, 'GITHUB_RUN_ID': '5'}), \
-                    patch.object(w, 'slot_decision', side_effect=[outcome]):
+        # stored / two failures / one failure / the check itself fails
+        cases = (([self.SAVED], 'false', 'false', 'stored by run 499', '이미 저장된 시간대'),
+                 ([self.LOST, self.LOST], 'false', 'true', 'runs 499, 498 stored nothing', '이 시간대는 저장 없음'),
+                 ([self.LOST], 'true', 'false', 'earlier_run_stored_nothing', ''),
+                 (w.WatchdogError('GitHub API failed'), 'true', 'false', 'collecting anyway', ''))
+        for jobs, go, not_saved, said, summary in cases:
+            earlier = ['2026-12-30T14:05:00Z', '2026-12-30T06:51:00Z'][:len(jobs) if isinstance(jobs, list) else 0]
+            found = jobs if isinstance(jobs, Exception) else self.decide('2026-12-30T16:05:00Z', earlier, jobs)
+            with self.subTest(said=said), tempfile.NamedTemporaryFile('r') as out, tempfile.NamedTemporaryFile('r') as page, \
+                    redirect_stdout(io.StringIO()) as log, patch.object(w, 'slot_decision', side_effect=[found]), \
+                    patch.dict('os.environ', {'GITHUB_OUTPUT': out.name, 'GITHUB_STEP_SUMMARY': page.name, 'GITHUB_RUN_ID': '500'}):
                 self.assertEqual(w.slot_main(), 0)
-                self.assertEqual(out.read().strip(), text)
+                self.assertEqual(out.read(), f'run={go}\nnot_saved={not_saved}\n')
+                self.assertIn(said, log.getvalue())
+                self.assertEqual('Already collected' in log.getvalue(), jobs == [self.SAVED])
+                written = page.read()
+                self.assertTrue(summary in written if summary else not written)
+                for number in ('499', '498') if not_saved == 'true' else ():
+                    self.assertIn(number, written)
+
+    def test_a_save_that_could_not_be_read_back_is_not_called_stored(self):
+        unread = copy.deepcopy(self.SAVED)
+        unread[0]['steps'][1]['conclusion'] = 'failure'
+        self.assertEqual(self.decide('2026-12-30T14:05:00Z', ['2026-12-30T06:51:00Z'], [unread])['reason'], 'earlier_run_stored_nothing')
+
+    def test_a_slot_given_up_ends_the_run_as_a_failure(self):
+        text = (Path(__file__).resolve().parents[2] / '.github/workflows' / w.WORKFLOW).read_text()
+        job = text[text.index('  slot-not-saved:\n'):text.index('  collect-shared:\n')]
+        self.assertIn("if: ${{ !cancelled() && needs.slot.outputs.not_saved == 'true' }}\n", job)
+        self.assertIn('          exit 1\n', job)
+        self.assertIn('      not_saved: ${{ steps.slot.outputs.not_saved }}\n', text)
 
     def test_every_job_waits_for_the_slot_check(self):
         text = (Path(__file__).resolve().parents[2] / '.github/workflows' / w.WORKFLOW).read_text()
         jobs = dict(re.findall(r'^  ([a-z-]+):\n((?:    .*\n|\n|  #.*\n)+)', text[text.index('\njobs:\n'):], re.M))
         self.assertIn('slot', jobs)
         for name, body in jobs.items():
-            if name in ('slot', 'collect-fallback', 'check-public-lp', 'deploy-static-lp', 'verify-static-lp') or name.endswith('-retry'):
+            if name in ('slot', 'slot-not-saved', 'collect-fallback', 'check-public-lp', 'deploy-static-lp', 'verify-static-lp') or name.endswith('-retry'):
                 continue           # these follow a job that waited for the check
             with self.subTest(job=name):
                 self.assertRegex(body, r'needs: (?:slot|\[slot, .+\])\n')
@@ -360,13 +386,16 @@ class OneMorning(unittest.TestCase):
     """A morning played through: the newsletter watchdog ends four times, GitHub's schedule comes when it comes."""
     ENDS = ('00:06', '00:36', '01:06', '01:36')          # 09:06 to 10:36 KST
 
-    def play(self, schedule, saves=True, minutes=40):
+    def play(self, schedule, saves=True, minutes=40, checks=(), everything=False):
         at = lambda clock: dt.datetime.fromisoformat(f'2026-12-30T{clock}:00+00:00')
-        events = sorted([(at(c), 'check') for c in self.ENDS] + [(at(c), 'schedule') for c in schedule])
+        events = sorted([(at(c), 'check') for c in (*self.ENDS, *checks)] + [(at(c), 'schedule') for c in schedule])
         runs, free = [], at('00:00')                     # runs of the collection never overlap: `free` is when the last ends
         def jobs(run):
             done = [{'name': n, 'conclusion': 'success'} for n in w.SAVE_STEPS] if run['collected'] and saves else []
-            return {'total_count': 1, 'jobs': [{'name': 'collect', 'conclusion': 'success', 'steps': done}]}
+            rows = [{'name': 'collect', 'conclusion': 'success' if done else 'skipped', 'steps': done}]
+            if not saves:
+                rows.append({'name': 'slot-not-saved', 'conclusion': 'failure', 'steps': [{'name': 'x', 'conclusion': 'failure'}]})
+            return {'total_count': len(rows), 'jobs': rows}
         def github(now):
             rows = [{**r, 'status': 'completed' if r['ends'] and r['ends'] <= now else 'queued'} for r in reversed(runs)]
             listing = FakeAPI(collection=rows, active=[r for r in rows if r['status'] == 'queued'])
@@ -376,7 +405,7 @@ class OneMorning(unittest.TestCase):
             return api
         def start(now, event, origin=''):
             nonlocal free
-            mine = {**run(now.isoformat(), status='queued'), 'id': len(runs) + 1, 'event': event, 'conclusion': 'success',
+            mine = {**run(now.isoformat(), status='queued'), 'id': len(runs) + 1, 'event': event, 'conclusion': 'success' if saves else 'failure',
                     'collected': False, 'ends': None, 'origin': origin}
             runs.append(mine)
             begins = max(now, free)
@@ -388,7 +417,8 @@ class OneMorning(unittest.TestCase):
             elif w.run_watchdog(now=now, repository=w.REPOSITORY, ref='refs/heads/main', event='workflow_run',
                                 dry_run=False, api=github(now))['decision'] == 'dispatched':
                 start(now, 'workflow_dispatch', w.UNATTENDED)
-        return [(r['origin'] or r['event']) for r in runs if r['collected']]
+        return [(r['origin'] or r['event'], r['collected']) for r in runs] if everything else [
+            (r['origin'] or r['event']) for r in runs if r['collected']]
 
     def test_the_morning_is_collected_exactly_once_whenever_the_schedule_comes(self):
         for schedule, by in (((), w.UNATTENDED), (('00:24',), 'schedule'), (('01:35',), 'schedule'), (('01:36',), None),
@@ -400,6 +430,17 @@ class OneMorning(unittest.TestCase):
 
     def test_a_morning_that_stored_nothing_is_read_at_most_twice(self):
         self.assertEqual(self.play(('02:10', '03:10', '05:38'), saves=False), [w.UNATTENDED, 'schedule'])
+
+    def test_a_failed_run_never_calls_the_watchdog_into_more_collections(self):
+        # late schedules and a check every half hour until the slot ends at 14:50 KST
+        checks = [f'{h:02}:{m:02}' for h in range(2, 6) for m in (6, 36)]
+        runs = self.play(('02:10', '03:10', '04:10', '05:38'), saves=False, checks=checks, everything=True)
+        self.assertEqual([r for r in runs if r[1]], [(w.UNATTENDED, True), ('schedule', True)])       # read twice, no more
+        self.assertEqual([r for r in runs if r[0] == w.UNATTENDED], [(w.UNATTENDED, True)])           # started by it once
+        self.assertEqual(len(runs), 5)
+        # and the next slot is not held back by the failure
+        later = self.play(('02:10', '03:10'), saves=False, checks=('07:26',), everything=True)
+        self.assertEqual(later[-1], (w.UNATTENDED, True))
 
     def test_the_check_follows_however_the_newsletter_watchdog_ended(self):
         text = (Path(__file__).resolve().parents[2] / '.github/workflows/lp-collection-watchdog.yml').read_text()

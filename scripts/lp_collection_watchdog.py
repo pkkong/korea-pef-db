@@ -247,6 +247,11 @@ def save_steps(base, run, api):
     return {name: ended.get(name) for name in SAVE_STEPS}
 
 
+def saved(steps):
+    """Stored and read back. The second check is skipped only when automatic static upload is on."""
+    return bool(steps) and steps[SAVE_STEPS[0]] == 'success' and steps[SAVE_STEPS[1]] in ('success', 'skipped')
+
+
 def trusted_runs(rows, since):
     return [r for r in rows if r['head_branch'] == 'main' and r.get('event') in ('schedule', 'workflow_dispatch')
             and timestamp(r['created_at']) >= since]
@@ -263,10 +268,11 @@ def save_result(base, rows, due, api):
     first = None
     for run in trusted:       # newest first; a late schedule that ended at the slot check saved nothing itself
         steps = save_steps(base, run, api)
-        # 'skipped' only when automatic static upload is on; its own job checks the screen then.
-        if steps and steps[SAVE_STEPS[0]] == 'success' and steps[SAVE_STEPS[1]] in ('success', 'skipped'):
+        if saved(steps):
             return {'save': 'saved', 'save_run': run['id']}
-        first = first or {'save': 'not_saved', 'save_run': run['id'], 'save_detail': 'collect job did not run' if not steps
+        if first and (first['save_detail'] != 'collect job did not run' or not steps):
+            continue          # name the newest run that tried to save, not one that ended at the slot check
+        first = {'save': 'not_saved', 'save_run': run['id'], 'save_detail': 'collect job did not run' if not steps
                           else ', '.join(f'{name}: {steps[name] or "not run"}' for name in SAVE_STEPS)}
     return first
 
@@ -287,10 +293,10 @@ def slot_decision(*, now, run_id, event, origin, api=gh_api):
                if r['id'] != run_id and (timestamp(r['created_at']), r['id']) < (created, run_id)]
     for run in earlier:
         steps = save_steps(base, run, api)
-        if steps and steps[SAVE_STEPS[0]] == 'success':
+        if saved(steps):
             return {'run': False, 'reason': 'slot_already_stored', 'by': run['id']}
     if len(earlier) > 1:
-        return {'run': False, 'reason': 'slot_already_tried_twice', 'by': earlier[0]['id']}
+        return {'run': False, 'reason': 'slot_already_tried_twice', 'tried': [r['id'] for r in earlier]}
     return {'run': True, 'reason': 'earlier_run_stored_nothing' if earlier else 'first_in_slot'}
 
 
@@ -334,11 +340,20 @@ def slot_main():
         print(f'::warning title=Slot check failed::{error}; collecting anyway')
         result = {'run': True, 'reason': 'check_failed'}
     print(json.dumps(result, sort_keys=True))
-    if not result['run']:
-        print(f"::notice title=Already collected::{result['reason']}: run {result['by']}")
+    not_saved = result['reason'] == 'slot_already_tried_twice'
+    if not_saved:
+        tried = ', '.join(map(str, result['tried']))
+        print(f'::error title=Nothing stored for this slot::runs {tried} stored nothing; not read again')
+        note = f'## 이 시간대는 저장 없음\n\n앞선 실행 {tried}이(가) 저장하지 못했고, 다시 읽지 않았습니다. 직전 자료가 그대로 있습니다.\n'
+    elif not result['run']:
+        print(f"::notice title=Already collected::stored by run {result['by']}")
+        note = f"## 이미 저장된 시간대\n\n실행 {result['by']}이(가) 저장했습니다. 다시 읽지 않았습니다.\n"
+    if not result['run'] and os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
+            out.write(note)
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-            out.write(f"run={'true' if result['run'] else 'false'}\n")
+            out.write(f"run={'true' if result['run'] else 'false'}\nnot_saved={'true' if not_saved else 'false'}\n")
     return 0
 
 
