@@ -194,7 +194,7 @@
             "name": "블라인드",
             "amount_krw": 100000000000,
             "manager_count": 2,
-            "per_fund_max_krw": 50000000000
+            "per_fund_amount_krw": 50000000000
           }
         ],
         "source_id": "1070",
@@ -313,7 +313,7 @@
             "name": "블라인드",
             "amount_krw": 45000000000,
             "manager_count": 3,
-            "per_fund_max_krw": 15000000000
+            "per_fund_amount_krw": 15000000000
           }
         ],
         "source_id": "1086",
@@ -420,7 +420,7 @@
             "name": "블라인드",
             "amount_krw": 15000000000,
             "manager_count": 1,
-            "per_fund_max_krw": 15000000000
+            "per_fund_amount_krw": 15000000000
           }
         ],
         "source_id": "1119",
@@ -563,7 +563,7 @@
             "name": "블라인드",
             "amount_krw": 40000000000,
             "manager_count": 2,
-            "per_fund_max_krw": 20000000000
+            "per_fund_amount_krw": 20000000000
           }
         ],
         "source_id": "1093",
@@ -677,7 +677,7 @@
             "name": "5극3특 지역산업활력",
             "amount_krw": 50000000000,
             "manager_count": 4,
-            "per_fund_max_krw": 12500000000
+            "per_fund_amount_krw": 12500000000
           }
         ],
         "source_id": "1091",
@@ -768,13 +768,13 @@
             "name": "소형",
             "amount_krw": 10000000000,
             "manager_count": 5,
-            "per_fund_max_krw": 2000000000
+            "per_fund_amount_krw": 2000000000
           },
           {
             "name": "중형",
             "amount_krw": 25000000000,
             "manager_count": 5,
-            "per_fund_max_krw": 5000000000
+            "per_fund_amount_krw": 5000000000
           }
         ],
         "source_id": "1121",

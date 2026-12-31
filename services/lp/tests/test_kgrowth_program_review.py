@@ -168,7 +168,8 @@ class ScopeReviewTests(unittest.TestCase):
         p=project(self.recipes['kgrowth-2026-tech-7-regional'],self.notices)
         self.assertEqual([len(p['applicants_gps']),len(p['selected_gps'])],[25,4])
         self.assertEqual(p['commitment_amount_krw'],50000000000)
-        self.assertEqual(p['segments'][0]['per_fund_max_krw'],12500000000)
+        self.assertEqual(p['segments'][0]['per_fund_amount_krw'],12500000000)
+        self.assertNotIn('per_fund_max_krw',p['segments'][0])
         self.assertIn('투자집행금액의 80%',p['primary_investment']['items'][2])
         self.assertEqual([g['name'] for g in p['selected_gps']],
                          ['마그나인베스트먼트','엔에이치벤처투자','이앤벤처파트너스','코리아에셋투자증권'])
