@@ -87,6 +87,27 @@ class ReliabilityTests(unittest.TestCase):
         self.assertIn('/actions/runs/42', out)
         self.assertIn('수동 복구는 자동 성공에 포함하지 않습니다', out)
 
+    def test_who_started_a_run_is_recorded_apart(self):
+        due = m.expected_windows(NOW)[-1]
+        bot = dict(event='workflow_dispatch', actor={'login': 'github-actions[bot]'}, display_title='LP scheduled_watchdog')
+        runs = [run(1, due), run(2, due, **bot), run(3, due, event='workflow_dispatch')]
+        row = m.assess(NOW, runs)['windows'][-1]
+        self.assertEqual((row['automatic_run_ids'], row['watchdog_run_ids'], row['manual_or_rerun_ids']), ([1, 2], [2], [3]))
+        line = m.markdown(m.assess(NOW, runs)).split('| 11-05 15:20 |')[1].split('\n')[0].split(' | ')
+        self.assertEqual([[f'[{n}]' in cell for n in (1, 2, 3)] for cell in line[1:]],
+                         [[True, False, False], [False, True, False], [False, False, False], [False, False, True]])
+
+    def test_a_schedule_that_found_a_persons_save_is_not_an_automatic_success(self):
+        due = m.expected_windows(NOW)[-1]
+        runs = [run(1, due, event='workflow_dispatch'), run(2, due + dt.timedelta(minutes=30))]
+        def api(endpoint):
+            steps = [{'name': 'x', 'conclusion': 'success'}] if '/runs/1/' in endpoint else []
+            return {'total_count': 1, 'jobs': [{'name': 'collect', 'conclusion': 'success' if steps else 'skipped', 'steps': steps}]}
+        ended = m.ended_at_slot_check(NOW, runs, api)
+        self.assertEqual(ended, {2})
+        row = m.assess(NOW, runs, ended_at_check=ended)['windows'][-1]
+        self.assertEqual((row['state'], row['already_stored_run_ids']), ('manual_only', [2]))
+
 
 if __name__ == '__main__':
     unittest.main()

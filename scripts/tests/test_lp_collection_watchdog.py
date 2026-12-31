@@ -355,5 +355,57 @@ class SlotTests(unittest.TestCase):
                 self.assertIn("if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}\n", body)
 
 
+
+class OneMorning(unittest.TestCase):
+    """A morning played through: the newsletter watchdog ends four times, GitHub's schedule comes when it comes."""
+    ENDS = ('00:06', '00:36', '01:06', '01:36')          # 09:06 to 10:36 KST
+
+    def play(self, schedule, saves=True, minutes=40):
+        at = lambda clock: dt.datetime.fromisoformat(f'2026-12-30T{clock}:00+00:00')
+        events = sorted([(at(c), 'check') for c in self.ENDS] + [(at(c), 'schedule') for c in schedule])
+        runs, free = [], at('00:00')                     # runs of the collection never overlap: `free` is when the last ends
+        def jobs(run):
+            done = [{'name': n, 'conclusion': 'success'} for n in w.SAVE_STEPS] if run['collected'] and saves else []
+            return {'total_count': 1, 'jobs': [{'name': 'collect', 'conclusion': 'success', 'steps': done}]}
+        def github(now):
+            rows = [{**r, 'status': 'completed' if r['ends'] and r['ends'] <= now else 'queued'} for r in reversed(runs)]
+            listing = FakeAPI(collection=rows, active=[r for r in rows if r['status'] == 'queued'])
+            def api(endpoint, **kw):
+                found = re.search(r'/runs/(\d+)/jobs', endpoint)
+                return jobs(next(r for r in runs if r['id'] == int(found[1]))) if found else listing(endpoint, **kw)
+            return api
+        def start(now, event, origin=''):
+            nonlocal free
+            mine = {**run(now.isoformat(), status='queued'), 'id': len(runs) + 1, 'event': event, 'conclusion': 'success',
+                    'collected': False, 'ends': None, 'origin': origin}
+            runs.append(mine)
+            begins = max(now, free)
+            mine['collected'] = w.slot_decision(now=begins, run_id=mine['id'], event=event, origin=origin, api=github(begins))['run']
+            free = mine['ends'] = begins + dt.timedelta(minutes=minutes if mine['collected'] else 1)
+        for now, what in events:
+            if what == 'schedule':
+                start(now, 'schedule')
+            elif w.run_watchdog(now=now, repository=w.REPOSITORY, ref='refs/heads/main', event='workflow_run',
+                                dry_run=False, api=github(now))['decision'] == 'dispatched':
+                start(now, 'workflow_dispatch', w.UNATTENDED)
+        return [(r['origin'] or r['event']) for r in runs if r['collected']]
+
+    def test_the_morning_is_collected_exactly_once_whenever_the_schedule_comes(self):
+        for schedule, by in (((), w.UNATTENDED), (('00:24',), 'schedule'), (('01:35',), 'schedule'), (('01:36',), None),
+                             (('01:37',), w.UNATTENDED), (('02:10',), w.UNATTENDED), (('05:38',), w.UNATTENDED)):
+            with self.subTest(schedule=schedule):
+                collected = self.play(schedule)
+                self.assertEqual(len(collected), 1)
+                self.assertIn(collected[0], (by,) if by else ('schedule', w.UNATTENDED))
+
+    def test_a_morning_that_stored_nothing_is_read_at_most_twice(self):
+        self.assertEqual(self.play(('02:10', '03:10', '05:38'), saves=False), [w.UNATTENDED, 'schedule'])
+
+    def test_the_check_follows_however_the_newsletter_watchdog_ended(self):
+        text = (Path(__file__).resolve().parents[2] / '.github/workflows/lp-collection-watchdog.yml').read_text()
+        self.assertIn('    types: [completed]\n', text)      # success, failure or cancelled alike
+        self.assertNotIn('conclusion', text)                   # and no step or job asks which
+
+
 if __name__ == '__main__':
     unittest.main()
