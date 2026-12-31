@@ -213,6 +213,8 @@ class SummaryTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn(words, text)
             self.assertIn('- 저장본 보존: 확인 못 함', text)
+        for report, words in ((None, '읽을 수 없음'), ({'status': 'error'}, '성공이라고 적혀 있지 않음')):
+            self.assertIn(words, check.maintenance('success', 'archive', report)[0])
 
     def test_stored_data(self):
         report = {'status': 'ok', 'before': stored(), 'after': stored(), 'results': []}

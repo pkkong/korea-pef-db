@@ -237,9 +237,10 @@ def maintenance(outcome, mode, report):
     else:
         first = f'보관: 하지 않음. {WORK.get(mode, mode)} 작업 {"성공" if good else "실패"}{where}'
     if not good:
+        why = '끝났지만 결과 기록을 읽을 수 없음' if report is None else '끝났지만 결과 기록에 성공이라고 적혀 있지 않음'
         if outcome == 'success':  # it ended well but its result cannot be read: neither a success nor a failure
-            first = f'보관: {"" if mode == "archive" else f"하지 않음. {WORK.get(mode, mode)} 작업 "}확인 못 함 (끝났지만 결과 기록을 읽을 수 없음)'
-            return first, '저장본 보존: 확인 못 함 (결과 기록이 없어 앞뒤를 견줄 수 없음)', True
+            first = f'보관: {"" if mode == "archive" else f"하지 않음. {WORK.get(mode, mode)} 작업 "}확인 못 함 ({why})'
+            return first, '저장본 보존: 확인 못 함 (결과 기록이 온전하지 않아 앞뒤를 견줄 수 없음)', True
         return first, '저장본 보존: 확인 못 함 (작업이 끝나지 않아 앞뒤를 견줄 수 없음)', False
     if 'before' not in report:
         return first, '저장본 보존: 해당 없음 (읽기만 하는 작업)', False
