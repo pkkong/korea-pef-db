@@ -348,7 +348,7 @@ class SlotTests(unittest.TestCase):
         jobs = dict(re.findall(r'^  ([a-z-]+):\n((?:    .*\n|\n|  #.*\n)+)', text[text.index('\njobs:\n'):], re.M))
         self.assertIn('slot', jobs)
         for name, body in jobs.items():
-            if name in ('slot', 'collect-fallback', 'deploy-static-lp', 'verify-static-lp') or name.endswith('-retry'):
+            if name in ('slot', 'collect-fallback', 'check-public-lp', 'deploy-static-lp', 'verify-static-lp') or name.endswith('-retry'):
                 continue           # these follow a job that waited for the check
             with self.subTest(job=name):
                 self.assertRegex(body, r'needs: (?:slot|\[slot, .+\])\n')

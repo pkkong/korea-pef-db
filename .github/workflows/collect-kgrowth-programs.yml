@@ -871,3 +871,26 @@ jobs:
             /tmp/lp-collection-health.md
           if-no-files-found: ignore
           retention-days: 30
+  # Stored and shown are two results. The save job's own result says whether the run was stored; this
+  # job says what https://theplaybook-kr.pages.dev/lp/ shows of it and which read notices became no
+  # program. The site is uploaded by hand, so a difference is a warning here.
+  check-public-lp:
+    needs: [collect, collect-fallback]
+    if: ${{ !cancelled() && (needs.collect.outputs.published == 'true' || needs.collect-fallback.outputs.published == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: kgrowth-collection
+          path: /tmp/lp-run
+      - name: Compare the public address with this run
+        run: python3 services/lp/src/lp_public_address_check.py --check /tmp/lp-run/lp-screen-check.json --growth /tmp/lp-run/kgrowth-collection.json --publication /tmp/lp-run/kgrowth-publication.json --output /tmp/lp-public-address.json --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lp-public-address
+          path: /tmp/lp-public-address.json
+          retention-days: 30
