@@ -5,6 +5,11 @@ import json
 import re
 from pathlib import Path
 
+try:
+    from . import lp_run_result as run_result
+except ImportError:
+    import lp_run_result as run_result
+
 ROOT = Path(__file__).resolve().parents[3]
 CORE = {'kgrowth', 'ktcu', 'koreapost', 'kexim'}
 ASSOCIATION_CHANNELS = {'kvca', 'kofia_212', 'kofia_17'}
@@ -45,7 +50,7 @@ def attachment_count(notices):
 
 
 def build_report(growth=None, priority=None, institution=None, publication=None, *, shared=None,
-                 publication_verified=False, scope=None, channels=None):
+                 publication_verified=False, stored_check=None, scope=None, channels=None):
     if scope is None:
         scope = json.loads((ROOT / 'data/lp_blind_contest_scope.json').read_text())
     if channels is None:
@@ -161,13 +166,20 @@ def build_report(growth=None, priority=None, institution=None, publication=None,
             'all_collection_sources_ok': daily_ok == len(daily) and not global_issues and
                                          association['observed'] and association['source_errors'] == 0,
             'publication_verified': bool(publication_verified),
+            # Which check that was: the stored state read back, or (after an upload) the public address.
+            'checked': 'public_address' if stored_check is None else 'stored_state',
+            'stored_read_back': None if stored_check is None else stored_check.get('result', 'not_read'),
             'publication_run_id': (publication or {}).get('run_id'),
             'association': association, 'global_issues': global_issues, 'institutions': rows}
 
 
 def markdown(report):
+    if report['checked'] == 'stored_state':
+        checked = '저장본 되읽기: ' + run_result.read_back({'result': report['stored_read_back']})
+    else:
+        checked = '공개 주소 확인: ' + ('통과' if report['publication_verified'] else '못 함')
     lines = ['## LP 기관별 수집 결과', '',
-             f"매일 수집 기관 정상: **{report['daily_sources_ok']}/{report['daily_expected']}** · 공개 화면 검증: {'통과' if report['publication_verified'] else '미확인'}", '',
+             f"매일 수집 기관 정상: **{report['daily_sources_ok']}/{report['daily_expected']}** · {checked}", '',
              '이번 실행의 관측치이며 시장 수집률·완성도 점수가 아닙니다.', '',
              '| 기관 | 주기 | 출처 상태 | 본문 | 보조 본문 | 저장 첨부 | 출처 오류 | 첨부 보류 | 접근 제한 | 원문 빈 양식 | 공개 사업 |',
              '|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|']
@@ -189,14 +201,18 @@ def main():
         p.add_argument('--' + name, required=True)
     p.add_argument('--shared')
     p.add_argument('--publication-verified', choices=('true', 'false'), default='false')
+    p.add_argument('--stored-check', type=Path, help='result of reading the stored state back; without it '
+                                                     '--publication-verified is about the public address')
     p.add_argument('--output', required=True)
     p.add_argument('--markdown', required=True)
     args = p.parse_args()
-    inputs = {name: json.loads(Path(getattr(args, name)).read_text()) if Path(getattr(args, name)).exists() else None
-              for name in ('growth', 'priority', 'institution', 'publication')}
+    # A save that failed leaves an empty receipt: nothing was observed, which the report can say.
+    load = lambda name: json.loads(Path(name).read_text() or 'null') if Path(name).exists() else None
+    inputs = {name: load(getattr(args, name)) for name in ('growth', 'priority', 'institution', 'publication')}
     if args.shared:
-        inputs['shared'] = json.loads(Path(args.shared).read_text()) if Path(args.shared).exists() else None
-    report = build_report(**inputs, publication_verified=args.publication_verified == 'true')
+        inputs['shared'] = load(args.shared)
+    report = build_report(**inputs, publication_verified=args.publication_verified == 'true',
+                          stored_check=run_result.load(args.stored_check) if args.stored_check else None)
     Path(args.output).write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     Path(args.markdown).write_text(markdown(report))
 

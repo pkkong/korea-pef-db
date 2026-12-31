@@ -361,7 +361,8 @@ class MorningList(unittest.TestCase):
         source = (Path(__file__).resolve().parents[1] / 'src' / 'verify_lp_publication.py').read_text()
         at = source.index('fact_guard.kept_lines(')
         self.assertIn("fact_guard.summary_markdown(result.get('kept_previous_facts', []))", source[at:at + 600])
-        self.assertIn("GITHUB_STEP_SUMMARY", source[at:at + 600])
+        # The result step writes it, after whether this run was stored.
+        self.assertIn('kept_markdown=', source[at:at + 600])
 
 
 class NotPublic(unittest.TestCase):

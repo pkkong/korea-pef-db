@@ -490,6 +490,27 @@ jobs:
             --collection /tmp/kgrowth-collection.json --priority-collection /tmp/lp-priority-collection.json \
             --shared-collection /tmp/lp-shared-collection.json \
             --institution-collection /tmp/lp-institution-collection.json | tee /tmp/kgrowth-publication.json
+      - name: Check the stored publication
+        # Data only, before anything is uploaded: earlier programs kept, merged and withdrawn
+        # addresses accounted for, institution receipts valid. Writes the small public part
+        # the later screen check needs.
+        id: lp_publication_data
+        run: python3 services/lp/src/verify_lp_publication.py --publication /tmp/kgrowth-publication.json --baseline /tmp/lp-baseline.json --write-check /tmp/lp-screen-check.json
+      - name: Verify published page
+        # The watchdog finds a confirmed save by this step's name.
+        # Without automatic static upload the public address is uploaded by hand and cannot show
+        # this run yet (and the old Vercel address answers 402), so the stored state is read back
+        # from the database instead: run id, program count and id fingerprint, aliases,
+        # withdrawals and every page's expected text. With automatic upload the
+        # 'verify-static-lp' job checks the screen after the upload instead.
+        id: lp_publication_verify
+        if: ${{ !(vars.STATIC_LP_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main') }}
+        run: python3 services/lp/src/verify_lp_publication.py --check /tmp/lp-screen-check.json --stored --result /tmp/lp-stored-check.json
+      - name: Say first whether this run was stored and read back
+        # The summary's first lines. The run's own mark also fails when one institution's job
+        # fails, so it does not say whether this run was stored.
+        if: always()
+        run: python3 services/lp/src/lp_run_result.py --status /tmp/lp-publication-status.json --stored-check /tmp/lp-stored-check.json --summary "$GITHUB_STEP_SUMMARY"
       - name: Compare independent discovery without approving public facts
         if: always()
         run: |
@@ -502,34 +523,19 @@ jobs:
           if report['status'] != 'ok':
               print('::warning::Discovery comparison unavailable; official collection status remains independent')
           PY
-      - name: Check the stored publication
-        # Data only, before anything is uploaded: earlier programs kept, merged and withdrawn
-        # addresses accounted for, institution receipts valid. Writes the small public part
-        # the later screen check needs.
-        id: lp_publication_data
-        run: python3 services/lp/src/verify_lp_publication.py --publication /tmp/kgrowth-publication.json --baseline /tmp/lp-baseline.json --write-check /tmp/lp-screen-check.json
-      - name: Verify published page
-        # Without automatic static upload the public address is uploaded by hand and cannot show
-        # this run yet (and the old Vercel address answers 402), so the stored state is read back
-        # from the database instead: run id, program count and id fingerprint, aliases,
-        # withdrawals and every page's expected text. With automatic upload the
-        # 'verify-static-lp' job checks the screen after the upload instead.
-        id: lp_publication_verify
-        if: ${{ !(vars.STATIC_LP_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main') }}
-        run: python3 services/lp/src/verify_lp_publication.py --check /tmp/lp-screen-check.json --stored
       - name: Record institution counts and separate publication from collection health
         if: always()
         env:
           LP_PUBLICATION_VERIFIED: ${{ steps.lp_publication_verify.outcome == 'success' && 'true' || 'false' }}
         run: |
           python3 -m unittest services.lp.tests.test_build_lp_collection_health
-          python3 services/lp/src/build_lp_collection_health.py --growth /tmp/kgrowth-collection.json --priority /tmp/lp-priority-collection.json --institution /tmp/lp-institution-collection.json --shared /tmp/lp-shared-collection.json --publication /tmp/kgrowth-publication.json --publication-verified "$LP_PUBLICATION_VERIFIED" --output /tmp/lp-collection-health.json --markdown /tmp/lp-collection-health.md
+          python3 services/lp/src/build_lp_collection_health.py --growth /tmp/kgrowth-collection.json --priority /tmp/lp-priority-collection.json --institution /tmp/lp-institution-collection.json --shared /tmp/lp-shared-collection.json --publication /tmp/kgrowth-publication.json --publication-verified "$LP_PUBLICATION_VERIFIED" --stored-check /tmp/lp-stored-check.json --output /tmp/lp-collection-health.json --markdown /tmp/lp-collection-health.md
           cat /tmp/lp-collection-health.md >> "$GITHUB_STEP_SUMMARY"
       - name: Report official source outages
         # Runs even when the stored-state check failed. Each unread source keeps its previous
-        # programs and is listed as '못 읽음' (warning, job summary, lp-source-outages.json); it
-        # no longer marks the run failed, so a failed run means the publication was not stored
-        # or not read back. Never reported as 'no new notice'.
+        # programs and is listed as '못 읽음' (warning, job summary, lp-source-outages.json); this
+        # step never fails the run. An institution whose own job failed still does; whether the
+        # run was stored is the summary's first line. Never reported as 'no new notice'.
         if: ${{ !cancelled() }}
         run: python3 services/lp/src/report_lp_source_outages.py --growth /tmp/kgrowth-collection.json --priority /tmp/lp-priority-collection.json --shared /tmp/lp-shared-collection.json --kfinco /tmp/lp-kfinco-collection.json --institution /tmp/lp-institution-collection.json --output /tmp/lp-source-outages.json --summary "$GITHUB_STEP_SUMMARY"
       - name: Keep collection report
@@ -546,6 +552,7 @@ jobs:
             /tmp/kgrowth-publication.json
             /tmp/lp-screen-check.json
             /tmp/lp-publication-status.json
+            /tmp/lp-stored-check.json
             /tmp/lp-discovery-audit.json
             /tmp/lp-discovery-audit.md
             /tmp/lp-collection-health.json
@@ -713,6 +720,27 @@ jobs:
             --collection /tmp/kgrowth-collection.json --priority-collection /tmp/lp-priority-collection.json \
             --shared-collection /tmp/lp-shared-collection.json \
             --institution-collection /tmp/lp-institution-collection.json | tee /tmp/kgrowth-publication.json
+      - name: Check the stored publication
+        # Data only, before anything is uploaded: earlier programs kept, merged and withdrawn
+        # addresses accounted for, institution receipts valid. Writes the small public part
+        # the later screen check needs.
+        id: lp_publication_data
+        run: python3 services/lp/src/verify_lp_publication.py --publication /tmp/kgrowth-publication.json --baseline /tmp/lp-baseline.json --write-check /tmp/lp-screen-check.json
+      - name: Verify published page
+        # The watchdog finds a confirmed save by this step's name.
+        # Without automatic static upload the public address is uploaded by hand and cannot show
+        # this run yet (and the old Vercel address answers 402), so the stored state is read back
+        # from the database instead: run id, program count and id fingerprint, aliases,
+        # withdrawals and every page's expected text. With automatic upload the
+        # 'verify-static-lp' job checks the screen after the upload instead.
+        id: lp_publication_verify
+        if: ${{ !(vars.STATIC_LP_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main') }}
+        run: python3 services/lp/src/verify_lp_publication.py --check /tmp/lp-screen-check.json --stored --result /tmp/lp-stored-check.json
+      - name: Say first whether this run was stored and read back
+        # The summary's first lines. The run's own mark also fails when one institution's job
+        # fails, so it does not say whether this run was stored.
+        if: always()
+        run: python3 services/lp/src/lp_run_result.py --status /tmp/lp-publication-status.json --stored-check /tmp/lp-stored-check.json --summary "$GITHUB_STEP_SUMMARY"
       - name: Compare independent discovery without approving public facts
         if: always()
         run: |
@@ -725,34 +753,19 @@ jobs:
           if report['status'] != 'ok':
               print('::warning::Discovery comparison unavailable; official collection status remains independent')
           PY
-      - name: Check the stored publication
-        # Data only, before anything is uploaded: earlier programs kept, merged and withdrawn
-        # addresses accounted for, institution receipts valid. Writes the small public part
-        # the later screen check needs.
-        id: lp_publication_data
-        run: python3 services/lp/src/verify_lp_publication.py --publication /tmp/kgrowth-publication.json --baseline /tmp/lp-baseline.json --write-check /tmp/lp-screen-check.json
-      - name: Verify published page
-        # Without automatic static upload the public address is uploaded by hand and cannot show
-        # this run yet (and the old Vercel address answers 402), so the stored state is read back
-        # from the database instead: run id, program count and id fingerprint, aliases,
-        # withdrawals and every page's expected text. With automatic upload the
-        # 'verify-static-lp' job checks the screen after the upload instead.
-        id: lp_publication_verify
-        if: ${{ !(vars.STATIC_LP_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/main') }}
-        run: python3 services/lp/src/verify_lp_publication.py --check /tmp/lp-screen-check.json --stored
       - name: Record institution counts and separate publication from collection health
         if: always()
         env:
           LP_PUBLICATION_VERIFIED: ${{ steps.lp_publication_verify.outcome == 'success' && 'true' || 'false' }}
         run: |
           python3 -m unittest services.lp.tests.test_build_lp_collection_health
-          python3 services/lp/src/build_lp_collection_health.py --growth /tmp/kgrowth-collection.json --priority /tmp/lp-priority-collection.json --institution /tmp/lp-institution-collection.json --shared /tmp/lp-shared-collection.json --publication /tmp/kgrowth-publication.json --publication-verified "$LP_PUBLICATION_VERIFIED" --output /tmp/lp-collection-health.json --markdown /tmp/lp-collection-health.md
+          python3 services/lp/src/build_lp_collection_health.py --growth /tmp/kgrowth-collection.json --priority /tmp/lp-priority-collection.json --institution /tmp/lp-institution-collection.json --shared /tmp/lp-shared-collection.json --publication /tmp/kgrowth-publication.json --publication-verified "$LP_PUBLICATION_VERIFIED" --stored-check /tmp/lp-stored-check.json --output /tmp/lp-collection-health.json --markdown /tmp/lp-collection-health.md
           cat /tmp/lp-collection-health.md >> "$GITHUB_STEP_SUMMARY"
       - name: Report official source outages
         # Runs even when the stored-state check failed. Each unread source keeps its previous
-        # programs and is listed as '못 읽음' (warning, job summary, lp-source-outages.json); it
-        # no longer marks the run failed, so a failed run means the publication was not stored
-        # or not read back. Never reported as 'no new notice'.
+        # programs and is listed as '못 읽음' (warning, job summary, lp-source-outages.json); this
+        # step never fails the run. An institution whose own job failed still does; whether the
+        # run was stored is the summary's first line. Never reported as 'no new notice'.
         if: ${{ !cancelled() }}
         run: python3 services/lp/src/report_lp_source_outages.py --growth /tmp/kgrowth-collection.json --priority /tmp/lp-priority-collection.json --shared /tmp/lp-shared-collection.json --kfinco /tmp/lp-kfinco-collection.json --institution /tmp/lp-institution-collection.json --output /tmp/lp-source-outages.json --summary "$GITHUB_STEP_SUMMARY"
       - name: Keep collection report
@@ -769,6 +782,7 @@ jobs:
             /tmp/kgrowth-publication.json
             /tmp/lp-screen-check.json
             /tmp/lp-publication-status.json
+            /tmp/lp-stored-check.json
             /tmp/lp-discovery-audit.json
             /tmp/lp-discovery-audit.md
             /tmp/lp-collection-health.json

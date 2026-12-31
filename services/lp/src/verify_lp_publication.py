@@ -113,6 +113,12 @@ def screen_check(publication: dict, baseline_ids: set[str]) -> dict:
             'program_withdrawals': publication['program_withdrawals'], 'baseline_ids': sorted(baseline_ids)}
 
 
+def write_result(path: str | None, **value) -> None:
+    if path:
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump(value, handle, ensure_ascii=False)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--publication', help='publication receipt of this run')
@@ -124,6 +130,7 @@ def main() -> None:
     parser.add_argument('--stored', action='store_true',
                         help='confirm the publication by reading the stored state back from the database '
                              '(SUPABASE_DB_URL), not through a public address')
+    parser.add_argument('--result', help='with --stored: where to write matched, mismatched or not_read')
     args = parser.parse_args()
     if args.check:
         with open(args.check) as handle:
@@ -151,6 +158,10 @@ def main() -> None:
         try:
             result = stored_verify(check, os.environ['SUPABASE_DB_URL'])
         except Exception as error:
+            differs = type(error).__name__ == 'StoredMismatch'
+            # A driver's message can name the server: only its kind goes to the summary.
+            write_result(args.result, result='mismatched' if differs else 'not_read',
+                         reason=str(error) if differs else type(error).__name__)
             print(f'::error title=LP publication not confirmed in the database::{type(error).__name__}: {error}')
             raise SystemExit(1) from None
         print(f"Stored LP state matches this run {result['run_id']} ({result['programs']} programs, "
@@ -163,10 +174,9 @@ def main() -> None:
             import lp_fact_guard as fact_guard
         for line in fact_guard.kept_lines(result.get('kept_previous_facts', []), result['updated_at']):
             print(line)
-        # The morning list in the run summary (internal: never on a public page).
-        if os.environ.get('GITHUB_STEP_SUMMARY'):
-            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as handle:
-                handle.write(fact_guard.summary_markdown(result.get('kept_previous_facts', [])) + '\n')
+        # The morning list, for the run summary after the save result (internal: never on a public page).
+        write_result(args.result, result='matched', run_id=result['run_id'], programs=result['programs'],
+                     kept_markdown=fact_guard.summary_markdown(result.get('kept_previous_facts', [])) + '\n')
         return
     try:
         result = verify(publication, baseline_ids, args.static_url.strip())
