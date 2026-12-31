@@ -212,6 +212,26 @@ class Workflows(unittest.TestCase):
         self.assertEqual(steps(mac), steps(fallback))
 
 
+    def test_a_collection_job_without_a_runner_is_run_once_on_another_kind(self):
+        import re
+        text = (self.ROOT / 'collect-kgrowth-programs.yml').read_text()
+        jobs = dict(re.findall(r'^  ([a-z-]+):\n((?:    .*\n|\n|  #.*\n)+)', text[text.index('\njobs:\n'):], re.M))
+        save_needs = re.search(r'needs: \[(.+)\]', jobs['collect'])[1].split(', ')
+        steps = lambda body: re.sub(r'\n  #.*', '', body[body.index('    steps:\n'):]).rstrip()
+        mark = ("      - name: Mark that this job started\n        id: started\n"
+                "        run: echo \"started=true\" >> \"$GITHUB_OUTPUT\"\n")
+        for name, runner in (('collect-ktcu', 'ubuntu-latest'), ('collect-koreapost', 'ubuntu-latest'),
+                             ('collect-kexim', 'macos-26-intel'), ('collect-kfinco', 'macos-26-intel')):
+            with self.subTest(job=name):
+                first, retry = jobs[name], jobs[name + '-retry']
+                self.assertTrue(steps(first).startswith('    steps:\n' + mark))
+                self.assertEqual(steps(first).replace(mark, ''), steps(retry))
+                self.assertIn(f'runs-on: {runner}\n', retry)
+                self.assertIn(f"if: ${{{{ !cancelled() && needs.{name}.result == 'cancelled' && needs.{name}.outputs.started != 'true' }}}}\n", retry)
+                self.assertIn(name, save_needs)
+                self.assertIn(name + '-retry', save_needs)      # the save waits for whichever ran
+
+
 if __name__ == '__main__':
     unittest.main()
 
