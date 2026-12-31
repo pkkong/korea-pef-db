@@ -72,10 +72,13 @@ jobs:
             --payload-out exports/daily_news/newsletter_supabase_payload.json \
             --apply
 
+      # What was stored has been read back above. Only an app its host switched off (HTTP 402
+      # DEPLOYMENT_DISABLED) is a warning here; any other answer than the synced issue still fails.
       - name: Verify Vercel newsletter app
         shell: bash
         run: |
           python3 services/newsletter/src/newsletter_public_status.py verify-vercel-app \
             --report-date "${{ steps.archive.outputs.report_date }}" \
             --app-url "${NEWSLETTER_APP_URL}" \
+            --skip-if-app-disabled \
             --mirror-url "${NEWSLETTER_PUBLIC_URL}"

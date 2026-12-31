@@ -347,6 +347,46 @@ def apply_payload(payload: dict[str, list[dict[str, Any]]]) -> dict[str, int]:
     return publish_atomic(payload, model="public", request=_rest_request)
 
 
+READ_BACK_PAGE = 500
+
+
+def read_back(payload: dict[str, list[dict[str, Any]]], request: Any = None) -> dict[str, int]:
+    """The stored public issues hold exactly what was sent: every issue's article count, and every
+    article's place, title, publisher and section. Raises with the first differences."""
+    request = request or _rest_request
+    articles = {row["normalized_url"]: row for row in payload["articles"]}
+    sent = {(row["issue_date"], row["normalized_url"]):
+            (row["rank"], *(articles[row["normalized_url"]][key] for key in ("title", "publisher", "section")))
+            for row in payload["issue_articles"]}
+    counts = {row["issue_date"]: row["article_count"] for row in payload["issues"]}
+    days = f"in.({','.join(sorted(counts))})"
+
+    def rows(table: str, select: str, order: str) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = []
+        while True:
+            page = request(table, query={"select": select, "issue_date": days, "order": order,
+                                         "limit": str(READ_BACK_PAGE), "offset": str(len(found))})
+            if not isinstance(page, list):
+                raise RuntimeError(f"Supabase read-back of {table} is not a list")
+            found += page
+            if not page:
+                return found
+
+    kept_counts = {str(row["issue_date"]): row["article_count"]
+                   for row in rows("newsletter_issues", "issue_date,article_count,status", "issue_date") if row["status"] == "published"}
+    kept = {(str(row["issue_date"]), row["normalized_url"]): (row["rank"], row["title"], row["publisher"], row["section"])
+            for row in rows("newsletter_public_issue_articles", "issue_date,normalized_url,rank,title,publisher,section", "issue_date,normalized_url")}
+    problems = [f"{day}: {count} articles sent, {kept_counts.get(day, 'no issue')} stored"
+                for day, count in sorted(counts.items(), reverse=True) if kept_counts.get(day) != count]
+    for words, keys in (("not stored", sent.keys() - kept.keys()), ("stored but not sent", kept.keys() - sent.keys()),
+                        ("stored differently", {key for key in sent.keys() & kept.keys() if sent[key] != kept[key]})):
+        if keys:
+            problems.append(f"{len(keys)} articles {words}, first {' '.join(max(keys))}")
+    if problems:
+        raise RuntimeError("Supabase read-back differs: " + "; ".join(problems[:5]))
+    return {"issues": len(counts), "issue_articles": len(sent)}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sync public newsletter archive rows to Supabase")
     parser.add_argument("--archive", type=Path, default=DEFAULT_ARCHIVE)
@@ -384,6 +424,7 @@ def main() -> int:
     if args.apply:
         result = apply_payload(payload)
         print("supabase_sync=" + json.dumps(result, ensure_ascii=False, sort_keys=True))
+        print("supabase_read_back=ok " + json.dumps(read_back(payload), sort_keys=True))
     else:
         print("supabase_sync=skipped --apply not set")
     return 0

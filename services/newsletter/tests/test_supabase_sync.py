@@ -293,6 +293,50 @@ def test_atomic_upload_failure_leaves_public_model_untouched() -> None:
     assert calls == ["newsletter_sync_parts"]
 
 
+def _stored(change=None):
+    """A payload of two issues sharing one article, and a store that kept it (or what `change` made of it)."""
+    def article(n, rank):
+        return {"rank": rank, "section": "GP", "title": f"기사 {n}", "source": "신문", "url": f"https://example.com/{n}"}
+    payload = prepare_payload([{"reportDate": "2026-06-17", "articles": [article(1, 0), article(2, 1)]},
+                               {"reportDate": "2026-06-16", "articles": [article(1, 0)]}])
+    articles = {row["normalized_url"]: row for row in payload["articles"]}
+    tables = {"newsletter_issues": [dict(row) for row in payload["issues"]],
+              "newsletter_public_issue_articles": [{**articles[row["normalized_url"]], **row} for row in payload["issue_articles"]]}
+    if change:
+        change(tables)
+
+    def request(table, *, query):
+        assert query["issue_date"] == "in.(2026-06-16,2026-06-17)"
+        rows, first = tables[table], int(query["offset"])
+        return rows[first:first + min(2, int(query["limit"]))]      # the server may give fewer than asked for
+    return payload, request
+
+
+def test_read_back_accepts_exactly_what_was_sent() -> None:
+    payload, request = _stored()
+    assert supabase_sync.read_back(payload, request) == {"issues": 2, "issue_articles": 3}
+
+
+def test_read_back_stops_on_any_difference() -> None:
+    issues, rows = "newsletter_issues", "newsletter_public_issue_articles"
+    changes = {
+        "2 articles sent, 1 stored": lambda t: t[issues][0].update(article_count=1),
+        "2 articles sent, no issue stored": lambda t: t[issues].pop(0),
+        "1 articles sent, no issue": lambda t: t[issues][1].update(status="draft"),
+        "1 articles not stored": lambda t: t[rows].pop(),
+        "1 articles stored but not sent": lambda t: t[rows].append({**t[rows][0], "normalized_url": "https://example.com/9"}),
+        "1 articles stored differently": lambda t: t[rows][0].update(title="옛 제목"),
+    }
+    for words, change in changes.items():
+        payload, request = _stored(change)
+        try:
+            supabase_sync.read_back(payload, request)
+        except RuntimeError as exc:
+            assert words in str(exc), (words, str(exc))
+        else:
+            raise AssertionError(words)
+
+
 def main() -> int:
     from scripts.run_regression_tests import run_module_tests
     return run_module_tests(sys.modules[__name__])

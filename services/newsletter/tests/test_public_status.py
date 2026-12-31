@@ -318,7 +318,10 @@ def test_mirror_workflow_skips_a_disabled_app_only_after_the_public_check() -> N
     assert "verify-vercel-app" in step
     assert "steps.verify_public.outcome == 'success' && '--skip-if-app-disabled'" in step
     sync = (REPO_ROOT / ".github/workflows/sync-newsletter-supabase.yml").read_text(encoding="utf-8")
-    assert "--skip-if-app-disabled" not in sync
+    # The sync may skip a switched-off app because the stored issues are read back first.
+    assert sync.index("sync_newsletter_supabase.py \\") < sync.index("--skip-if-app-disabled")
+    source = (REPO_ROOT / "services/newsletter/src/sync_newsletter_supabase.py").read_text(encoding="utf-8")
+    assert source.index("result = apply_payload(payload)") < source.index("read_back(payload)")
 
 
 # --- New Brief address --------------------------------------------------------
