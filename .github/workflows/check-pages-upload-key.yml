@@ -1,0 +1,76 @@
+name: Check Pages upload key
+
+# Whether the upload key works, tried on a preview address: the public address is not touched.
+# Started by hand only. What is uploaded is an unchanged copy of the live site
+# (scripts/check_pages_upload.py, which fixes the preview branch and stops if it could be the public one).
+# A made-up issue is also added to the copy to try that on this machine; that result is never uploaded.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-pages-upload-key
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+
+      - name: Copy the live site
+        id: copy
+        run: python scripts/check_pages_upload.py copy --out "$RUNNER_TEMP/check"
+
+      - name: Add a made-up issue to the copy (not uploaded)
+        id: issue
+        run: python scripts/check_pages_upload.py issue --out "$RUNNER_TEMP/check"
+
+      - name: Install the uploader
+        id: install
+        if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+        # Uploading a folder needs none of the packages' install scripts, so none is run.
+        run: |
+          cp -R services/home/uploader "$RUNNER_TEMP/uploader"
+          npm ci --prefix "$RUNNER_TEMP/uploader" --ignore-scripts --no-audit --no-fund
+
+      - name: Upload the copy to a preview address
+        id: upload
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          python scripts/check_pages_upload.py upload --out "$RUNNER_TEMP/check"
+          --wrangler "$RUNNER_TEMP/uploader/node_modules/.bin/wrangler"
+
+      - name: Compare every file at the preview address
+        id: compare
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' }}
+        run: python scripts/check_pages_upload.py compare --out "$RUNNER_TEMP/check"
+
+      - name: Summary
+        if: always()
+        env:
+          ISSUE: ${{ steps.issue.outcome }}
+          UPLOAD: ${{ steps.upload.outcome }}
+          COMPARE: ${{ steps.compare.outcome }}
+        run: |
+          {
+            echo "Adding an issue on this machine: ${ISSUE:-not reached}"
+            echo "Upload to a preview address: ${UPLOAD:-not reached}"
+            echo "Files at the preview address: ${COMPARE:-not reached}"
+          } >> "$GITHUB_STEP_SUMMARY"
