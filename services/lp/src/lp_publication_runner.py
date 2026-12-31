@@ -82,10 +82,13 @@ def validate_receipt(raw):
     counts = {'programs', 'notices', 'review', 'institution_notices', 'institution_validation_errors',
               'history_notices', 'history_validation_errors',
               'shared_notices', 'shared_originals', 'shared_offering_terms'}
-    keys = counts | {'run_id', 'program_ids', 'program_aliases', 'program_withdrawals', 'programs_by_institution', 'institution_institutions', 'shared_institutions'}
+    keys = counts | {'run_id', 'programs_sha256', 'program_ids', 'program_aliases', 'program_withdrawals', 'programs_by_institution', 'institution_institutions', 'shared_institutions'}
     if (not isinstance(value, dict) or set(value) != keys or not isinstance(value.get('run_id'), str)
             or not re.fullmatch('[0-9a-f]{24}', value['run_id'])):
         raise ValueError('Unexpected publisher success receipt fields')
+    # The read-back after saving compares this with the stored programs.
+    if not isinstance(value['programs_sha256'], str) or not re.fullmatch('[0-9a-f]{64}', value['programs_sha256']):
+        raise ValueError('Invalid publisher content fingerprint')
     if any(type(value[k]) is not int or not 0 <= value[k] <= 10_000_000 for k in counts):
         raise ValueError('Invalid publisher receipt counts')
     if value['programs'] < 1 or value['notices'] < 1:

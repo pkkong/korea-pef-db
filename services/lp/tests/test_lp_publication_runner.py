@@ -15,7 +15,7 @@ from services.lp.src import lp_publication_runner as a
 
 
 def receipt():
-    return {'run_id': 'a' * 24, 'programs': 2, 'program_ids': ['sample-2026-a', 'sample-2026-b'],
+    return {'run_id': 'a' * 24, 'programs_sha256': 'b' * 64, 'programs': 2, 'program_ids': ['sample-2026-a', 'sample-2026-b'],
             'program_aliases': {'sample-2026-old': 'sample-2026-a'}, 'program_withdrawals': ['sample-2025-vc'],
             'programs_by_institution': {'sample': 2}, 'notices': 3, 'review': 0,
             'institution_notices': 4, 'institution_validation_errors': 0, 'history_notices': 0, 'history_validation_errors': 0,
@@ -99,11 +99,13 @@ class PublicationRunnerTests(unittest.TestCase):
                 self.assertGreater(status['stdout_bytes_read'] + status['stderr_bytes_read'], a.MAX_OUTPUT_BYTES)
 
     def test_invalid_or_forged_receipt_fails_even_when_child_returns_zero(self):
-        for change in ('extra', 'missing', 'count', 'bool', 'run', 'id', 'duplicate', 'nan',
+        for change in ('extra', 'missing', 'fingerprint', 'no_fingerprint', 'count', 'bool', 'run', 'id', 'duplicate', 'nan',
                        'alias_target', 'alias_live', 'alias_type', 'withdrawn_live', 'withdrawn_alias', 'withdrawn_order'):
             value = copy.deepcopy(receipt())
             if change == 'extra': value['secret'] = 'SECRET'
             elif change == 'missing': del value['run_id']
+            elif change == 'fingerprint': value['programs_sha256'] = 'SECRET'
+            elif change == 'no_fingerprint': del value['programs_sha256']
             elif change == 'count': value['programs_by_institution']['sample'] = 1
             elif change == 'bool': value['notices'] = True
             elif change == 'run': value['run_id'] = 'SECRET'
@@ -121,6 +123,18 @@ class PublicationRunnerTests(unittest.TestCase):
         self.assertFalse(status['success']); self.assertIsNone(output); self.assertNotIn('SECRET', json.dumps(status))
         with self.assertRaises(ValueError): a.validate_receipt(b'{"run_id":"x","run_id":"y"}')
         with self.assertRaises(ValueError): a.validate_receipt(json.dumps(receipt()).encode() + b'\nSECRET')
+
+    def test_the_receipt_the_publisher_prints_is_the_one_accepted_here(self):
+        # 12/31 run 52890960973 saved, but a field added to the printed receipt was refused here.
+        sys.path.insert(0, str(Path(a.__file__).parent))
+        import publish_lp_programs as publisher
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            publisher.print_receipt('a' * 24, {'notices': [{}]}, {'programs': [
+                {'id': 'kdb-2026-a', 'institution_id': 'kdb', 'title': 'A'}]})
+        status, output = self.supervise('print(' + repr(out.getvalue().strip()) + ')')
+        self.assertTrue(status['success'], status)
+        self.assertEqual(json.loads(output), json.loads(out.getvalue()))
 
     def test_phase_whitelist_drops_raw_stack_unknown_keys_and_nonfinite_counts(self):
         self.assertIsNone(a._phase(b'Traceback: SECRET SQL HOST'))
