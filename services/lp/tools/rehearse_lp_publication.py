@@ -30,7 +30,10 @@
         names, per program, the fields that differ (no values), the pages that differ and
         whether each mentions a program that differs, the data keys that differ, each kept
         previous fact with whether main lost that field and the branch kept the stored value,
-        and a verdict per check.
+        and a verdict per check. public_notice_context is compared row by row: it may differ only
+        when every row that differs belongs to a program that differs and is listed in
+        notice_context_programs of the expected-events file; a row of no program, a row added or
+        removed, or a row of any other program stops the rehearsal.
 
 On an error only the kind of error is printed (no message: a database error can name the server).
 
@@ -240,6 +243,36 @@ def _page_programs(pages, ids):
     return out
 
 
+NOTICE_CONTEXT = 'public_notice_context'
+# The id that ties a row of public_notice_context to a program, per list; a row of any other list
+# (institutions) or without that id belongs to no program, and a change in it is never allowed.
+CONTEXT_ROW_PROGRAM = {'programs': 'id', 'notices': 'noticeId', 'fundCommitments': 'programId'}
+
+
+def _context_rows(context):
+    """{row key: [program id or '', fingerprint]} for each row of public_notice_context (no values):
+    a list's rows are keyed by list name and position, a value outside the lists by its key."""
+    if not isinstance(context, dict):
+        return {'': ['', _sha(context)]} if context is not None else {}
+    rows = {}
+    for key, value in context.items():
+        if isinstance(value, list):
+            field = CONTEXT_ROW_PROGRAM.get(key)
+            for i, row in enumerate(value):
+                owner = str(row.get(field) or '') if field and isinstance(row, dict) else ''
+                rows[f'{key}#{i}'] = [owner, _sha(row)]
+        else:
+            rows[str(key)] = ['', _sha(value)]
+    return rows
+
+
+def context_rows_differ(a, b):
+    """The rows of public_notice_context that differ, with the program each belongs to on either side."""
+    ra, rb = a.get('notice_context_rows') or {}, b.get('notice_context_rows') or {}
+    return {k: sorted({(ra.get(k) or ['', ''])[0], (rb.get(k) or ['', ''])[0]})
+            for k in sorted(set(ra) | set(rb)) if ra.get(k) != rb.get(k)}
+
+
 def summarize(data, pages, report, baseline=None, label='', card=None):
     programs = {p['id']: p for p in data.get('programs', []) if isinstance(p, dict) and 'id' in p}
     before = {p['id']: p for p in (baseline or {}).get('programs', []) if isinstance(p, dict) and 'id' in p}
@@ -274,6 +307,7 @@ def summarize(data, pages, report, baseline=None, label='', card=None):
         if isinstance(pages, dict) else {},
         'data_keys': sorted(data),
         'data_key_sha256': {str(k): _sha(v) for k, v in sorted(data.items(), key=lambda kv: str(kv[0])) if k != 'programs'},
+        'notice_context_rows': _context_rows(data.get(NOTICE_CONTEXT)),
         'program_fields': {pid: _fields(p) for pid, p in sorted(programs.items())},
         'stored_fields': {pid: _fields(p) for pid, p in sorted(before.items())},
         'event_sha256': {pid: _events(p) for pid, p in sorted(programs.items())},
@@ -481,7 +515,7 @@ def rehearse(code_root, inputs, label, baseline_dir):
     raise RehearsalRefused('the publisher finished without reaching the save; nothing to compare')
 
 
-def compare(a, b, expected_events=None):
+def compare(a, b, expected_events=None, context_programs=None):
     ids = set(a['program_sha256']) | set(b['program_sha256'])
     differ = sorted(i for i in ids if a['program_sha256'].get(i) != b['program_sha256'].get(i))
     pages = set(a['page_sha256']) | set(b['page_sha256'])
@@ -499,7 +533,7 @@ def compare(a, b, expected_events=None):
         'kept_previous': [a['kept_previous'], b['kept_previous']],
         'holds': {'a': a['holds'], 'b': b['holds']} if a['holds'] != b['holds'] else 'same',
         'db_account': [a.get('db_account'), b.get('db_account')],
-        **_details(a, b, differ, expected_events),
+        **_details(a, b, differ, expected_events, context_programs),
         'data_keys': {'only_in_a': sorted(set(a['data_keys']) - set(b['data_keys'])),
                       'only_in_b': sorted(set(b['data_keys']) - set(a['data_keys']))},
     }
@@ -521,6 +555,18 @@ def load_expected_events(path):
     return {str(pid): {_sha(e) for e in events} for pid, events in data['events'].items()}
 
 
+def load_context_programs(path):
+    """The programs whose rows of public_notice_context may differ, written down before the run
+    (notice_context_programs in the expected-events file; none when it is absent)."""
+    data = json.loads(Path(path).read_text(encoding='utf-8'))
+    if data.get('kind') != EXPECTED_EVENTS_KIND:
+        raise RehearsalRefused('unexpected expected-events file')
+    programs = data.get('notice_context_programs', [])
+    if not isinstance(programs, list) or not all(isinstance(p, str) and p for p in programs):
+        raise RehearsalRefused('unexpected expected-events file')
+    return set(programs)
+
+
 def invented_events(a, b, expected=None):
     """Events the branch has that neither the stored state nor main has, per program. A program in
     `expected` passes only when those events are exactly its expected events (less any already there)."""
@@ -540,7 +586,7 @@ def invented_events(a, b, expected=None):
     return found, refused
 
 
-def _details(a, b, differ, expected_events=None):
+def _details(a, b, differ, expected_events=None, context_programs=None):
     af, bf = a.get('program_fields', {}), b.get('program_fields', {})
     stored = b.get('stored_fields', {})
     field_diffs, time_only = {}, []
@@ -558,6 +604,13 @@ def _details(a, b, differ, expected_events=None):
                                                  | set(b.get('page_programs', {}).get(p, []))) & touched]
     keys = set(a.get('data_key_sha256', {})) | set(b.get('data_key_sha256', {}))
     keys_differ = sorted(k for k in keys if a.get('data_key_sha256', {}).get(k) != b.get('data_key_sha256', {}).get(k))
+    # public_notice_context is derived from the programs: it may differ only row by row, each
+    # differing row belonging to a program written down before the run that differs too.
+    rows_differ = context_rows_differ(a, b) if NOTICE_CONTEXT in keys_differ else {}
+    allowed = set(context_programs or ()) & set(differ)
+    rows_unexpected = sorted(k for k, owners in rows_differ.items() if '' in owners or not set(owners) <= allowed)
+    context_ok = NOTICE_CONTEXT in keys_differ and bool(rows_differ) and not rows_unexpected
+    unexpected_keys = [k for k in keys_differ if k not in EXPECTED_DATA_CHANGES and not (k == NOTICE_CONTEXT and context_ok)]
     kept = []
     for item in b.get('kept_previous', []):
         pid = item.get('program_id') or item.get('id')
@@ -594,13 +647,14 @@ def _details(a, b, differ, expected_events=None):
         'nothing_removed_by_branch': not b_stored.get('removed'),
         'no_new_program_in_branch': not [p for p in b_stored.get('added', []) if p not in a['program_sha256']],
         'no_unrelated_page': not unrelated,
-        'no_unexpected_data_key': not [k for k in keys_differ if k not in EXPECTED_DATA_CHANGES],
+        'no_unexpected_data_key': not unexpected_keys,
         'same_notices': a.get('notices_in_collection') == b.get('notices_in_collection'),
         'every_kept_fact_was_lost_by_main': all(k['valid'] for k in kept),
     }
     return {'program_field_diffs': field_diffs, 'checked_at_only': sorted(time_only),
             'pages_unrelated': unrelated, 'data_keys_differ': keys_differ,
-            'data_keys_unexpected': [k for k in keys_differ if k not in EXPECTED_DATA_CHANGES],
+            'data_keys_unexpected': unexpected_keys,
+            'notice_context_rows_differ': rows_differ, 'notice_context_rows_unexpected': rows_unexpected,
             'invented_events': invented, 'invented_events_refused': refused_events,
             'kept_check': kept, 'judge': [a.get('judge', 0), b.get('judge', 0)],
             'notices_in_collection': [a.get('notices_in_collection'), b.get('notices_in_collection')],
@@ -618,6 +672,8 @@ def markdown(diff, a, b):
              f"- programs differing only in checked_at: {len(diff.get('checked_at_only', []))}",
              f"- pages that differ without a differing program on them: {len(diff.get('pages_unrelated', []))}",
              f"- data keys that differ: {', '.join(diff.get('data_keys_differ', [])) or 'none'}",
+             f"- public_notice_context rows that differ: {len(diff.get('notice_context_rows_differ', {}))}, "
+             f"not of a written-down program: {len(diff.get('notice_context_rows_unexpected', []))}",
              f"- 판단 필요: {diff.get('judge', [0, 0])[0]} / {diff.get('judge', [0, 0])[1]}",
              f"- notices in the collection: {diff.get('notices_in_collection')}",
              f"- events only the branch has: {sum(diff.get('invented_events', {}).values())} in "
@@ -696,7 +752,8 @@ def _run(args):
         return 0
     a, b = json.loads(args.a.read_text()), json.loads(args.b.read_text())
     expected = load_expected_events(args.expected_events) if args.expected_events else None
-    diff = compare(a, b, expected)
+    context = load_context_programs(args.expected_events) if args.expected_events else None
+    diff = compare(a, b, expected, context)
     if args.expected_events:
         diff['expected_events_sha256'] = hashlib.sha256(args.expected_events.read_bytes()).hexdigest()
     if args.input_card:

@@ -359,6 +359,75 @@ class Rehearsal(unittest.TestCase):
             with self.assertRaises(rehearsal.RehearsalRefused):
                 rehearsal.load_expected_events(bad)
 
+    def _context_pair(self, branch_change):
+        """main and branch summaries over two programs; branch_change edits the branch's notice context."""
+        def data(scope_p, scope_q):
+            return {'programs': [{'id': 'p', 'asset_scope': scope_p}, {'id': 'q', 'asset_scope': scope_q}],
+                    'public_notice_context': {
+                        'schemaVersion': 'v1', 'reportDate': 'd',
+                        'notices': [{'noticeId': 'p', 'assetClass': 'PE'}, {'noticeId': 'q', 'assetClass': 'PE'}],
+                        'programs': [{'id': 'p', 'assetScope': 'PE'}, {'id': 'q', 'assetScope': 'PE'}],
+                        'institutions': [{'lpCode': 'x', 'lpName': 'X'}],
+                        'fundCommitments': [{'programId': 'q', 'amountKrw': 1}]}}
+        main = data('PE', 'PE')
+        branch = data('PE·VC 공동 모집', 'PE')
+        branch_change(branch['public_notice_context'])
+        return (rehearsal.summarize(main, {}, {'notices': []}, label='main'),
+                rehearsal.summarize(branch, {}, {'notices': []}, label='new'))
+
+    def test_notice_context_may_differ_only_in_rows_of_written_down_programs(self):
+        def only_p(c):
+            c['notices'][0]['assetClass'] = 'PE·VC'
+            c['programs'][0]['assetScope'] = 'PE·VC'
+        main, branch = self._context_pair(only_p)
+        diff = rehearsal.compare(main, branch, None, {'p'})
+        self.assertTrue(diff['verdict']['no_unexpected_data_key'], diff['notice_context_rows_unexpected'])
+        self.assertEqual(sorted(diff['notice_context_rows_differ']), ['notices#0', 'programs#0'])
+        self.assertNotIn('PE·VC', json.dumps(diff, ensure_ascii=False))  # names and ids only, no values
+        # Not written down, or written down but the program itself does not differ: stop.
+        self.assertFalse(rehearsal.compare(main, branch)['verdict']['no_unexpected_data_key'])
+        self.assertFalse(rehearsal.compare(main, branch, None, {'q'})['verdict']['no_unexpected_data_key'])
+
+    def test_any_other_row_of_the_notice_context_stops(self):
+        def also(change):
+            def edit(c):
+                c['programs'][0]['assetScope'] = 'PE·VC'
+                change(c)
+            return edit
+        others = {
+            'a row of another program': lambda c: c['notices'][1].update(assetClass='VC'),
+            'a fund commitment of another program': lambda c: c['fundCommitments'][0].update(amountKrw=2),
+            'an institution row': lambda c: c['institutions'][0].update(lpName='Y'),
+            'a value outside the lists': lambda c: c.update(reportDate='e'),
+            'a row added': lambda c: c['notices'].append({'noticeId': 'p', 'assetClass': 'PE'}),
+            'a row removed': lambda c: c['notices'].pop(0),
+        }
+        for name, change in others.items():
+            with self.subTest(name):
+                main, branch = self._context_pair(also(change))
+                diff = rehearsal.compare(main, branch, None, {'p'})
+                self.assertFalse(diff['verdict']['no_unexpected_data_key'])
+                self.assertFalse(diff['passed'])
+                self.assertIn('public_notice_context', diff['data_keys_unexpected'])
+        # Another data key never passes, whatever is written down.
+        main, branch = self._context_pair(lambda c: None)
+        main['data_key_sha256']['other'], branch['data_key_sha256']['other'] = 'a', 'b'
+        self.assertEqual(rehearsal.compare(main, branch, None, {'p'})['data_keys_unexpected'], ['other'])
+
+    def test_the_written_down_programs_are_read_from_the_expected_events_file(self):
+        path = ROOT / 'services/lp/tools/rehearsal_expected_events.json'
+        self.assertEqual(rehearsal.load_context_programs(path), {
+            'ibk-2025-18fd0388efb1dbc2', 'ibk-2026-bc3a60706f5f1e6a', 'kdb-2026-a5ceeffdc12a3ed1'})
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / 'e.json'
+            for content in ({'kind': 'other'}, {'kind': rehearsal.EXPECTED_EVENTS_KIND, 'events': {}, 'notice_context_programs': 'p'},
+                            {'kind': rehearsal.EXPECTED_EVENTS_KIND, 'events': {}, 'notice_context_programs': ['']}):
+                bad.write_text(json.dumps(content))
+                with self.subTest(content=content), self.assertRaises(rehearsal.RehearsalRefused):
+                    rehearsal.load_context_programs(bad)
+            bad.write_text(json.dumps({'kind': rehearsal.EXPECTED_EVENTS_KIND, 'events': {}}))
+            self.assertEqual(rehearsal.load_context_programs(bad), set())
+
     def test_checked_at_only_is_counted_apart(self):
         a = rehearsal.summarize({'programs': [{'id': 'x', 'checked_at': '1'}]}, {}, {'notices': []}, label='main')
         b = rehearsal.summarize({'programs': [{'id': 'x', 'checked_at': '2'}]}, {}, {'notices': []}, label='new')
