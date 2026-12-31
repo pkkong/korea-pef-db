@@ -365,6 +365,30 @@ class InstitutionCollectionTests(unittest.TestCase):
             fresh = boards.update_catalog({}, report, STAMP)
         self.assertEqual(fresh['institution_notices'], [])
 
+    def test_a_stand_in_never_calls_boards_that_declined_and_keeps_what_they_stored(self):
+        configs = boards.load_configs()
+        self.assertLessEqual(boards.STAND_IN_SKIPS, set(configs))
+        self.assertIn('ibk', boards.STAND_IN_SKIPS)                         # no answer to the check, undecided
+        called = []
+        def collector(given):
+            called.extend(given)
+            return {'checked_at': STAMP, 'notices': [], 'holds': [], 'coverage': {}}
+        result = boards.collect_as_stand_in(configs, collector)
+        self.assertEqual(set(called), set(configs) - boards.STAND_IN_SKIPS)
+        self.assertEqual({h.get('channel_id', h['institution_id']) for h in result['holds']}, set(boards.STAND_IN_SKIPS))
+        self.assertTrue(all(h['error'].startswith('못 읽음') for h in result['holds']))
+        current = boards.update_catalog({}, self.collect(), STAMP)          # a stored 'tp' notice
+        self.assertTrue(current['institution_notices'])
+        self.assertEqual(boards.update_catalog(current, result, STAMP)['institution_notices'],
+                         current['institution_notices'])
+
+    def test_a_scan_is_not_read_without_the_mac_reader(self):
+        scan = b'%PDF-1.4 scan'
+        with patch.object(boards, 'extract_attachment', return_value={'format': 'pdf', 'text': ''}), \
+                patch('platform.system', return_value='Linux'):
+            with self.assertRaises(boards.OcrUnavailable):
+                boards._document_text(scan, 2)
+
     def test_attachments_must_be_observed_and_reproducible_from_bytes(self):
         n = self.collect()['notices'][0]
         url = n['attachments'][0]['url']

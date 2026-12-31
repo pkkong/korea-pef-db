@@ -230,11 +230,11 @@ class Workflows(unittest.TestCase):
         steps = lambda body: re.sub(r'\n  #.*', '', body[body.index('    steps:\n'):]).rstrip()
         mark = ("      - name: Mark that this job started\n        id: started\n"
                 "        run: echo \"started=true\" >> \"$GITHUB_OUTPUT\"\n")
-        for name, runner in (('collect-koreapost', 'ubuntu-latest'),):
+        for name, runner in (('collect-koreapost', 'ubuntu-latest'), ('collect-institution-boards', 'ubuntu-latest')):
             with self.subTest(job=name):
                 first, retry = jobs[name], jobs[name + '-retry']
                 self.assertTrue(steps(first).startswith('    steps:\n' + mark))
-                self.assertEqual(steps(first).replace(mark, ''), steps(retry).replace(f'name: {name}-retry', f'name: {name}'))
+                self.assertEqual(steps(first).replace(mark, ''), steps(retry).replace(f'name: {name}-retry', f'name: {name}').replace(' --stand-in', ''))
                 self.assertIn(f'runs-on: {runner}\n', retry)
                 self.assertIn(f"if: ${{{{ !cancelled() && needs.{name}.result == 'cancelled' && needs.{name}.outputs.started != 'true' }}}}\n", retry)
                 self.assertIn(name, save_needs)
@@ -243,6 +243,15 @@ class Workflows(unittest.TestCase):
         for name in ('collect-kexim', 'collect-kfinco', 'collect-ktcu'):
             self.assertNotIn(name + '-retry', jobs)
             self.assertIn(name, save_needs)
+
+    def test_the_board_stand_in_skips_refusing_boards_and_has_no_relay(self):
+        text = (self.ROOT / 'collect-kgrowth-programs.yml').read_text()
+        start = text.index('  collect-institution-boards-retry:\n')
+        retry = text[start:text.index('  collect:\n', start)]
+        self.assertEqual(retry.count('collect_lp_institution_boards.py --stand-in '), 1)
+        self.assertNotIn('LP_SOURCE_WORKER_TOKEN', retry)
+        self.assertEqual(text.count('collect_lp_institution_boards.py --stand-in '), 1)     # the usual job reads every board
+        self.assertNotIn('collect-shared-retry', text)          # its two associations decline or block
 
     def test_a_failed_institution_still_reaches_the_save_and_the_unread_list(self):
         import re

@@ -118,6 +118,25 @@ def load_configs(*, include_pending=False):
     return {i:c for i,c in configs.items() if include_pending or c.get('enabled',True)}
 
 
+# Boards that declined automated reading (robots rule or refusal, checked 12/31), block the hosted
+# runner, or gave no answer to that check (ibk: visits from a new place are undecided). A stand-in
+# job is a new kind of runner for them, so it never calls them.
+STAND_IN_SKIPS = frozenset({'sema', 'tp', 'mmaa', 'geps', 'kamco', 'kfinco', 'kfcc', 'cwma', 'moel_iaci_ocio',
+                            'ibk'})
+
+
+def collect_as_stand_in(configs, collector=None):
+    """Read the other boards; each skipped one is listed as unread and keeps its stored notices."""
+    skipped = {key: c for key, c in configs.items() if key in STAND_IN_SKIPS}
+    result = (collector or collect)({key: c for key, c in configs.items() if key not in skipped})
+    for config in skipped.values():
+        result['holds'].append({
+            'institution_id': config['institution_id'], 'stage': 'institution_listing',
+            **({'channel_id': config['channel_id']} if 'channel_id' in config else {}),
+            'error': '못 읽음: 대신 실행에서는 이 게시판을 읽지 않음; 직전 자료 유지'})
+    return result
+
+
 CHANNEL_ADAPTERS = {'samsungfund_ocio', 'miraeasset_ocio'}
 
 
@@ -860,14 +879,17 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--institution', choices=sorted(load_configs(include_pending=True)), help='Verify one configured or pending institution without publication')
     parser.add_argument('--eif-ocio-report', type=Path, help='Collect other channels and add the separately collected EIF OCIO report')
+    parser.add_argument('--stand-in', action='store_true', help='Run in place of a job that got no runner: skip boards that declined automated reading')
     args = parser.parse_args()
+    if args.institution and args.stand_in:
+        parser.error('a stand-in run reads every allowed board')
     if args.institution and args.eif_ocio_report:
         parser.error('single-channel verification and a separate EIF report are mutually exclusive')
     configs = ({args.institution: load_configs(include_pending=True)[args.institution]}
                if args.institution else load_configs())
     if args.eif_ocio_report:
         configs.pop('moel_eif_ocio', None)
-    result = collect(configs)
+    result = collect_as_stand_in(configs) if args.stand_in else collect(configs)
     if args.eif_ocio_report:
         try:
             eif = json.loads(args.eif_ocio_report.read_text()) if args.eif_ocio_report.is_file() else None

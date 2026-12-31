@@ -124,9 +124,15 @@ jobs:
     if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 20
+    outputs:
+      # Absent only when no runner was given; the '-retry' job then runs the same steps elsewhere.
+      started: ${{ steps.started.outputs.started }}
     env:
       LP_SOURCE_WORKER_TOKEN: ${{ secrets.LP_SOURCE_WORKER_TOKEN }}
     steps:
+      - name: Mark that this job started
+        id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
@@ -264,7 +270,7 @@ jobs:
           path: /tmp/lp-kfinco-collection.json
           if-no-files-found: error
   # GitHub gave no Mac runner to 55 of 280 jobs from 12/4 to 12/30 (none of 40 Ubuntu jobs), and
-  # such a job ends 'cancelled' after 15 minutes without a step. The job below then
+  # such a job ends 'cancelled' after 15 minutes without a step. Each of the two jobs below then
   # runs the same steps once on another kind of runner; a job that did start is never repeated.
   # KEXIM, K-FINCO and KTCU have none: a site that declines automated visits, or gave no answer to the
   # 12/31 check, is read only by its usual job. Another Mac kind can also read KEXIM's one scan
@@ -290,8 +296,49 @@ jobs:
           name: koreapost-collection
           path: /tmp/koreapost-collection.json
           if-no-files-found: error
+  collect-institution-boards-retry:
+    # Ubuntu, not the Intel Mac: that one read an NPS scan differently from the stored text and the
+    # save refused it (11/18 run 44313622936). Without the Mac reader a scan is left unread and its
+    # stored notice stays. '--stand-in' leaves out the boards that declined automated reading, and
+    # there is no relay token here, so no board is reached by another way.
+    needs: [collect-eif-ocio, collect-institution-boards]
+    if: ${{ !cancelled() && needs.collect-institution-boards.result == 'cancelled' && needs.collect-institution-boards.outputs.started != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install official attachment readers
+        run: python3 -m pip install 'pypdf==6.10.0' 'olefile==0.47' 'truststore==0.10.5'
+      - name: Test independent institution-board discovery
+        run: python3 -m unittest services.lp.tests.test_lp_board_adapter_nps services.lp.tests.test_lp_board_adapter_cwma services.lp.tests.test_lp_pdf_ocr services.lp.tests.test_lp_pending_collection services.lp.tests.test_lp_attachment_policy services.lp.tests.test_lp_board_adapters_mutuals services.lp.tests.test_lp_board_adapters_pensions services.lp.tests.test_lp_board_adapter_kfcc services.lp.tests.test_lp_board_adapters_banks services.lp.tests.test_lp_board_adapter_pck services.lp.tests.test_lp_board_adapter_sema services.lp.tests.test_lp_board_adapter_mmaa services.lp.tests.test_lp_board_adapter_kbiz services.lp.tests.test_lp_board_adapter_geps services.lp.tests.test_lp_board_adapter_kamco services.lp.tests.test_lp_board_adapter_moel services.lp.tests.test_lp_board_adapter_kfinco services.lp.tests.test_lp_kbiz_notice_terms services.lp.tests.test_lp_kfinco_notice_terms services.lp.tests.test_collect_lp_institution_boards services.lp.tests.test_lp_institution_notice_terms services.lp.tests.test_lp_kfcc_notice_terms services.lp.tests.test_lp_three_board_collection services.lp.tests.test_lp_regional_transport services.lp.tests.test_lp_sema_regional_transport services.lp.tests.test_lp_cu_transport services.lp.tests.test_lp_ipv4_transport
+      - name: Receive the separate EIF OCIO report
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: lp-eif-ocio-collection
+          path: /tmp
+      - name: Discover configured official institution boards
+        run: python3 services/lp/src/collect_lp_institution_boards.py --stand-in --eif-ocio-report /tmp/eif-ocio-collection.json --output /tmp/lp-institution-collection.json
+      - name: Add the reviewed 2020+ history import (once; the publisher re-validates)
+        if: hashFiles('data/lp_history_import_request.json') != ''
+        run: |
+          read COMMIT FILE SHA < <(python3 -c "import json;r=json.load(open('data/lp_history_import_request.json'));print(r['commit'],r['file'],r['sha256'])")
+          git fetch -q --depth 1 origin "$COMMIT"
+          git show "$COMMIT:$FILE" > /tmp/lp-history-import.json
+          python3 services/lp/src/build_lp_history_import.py merge --collection /tmp/lp-institution-collection.json \
+            --import-file /tmp/lp-history-import.json --sha256 "$SHA"
+      - name: Pass direct institution evidence to publisher
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lp-institution-collection
+          path: /tmp/lp-institution-collection.json
+          if-no-files-found: error
   collect:
-    needs: [slot, collect-ktcu, collect-koreapost, collect-kexim, collect-shared, collect-kfinco, collect-institution-boards, collect-koreapost-retry]
+    needs: [slot, collect-ktcu, collect-koreapost, collect-kexim, collect-shared, collect-kfinco, collect-institution-boards, collect-koreapost-retry, collect-institution-boards-retry]
     if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     # Reproduce bounded Vision extraction from raw scan bytes during publication.
     runs-on: macos-latest
