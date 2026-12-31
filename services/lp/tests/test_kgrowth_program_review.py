@@ -215,5 +215,9 @@ class ScopeReviewTests(unittest.TestCase):
         self.assertIn('1,650억원',page)
         self.assertEqual(page.count('현대차그룹미래차성장펀드 50억원'),1)
         self.assertIn('공동출자자가 빠지면 펀드당 중형 320억원, 소형 140억원',page)
+        review=next(r for r in json.loads((SRC.parents[2]/'data/kgrowth_program_reviews.json').read_text())
+                    if r['id']=='kgrowth-2026-tech-7-ecosystem')
+        quote=review['facts']['contribution_note']['quote']
+        self.assertIn('공동출자자가 참여하지 않는 경우 미래모빌리티 분야의 펀드당 출자금액은 중형 320억원, 소형 각 140억원',quote)
 
 if __name__=='__main__':unittest.main()
