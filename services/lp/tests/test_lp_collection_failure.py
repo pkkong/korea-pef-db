@@ -12,48 +12,111 @@ sys.path.insert(0, str(SRC))
 class CollectorFailureReports(unittest.TestCase):
     """A collector that cannot read its source writes a failure report, never '공고 0건'."""
 
-    def test_ktcu_parse_failure_keeps_the_raw_response_apart(self):
-        import tempfile
-        import collect_ktcu_program as ktcu
-        page = (b'<html><head><title>\xea\xb3\xb5\xec\xa7\x80\xec\x82\xac\xed\x95\xad</title></head><body>'
-                b'<div>changed board</div><p>someone@example.org 02-0000-0000 1588-0000 010-0000-0000</p>'
-                b'<a href="mailto:someone@example.org">mail</a><span>2026-12-30</span></body></html>')
-        with tempfile.TemporaryDirectory() as folder:
-            output, raw = Path(folder) / 'ktcu.json', Path(folder) / 'private' / 'ktcu-failed.html'
-            with patch.object(ktcu, '_get', return_value=page), \
-                 patch.object(sys, 'argv', ['ktcu', '--output', str(output), '--failed-response', str(raw)]):
-                with self.assertRaises(ValueError):
-                    ktcu.main()
-            value = json.loads(output.read_text())
-            self.assertEqual(value['notices'], [])
-            self.assertIn('Missing or duplicate KTCU board container', value['error'])
-            self.assertEqual(value['failed_response']['bytes'], len(page))
-            failed = value['failed_response']
-            self.assertTrue(failed['kept'])
-            self.assertEqual(failed['sha256'], __import__('hashlib').sha256(page).hexdigest())
-            self.assertEqual((failed['title'], failed['kept_copy'], failed['masked_contacts']), ('공지사항', 'contacts masked', 5))
-            self.assertTrue(failed['received_at'])
-            # only a copy with contacts masked is kept; the HTML is otherwise as received.
-            kept = raw.read_bytes()
-            self.assertTrue(kept.startswith(b'<!-- contacts masked copy of sha256 ' + failed['sha256'].encode()))
-            for contact in (b'someone@example.org', b'0000-0000', b'1588-0000'):
-                self.assertNotIn(contact, kept)
-            self.assertIn(b'<div>changed board</div>', kept)
-            self.assertIn(b'<span>2026-12-30</span>', kept)
-            # The report itself never carries the raw page.
-            self.assertNotIn('changed board', output.read_text())
+    # invented people and numbers, everywhere a page can carry them
+    SECRETS = ('홍길동', '김철수', 'gildong', '1234', '5678', '02-000-0000', '+82', 'example', '투자팀', '표 안의 글')
+    PAGE = '''<!DOCTYPE html PUBLIC "홍길동 gildong@example.org"><?note 홍길동 010-1234-5678?>
+<html lang="ko"><head><title>공지사항 | 한국교직원공제회 홍길동</title><meta name="author" content="gildong@example.org">
+<style>.a:before{content:"홍길동 02-000-0000"}</style><script>var who="홍길동", tel="+82 10 1234 5678";</script></head>
+<body class="sub 홍길동 tel-010-1234-5678" onload="call('+82-10-1234-5678')"><!-- 담당 투자팀 홍길동 대리 gildong@example.org -->
+<div class="board-list" id="홍길동" data-owner="gildong@example.org"><ul id="%s"><li><a href="mailto:gildong%%40example.org" title="홍길동 과장(☎ 010-1234-5678)">
+투자팀 홍길동 대리 +82 10 1234 5678</a><img alt="김철수 +82-2-1234-5678" src="/홍길동.png"><input value="홍길동"></li></ul></div>
+<gildong@example.org>홍길동 과장(☎ 02-000-0000)</gildong@example.org><a홍길동>gildong&#64;example.org</a홍길동>
+<![CDATA[홍길동 010-1234-5678]]><textarea>담당 부서 투자팀 홍길동</textarea><noscript>표 안의 글 01012345678</noscript>%s</body></html>'''
 
-    def test_ktcu_records_the_status_and_final_address_of_its_last_response(self):
+    def read_failure(self, page):
+        import contextlib, io, tempfile
+        import collect_ktcu_program as ktcu
+        with tempfile.TemporaryDirectory() as folder:
+            output, kept = Path(folder) / 'ktcu.json', Path(folder) / 'apart' / 'ktcu.html'
+            said = io.StringIO()
+            with patch.object(ktcu, '_get', return_value=page), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said), \
+                 patch.object(sys, 'argv', ['ktcu', '--output', str(output), '--failed-outline', str(kept)]):
+                with self.assertRaises(ValueError) as error:
+                    ktcu.main()
+            files = {p.name: p.read_text() for p in Path(folder).rglob('*') if p.is_file()}
+        self.assertEqual(sorted(files), ['ktcu.html', 'ktcu.json'])
+        return files, json.loads(files['ktcu.json']), said.getvalue() + str(error.exception)
+
+    def test_no_text_of_an_unread_page_is_kept_anywhere(self):
+        import hashlib
+        import re
+        for encoding in ('utf-8', 'cp949'):
+            page = (self.PAGE % ('changed', '')).replace('☎', 'T').encode(encoding)
+            if encoding == 'cp949':
+                # the collector itself reads utf-8 only; the outline is read in the page's own charset
+                from lp_collection_failure import outline
+                files = {'ktcu.html': outline(page)}
+                said = ''
+            else:
+                files, value, said = self.read_failure(page)
+                failed = value['failed_response']
+                self.assertEqual((value['notices'], failed['bytes'], failed['sha256']), ([], len(page), hashlib.sha256(page).hexdigest()))
+                self.assertIn('Missing or duplicate KTCU board container', value['error'])
+                self.assertEqual((failed['title_length'], failed['title_names_institution'], failed['elements_with_id']), (19, True, {'ulList': 0}))
+                self.assertEqual(failed['address'], 'www.ktcu.or.kr/PPW-CSB-000101')
+                self.assertEqual(set(failed), {'address', 'status', 'received_at', 'sha256', 'bytes', 'title_length',
+                                               'title_names_institution', 'outline_kept', 'elements_with_id'})
+            for name, text in {**files, 'log': said}.items():
+                for secret in self.SECRETS:
+                    if name == 'ktcu.json' and secret.isdigit():
+                        text = re.sub(r'"(?:sha256|received_at|checked_at)": "[^"]*"', '', text)
+                    if name == 'ktcu.html' and secret.isdigit():
+                        text = text.split('\n', 1)[1]        # the first line is the original's fingerprint
+                    with self.subTest(file=name, encoding=encoding, secret=secret):
+                        self.assertNotIn(secret, text)
+            self.assertNotRegex(files['ktcu.html'], '[가-힣@+]|href|alt=|title=|value=|data-|onload|<script|<style|var who')
+            self.assertIn('<body class="sub other other">\n', files['ktcu.html'])
+            self.assertIn('<div id="other" class="board-list">\n<ul id="changed">\n<li>\n<a>\n[', files['ktcu.html'])
+
+    def test_the_outline_alone_shows_the_same_missing_or_duplicate_board(self):
+        from ktcu_listing import board_container
+        from lp_board_adapters_pensions import _Document
+        from lp_collection_failure import outline
+        hidden = '<script>var x=\'<ul id="ulList">\';</script><!-- <ul id="ulList"> -->'
+        boards = {'missing': ('changed', ''), 'only in a script or comment': ('changed', hidden),
+                  'another tag': ('changed', '<div id="ulList"></div>'), 'nearly the name': ('ulList ', ''),
+                  'twice': ('ulList', '<ul id="ulList"></ul>'), 'one': ('ulList', hidden), 'left open': ('ulList', '<ul id="ulList"><li>')}
+
+        def answer(html):
+            try:
+                node = board_container(_Document(html).root)
+                return 'one', len(list(node.nodes('li')))
+            except ValueError as error:
+                return str(error)
+        seen = {}
+        for name, parts in boards.items():
+            page = self.PAGE % parts
+            seen[name] = answer(page)
+            with self.subTest(board=name):
+                self.assertEqual(answer(outline(page.encode())), seen[name])
+        self.assertEqual({n for n, a in seen.items() if a == ('one', 1)}, {'one'})
+        self.assertEqual({a for n, a in seen.items() if n != 'one'}, {'Missing or duplicate KTCU board container'})
+        # and through the collector itself
+        _, value, _ = self.read_failure((self.PAGE % boards['twice']).encode())
+        self.assertEqual(value['failed_response']['elements_with_id'], {'ulList': 2})
+
+    def test_only_an_outline_passes_the_check_before_upload(self):
+        from lp_collection_failure import is_outline, outline
+        good = outline((self.PAGE % ('ulList', '')).encode())
+        self.assertTrue(is_outline(good))
+        head, body = good.split('\n', 1)
+        for bad in (self.PAGE % ('ulList', ''), body, '', good + 'a word', good + '<!-- note -->\n', good + '<a href="x">\n', good + '<gildong>\n',
+                    good + '<p class="tel-010-1234-5678">\n', good + '<p id="홍길동">\n', good + '[12 letters]\n', head + ' 홍길동\n'):
+            with self.subTest(bad=bad[-40:]):
+                self.assertFalse(is_outline(bad))
+
+    def test_the_report_names_host_and_path_only(self):
         from lp_collection_failure import LastResponse, report
 
         def fetch(url):
-            fetch.last = {'status': 200, 'final_url': url + '&moved=1'}
-            return b'<html><title>x</title></html>'
+            fetch.last = {'status': 200, 'final_url': 'https://www.ktcu.or.kr/login;jsessionid=ABC?name=gildong#x'}
+            return b'%PDF-1.7 gildong'
         last = LastResponse(fetch)
         last('https://www.ktcu.or.kr/PPW-CSB-000101?curPage=1')
-        failed = report('2026-12-31T00:00:00+00:00', ValueError('x'), last)['failed_response']
-        self.assertEqual((failed['status'], failed['final_url']), (200, 'https://www.ktcu.or.kr/PPW-CSB-000101?curPage=1&moved=1'))
-        self.assertFalse(failed['kept'])
+        failed = report('2026-12-31T00:00:00+00:00', ValueError('x'), last, Path('/nonexistent/never-written'))['failed_response']
+        self.assertEqual((failed['status'], failed['address']), (200, 'www.ktcu.or.kr/login'))
+        self.assertFalse(failed['outline_kept'])                # a file that is not a page leaves no outline
+        self.assertNotIn('gildong', json.dumps(failed))
 
     def test_growth_failure_writes_a_report_and_lets_the_run_continue(self):
         import tempfile

@@ -237,9 +237,9 @@ class Workflows(unittest.TestCase):
         for name in ('collect-ktcu', 'collect-ktcu-retry'):
             job = text[text.index(f'\n  {name}:\n'):]
             job = job[:re.search(r'\n  [a-z-]+:\n', job[3:]).start() + 3]
-            # the masked copy goes where the one-day upload looks, never into the kept report
-            self.assertIn('--output /tmp/ktcu-collection.json --failed-response /tmp/lp-unread-responses/ktcu.html\n', job)
-            upload = job[job.index('- name: Pass official evidence to publisher'):job.index('- name: Keep responses')]
+            # only a page outline goes where the one-day upload looks
+            self.assertIn('--output /tmp/ktcu-collection.json --failed-outline /tmp/lp-page-outlines/ktcu.html\n', job)
+            upload = job[job.index('- name: Pass official evidence to publisher'):job.index('- name: Keep the outline')]
             self.assertIn('        if: always()\n', upload)
             self.assertIn('path: /tmp/ktcu-collection.json\n', upload)
         calls = re.findall(r'report_lp_source_outages\.py (.+)', text)

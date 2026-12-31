@@ -1,0 +1,19 @@
+name: Keep page outlines
+description: The shape of a page a collector could not read, with none of its text, for one day
+inputs:
+  name:
+    description: Which collection job
+    required: true
+runs:
+  using: composite
+  steps:
+    # The artifact is public: only files that hold nothing but an outline are uploaded.
+    - name: Check the outlines
+      shell: bash
+      run: python3 scripts/keep_page_outlines.py /tmp/lp-page-outlines /tmp/lp-page-outlines-checked
+    - uses: actions/upload-artifact@v4
+      with:
+        name: lp-page-outline-${{ inputs.name }}
+        path: /tmp/lp-page-outlines-checked
+        if-no-files-found: ignore
+        retention-days: 1

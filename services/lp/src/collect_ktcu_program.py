@@ -415,8 +415,8 @@ def collect(seed_program, checked_at, fetch=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--failed-response', type=Path,
-                        help='where to keep the raw official response that failed to parse (kept privately)')
+    parser.add_argument('--failed-outline', type=Path,
+                        help='where to keep the outline (tags, ids, classes, text lengths) of a page that failed to parse')
     args = parser.parse_args()
     checked_at = datetime.now(timezone.utc).isoformat()
     seed = next(p for p in json.loads((ROOT / 'data/lp_programs_pilot.json').read_text())['programs'] if p['id'] == PROGRAM_ID)
@@ -429,7 +429,8 @@ def main():
         result = {'checked_at': checked_at, **collect(seed, checked_at, fetch=last)}
     except Exception as error:
         # A failure report, not '공고 0건': the publication keeps stored KTCU data with this error.
-        write_report(args.output, failure_report(checked_at, error, last, args.failed_response, link_suggestions=[]))
+        write_report(args.output, failure_report(checked_at, error, last, args.failed_outline, institution='교직원공제회',
+                                                board_id='ulList', link_suggestions=[]))
         raise
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_suffix(args.output.suffix + '.tmp')

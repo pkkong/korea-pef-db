@@ -56,13 +56,18 @@ def last_page(html, url):
     return counts[2] if counts else None
 
 
-def parse_rows(html,url):
-    root,q=_root(html,url)
+def board_container(root):
     containers=[n for n in root.nodes('ul') if n.attrs.get('id')=='ulList']
     if len(containers)!=1:
         raise ValueError('Missing or duplicate KTCU board container')
+    return containers[0]
+
+
+def parse_rows(html,url):
+    root,q=_root(html,url)
+    container=board_container(root)
     rows=[];seen=set()
-    for node in containers[0].nodes('li'):
+    for node in container.nodes('li'):
         anchors=[(a,m) for a in node.nodes('a') if (m:=re.fullmatch(r"javascript:fn_view\('(\d+)'\);?",a.attrs.get('href','')))]
         if not anchors:
             continue
@@ -78,7 +83,7 @@ def parse_rows(html,url):
         rows.append({'source_id':'ktcu:'+ident,'url':'https://www.ktcu.or.kr/PPW-CSB-000101/'+ident,
                      'title':title,'date':stamp,'pinned':not num.isdigit()});seen.add(ident)
     if not rows:
-        empty=re.search(r'(?:등록된|검색된|조회된)\s*(?:게시물|게시글|자료|내용|결과)(?:이|가)?\s*없',containers[0].clean())
+        empty=re.search(r'(?:등록된|검색된|조회된)\s*(?:게시물|게시글|자료|내용|결과)(?:이|가)?\s*없',container.clean())
         if not empty or q.get('curPage',['1'])!=['1']:
             raise ValueError('Unconfirmed empty KTCU board')
         counts=[n.clean() for n in root.nodes('div','sort-tit')]
