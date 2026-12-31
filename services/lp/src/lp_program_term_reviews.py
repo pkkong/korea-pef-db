@@ -71,6 +71,14 @@ def load(path=ENTRIES):
     return entries
 
 
+def amount_reviews(entries):
+    """{program_id: {'removed', 'values'}} for the fact guard: a reviewed offering takes the
+    per-fund figures away, and the program must show the reviewed offering for that to stand."""
+    return {pid: {'removed': REPLACED,
+                  'values': {k: entry[k] for k in ('commitment_label', 'commitment_amount_krw', 'manager_count_label', 'segments')}}
+            for pid, entry in entries.items() if 'segments' in entry}
+
+
 def apply(programs, entries):
     """Replace the reviewed figures in place; return the ids that changed."""
     changed = []

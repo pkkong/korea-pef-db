@@ -395,5 +395,105 @@ class NotPublic(unittest.TestCase):
                 self.assertNotIn(word, text, name)
 
 
+class DeadlineTime(unittest.TestCase):
+    """A same-day deadline without its time is a loss, never a new value (중기중앙회 163452, 12/31)."""
+    TIMED = {'deadline': '2026-07-31T15:00:00+09:00', 'deadline_precision': 'datetime',
+             'schedule_stages': [dict(STAGES[0]), {'date': '2026-07-31T15:00:00+09:00', 'stage': 'application',
+                                                   'source_url': CALL['url'], 'precision': 'datetime'}]}
+    DAY = {'deadline': '2026-07-31', 'deadline_precision': 'date',
+           'schedule_stages': [dict(STAGES[0]), {'date': '2026-07-31', 'stage': 'application',
+                                                 'source_url': CALL['url'], 'precision': 'date'}]}
+
+    def test_time_dropped_without_a_new_original_keeps_day_and_time(self):
+        kept, listed = run(program(**self.TIMED), program(**self.DAY))
+        self.assertEqual(without_check(kept[0]), program(**self.TIMED))
+        self.assertEqual([(k['group'], k['lost'], k['state']) for k in listed], [('schedule', ['deadline_time'], 'no_source')])
+
+    def test_a_new_original_read_as_the_day_alone_does_not_take_the_time_away(self):
+        new_url = 'https://www.kbiz.or.kr/new-link'
+        day = {**self.DAY, 'schedule_stages': [dict(STAGES[0]), {'date': '2026-07-31', 'stage': 'deadline',
+                                                                 'source_url': new_url, 'precision': 'date'}]}
+        after = program(events=[CALL, RESULT, notice('모집 공고', new_url)], **day)
+        kept, listed = run(program(**self.TIMED), after)
+        self.assertEqual((kept[0]['deadline'], kept[0]['deadline_precision']), ('2026-07-31T15:00:00+09:00', 'datetime'))
+        self.assertIn({'date': '2026-07-31T15:00:00+09:00', 'stage': 'application', 'source_url': CALL['url'],
+                       'precision': 'datetime'}, kept[0]['schedule_stages'])
+        self.assertNotIn('2026-07-31', [s['date'] for s in kept[0]['schedule_stages']])
+        self.assertEqual([(k['lost'], k['state'], k['sources']) for k in listed], [(['deadline_time'], 'unclear', [new_url])])
+
+    def test_another_day_or_a_new_time_is_a_changed_value(self):
+        for deadline in ('2026-08-07', '2026-07-31T17:00:00+09:00'):
+            with self.subTest(deadline=deadline):
+                after = program(**{**self.TIMED, 'deadline': deadline})
+                self.assertEqual(run(program(**self.TIMED), after), ([after], []))
+        self.assertEqual(run(program(**self.DAY), program(**self.TIMED))[1], [])
+
+    def test_a_lost_deadline_and_its_time_are_one_loss(self):
+        kept, listed = run(program(**self.TIMED), program(deadline=None))
+        self.assertEqual(listed[0]['lost'], ['deadline'])
+        self.assertEqual(kept[0]['deadline'], '2026-07-31T15:00:00+09:00')
+
+
+class ReviewedOffering(unittest.TestCase):
+    """A reviewed offering replaces a misread per-fund figure (과기공 2025 상반기, 12/31)."""
+    SEMA = 'sema-2025-e9b39277c860b2fc'
+
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+        import lp_program_term_reviews as terms
+        self.terms = terms
+        self.entries = terms.load()
+        url = self.entries[self.SEMA]['source_url']
+        self.before = {'id': self.SEMA, 'institution_id': 'sema', 'events': [{'type': '모집 공고', 'url': url}],
+                       'deadline': '2025-04-30T16:00:00+09:00', 'manager_count_label': '3개사',
+                       'per_fund_amount_krw': 200_000_000_000}
+
+    def reviewed(self, program):
+        program = {**program, 'events': [dict(e) for e in program['events']]}
+        self.terms.apply([program], self.entries)
+        return program
+
+    def test_the_reviewed_total_stands_and_the_misread_per_fund_figure_goes(self):
+        after = self.reviewed(self.before)
+        kept, listed = guard.keep_previous([self.before], [after], reviewed=self.terms.amount_reviews(self.entries))
+        self.assertEqual(listed, [])
+        self.assertNotIn('per_fund_amount_krw', kept[0])
+        self.assertEqual((kept[0]['commitment_label'], kept[0]['commitment_amount_krw']), ('총 1,200억원', 120_000_000_000))
+        self.assertEqual([s['name'] for s in kept[0]['segments']], ['바이오·헬스케어', '크레딧'])
+
+    def test_without_the_review_the_old_figure_is_kept_as_before(self):
+        after = self.reviewed(self.before)
+        kept, listed = guard.keep_previous([self.before], [after])
+        self.assertEqual(kept[0]['per_fund_amount_krw'], 200_000_000_000)
+        self.assertEqual([(k['lost'], k['state']) for k in listed], [(['per_fund_amount_krw'], 'no_source')])
+
+    def test_the_review_backs_only_what_it_replaced_and_only_while_shown(self):
+        reviews = self.terms.amount_reviews(self.entries)
+        cases = {
+            'label differs': {'commitment_label': '총 1,300억원'},
+            'segment changed': {'segments': [{'name': '크레딧', 'amount_krw': 100_000_000_000, 'manager_count': '2개사',
+                                              'per_fund_amount_krw': 50_000_000_000}]},
+            'total gone too': {'commitment_amount_krw': None},
+        }
+        for name, change in cases.items():
+            with self.subTest(name):
+                after = {**self.reviewed(self.before), **change}
+                kept, listed = guard.keep_previous([self.before], [after], reviewed=reviews)
+                self.assertEqual(kept[0]['per_fund_amount_krw'], 200_000_000_000)
+                self.assertEqual(listed[0]['group'], 'amount')
+        other = program(commitment_amount_krw=None)
+        kept, listed = guard.keep_previous([program()], [other], reviewed=reviews)
+        self.assertEqual(kept[0]['commitment_amount_krw'], 30_000_000_000)
+
+    def test_a_review_without_an_offering_takes_nothing_away(self):
+        self.assertNotIn('kdb-2020-3e5529c3639f2cac', self.terms.amount_reviews(self.entries))
+
+    def test_publication_gives_the_guard_the_reviews_it_applied(self):
+        source = (Path(__file__).resolve().parents[1] / 'src' / 'publish_lp_programs.py').read_text()
+        guard_at = source.index('fact_guard.keep_previous(')
+        self.assertLess(source.index('term_reviews.apply(data[\'programs\'], reviewed_terms)'), guard_at)
+        self.assertIn('reviewed=term_reviews.amount_reviews(reviewed_terms)', source[guard_at:guard_at + 400])
+
+
 if __name__ == '__main__':
     unittest.main()

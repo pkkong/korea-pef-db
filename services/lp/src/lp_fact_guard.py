@@ -15,7 +15,8 @@ The comparison is made per group of facts that must agree with each other:
 * ``amount``: the amounts, their label, segments and funding plan.
 
 A group *loses* a fact when a value becomes empty, a manager drops out or a result
-notice drops out. A changed value is not a loss. For a group that loses a fact, the
+notice drops out. A deadline that keeps its day but drops the time it showed (2026-07-31 15:00
+read as 2026-07-31) also loses a fact, ``deadline_time``. A changed value is not a loss. For a group that loses a fact, the
 new run's values stand only when a new official original attached to the program in
 this run backs the loss:
 
@@ -27,6 +28,16 @@ this run backs the loss:
    '취소하지 않음', '취소 없음') and not as a mere question ('취소 여부', '취소 검토').
    A cancellation never empties the amount or the schedule: the amount and the dates
    of the original call are facts of that call (state ``cancel_kept``, values kept).
+
+A deadline whose time alone dropped never stands without a judgment: a date-only reading of
+the same day says less, not something new. It keeps its previous day and time (``no_source``
+without a new original, else ``unclear``).
+
+A reviewed correction of a program's offering (``data/lp_program_term_reviews.json``,
+lp_program_term_reviews) may take a figure away, e.g. a minimum fund size misread as the per-fund
+commitment (과기공 2025 상반기). That loss stands only for the figures the review replaces, and
+only while the program shows exactly the reviewed offering; any other loss in the group is
+compared as above.
 
 A deadline is the one value that may go empty without a value read for it: when a new
 recruitment notice is attached (cited as the announcement or application stage, of
@@ -72,7 +83,8 @@ AMOUNT_FIELDS = ('commitment_amount_krw', 'total_commitment_amount_krw', 'per_fu
                  'commitment_label', 'segments', 'funding_plan')
 GROUPS = {
     'outcome': ('selected_gps', 'status', 'status_as_of'),
-    'schedule': ('deadline',),
+    # Put back together: a restored time needs its precision.
+    'schedule': ('deadline', 'deadline_precision'),
     'amount': AMOUNT_FIELDS,
 }
 GROUP_STAGES = {'outcome': ('selection', 'preferred'), 'schedule': ('announcement', 'application', 'deadline')}
@@ -101,11 +113,20 @@ def _results(program):
             if e.get('type') in RESULT_TYPES and e.get('url')}
 
 
+def _time_dropped(previous, current):
+    """The same deadline day without the time the previous version showed."""
+    before, after = previous.get('deadline'), current.get('deadline')
+    return (isinstance(before, str) and isinstance(after, str) and 'T' in before and 'T' not in after
+            and before[:10] == after[:10])
+
+
 def lost_by_group(previous, current):
     """{group: [lost fact names]} for the facts `previous` had and `current` no longer has."""
     lost = {}
     for group, fields in (('schedule', ('deadline',)), ('amount', AMOUNT_FIELDS)):
         names = [f for f in fields if not _empty(previous.get(f)) and _empty(current.get(f))]
+        if group == 'schedule' and _time_dropped(previous, current):
+            names.append('deadline_time')
         if names:
             lost[group] = names
     outcome = []
@@ -191,6 +212,8 @@ def _decide(group, lost, new_sources, program, source_text):
             return None
         return 'unclear'
     if group == 'schedule':
+        if lost == ['deadline_time']:
+            return 'unclear'
         if any(_deadline_read(url, program) for url in new_sources):
             return None
         if 'deadline' in lost and any(_new_call(url, program, source_text) for url in new_sources):
@@ -222,9 +245,19 @@ def _restore(group, previous, program):
             key=lambda s: str(s.get('date') or ''))
 
 
-def keep_previous(previous_programs, programs, withdrawn=(), previous_kept=(), today=None, source_text=None):
+def _reviewed(program, lost, review):
+    """True when a reviewed offering takes exactly these figures away and the program shows it."""
+    return bool(review) and set(lost) <= set(review['removed']) and all(
+        program.get(field) == value for field, value in review['values'].items())
+
+
+def keep_previous(previous_programs, programs, withdrawn=(), previous_kept=(), today=None, source_text=None,
+                  reviewed=None):
     """Return (programs, kept): a group that would lose facts without a new original speaking to it
     keeps its previously published values.
+
+    `reviewed` maps a program id to a reviewed offering {'removed': fields, 'values': {field: value}}
+    (lp_program_term_reviews.amount_reviews); its amount loss stands as described above.
 
     `kept` lists {'program_id', 'group', 'lost', 'state', 'reason', 'since'} (+ 'sources' when
     unclear) for the summary and the program holds. `source_text(url)` returns a short text of a
@@ -251,6 +284,8 @@ def keep_previous(previous_programs, programs, withdrawn=(), previous_kept=(), t
         for group in ('outcome', 'schedule', 'amount'):
             if group not in lost:
                 continue
+            if group == 'amount' and _reviewed(program, lost[group], (reviewed or {}).get(program['id'])):
+                continue  # a reviewed correction replaced the figure
             state = _decide(group, lost[group], new_sources, program, source_text)
             if state is None:
                 continue  # a new value read from a new original, or one saying the outcome ends

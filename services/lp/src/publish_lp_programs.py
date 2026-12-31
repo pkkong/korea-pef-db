@@ -615,7 +615,8 @@ def prepare(current, report, gp_profiles=None):
     # Reviewed PE credit leagues stay public but are labelled `크레딧` (user decision 2026-12-04).
     credit_programs.apply(data['programs'], credit_programs.load())
     # Offering figures a reviewer corrected against the original (e.g. 과기공 2025 상반기).
-    term_reviews.apply(data['programs'], term_reviews.load())
+    reviewed_terms = term_reviews.load()
+    term_reviews.apply(data['programs'], reviewed_terms)
     # Submission deadlines a reviewer read from the original (e.g. 2026 IBK 혁신펀드).
     deadline_reviews.apply(data['programs'], deadline_reviews.load())
     # Official result notices a reviewer tied to their call (e.g. 산업은행 세컨더리 소형 재공고).
@@ -630,7 +631,8 @@ def prepare(current, report, gp_profiles=None):
         data.get('institution_notices'), data.get('shared_notices'), data.get('history_notices'))
     data['programs'], data['kept_previous_facts'] = fact_guard.keep_previous(
         current.get('programs', []), data['programs'], data['program_withdrawals'],
-        current.get('kept_previous_facts', []), str(report['checked_at'])[:10], source_text=source_text)
+        current.get('kept_previous_facts', []), str(report['checked_at'])[:10], source_text=source_text,
+        reviewed=term_reviews.amount_reviews(reviewed_terms))
     data['program_holds'] = data.get('program_holds', []) + [
         {'program_id': k['program_id'], 'reason': k['reason'] + ' (' + ', '.join(k['lost']) + f", {k['since']}부터)"}
         for k in data['kept_previous_facts']]
