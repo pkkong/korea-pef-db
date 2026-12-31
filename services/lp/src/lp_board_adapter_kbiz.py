@@ -152,18 +152,24 @@ def parse_detail(html, url, config):
                 raise ValueError('KBIZ download route mismatch')
             args = parse_qs(p.query, keep_blank_values=True)
             # Observed file keys: a plain number (`seq`) until 2026-12-03, then a hex-encoded
-            # encrypted key (`seqEncr`). Exactly one of the two is accepted.
-            keys = set(args) - {'orgalFle', 'saveFle', 'fleDwnDs'}
-            if (len(keys) != 1 or not {'orgalFle', 'saveFle', 'fleDwnDs'} <= set(args)
+            # encrypted key (`seqEncr`). Observed save names: `saveFle=<digits>.<ext>` until
+            # 2026-12-21, then a hex-encoded `saveFleEncr` by 2026-12-24. Exactly one of each
+            # pair is accepted, and the plain number never pairs with the encrypted save name.
+            file_keys = set(args) & {'seq', 'seqEncr'}
+            save_keys = set(args) & {'saveFle', 'saveFleEncr'}
+            if (len(file_keys) != 1 or len(save_keys) != 1
+                    or set(args) != {'orgalFle', 'fleDwnDs'} | file_keys | save_keys
                     or any(len(v) != 1 or not v[0] for v in args.values())):
                 raise ValueError('KBIZ download identity mismatch')
-            key = keys.pop()
-            file_id = args[key][0]
+            key, save_key = file_keys.pop(), save_keys.pop()
+            file_id, save_id = args[key][0], args[save_key][0]
             if (args['fleDwnDs'] != ['bbsAttachFile']
                     or not (key == 'seq' and re.fullmatch(r'\d+', file_id)
                             or key == 'seqEncr' and re.fullmatch(r'(?:[a-fA-F0-9]{2}){4,128}', file_id))
-                    or not re.fullmatch(r'[a-fA-F0-9]+', args['orgalFle'][0])
-                    or not re.fullmatch(r'\d+\.[A-Za-z0-9]+', args['saveFle'][0])):
+                    or not (save_key == 'saveFle' and re.fullmatch(r'\d+\.[A-Za-z0-9]+', save_id)
+                            or save_key == 'saveFleEncr' and key == 'seqEncr'
+                            and re.fullmatch(r'(?:[a-fA-F0-9]{2}){4,256}', save_id))
+                    or not re.fullmatch(r'[a-fA-F0-9]+', args['orgalFle'][0])):
                 raise ValueError('KBIZ download identity mismatch')
             if file_id in seen or not name:
                 raise ValueError('KBIZ duplicate/unnamed file')

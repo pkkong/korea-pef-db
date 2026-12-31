@@ -50,6 +50,26 @@ class KbizTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 kbiz.parse_detail(page.replace('seqEncr=' + enc + '"', bad + '"'), DETAIL_URL, CONFIG)
 
+    def test_detail_accepts_the_encrypted_save_name_observed_2026_12_24(self):
+        # The stored-file name moved from `saveFle=<digits>.<ext>` to hex `saveFleEncr`, paired with `seqEncr`.
+        enc = 'ab12' * 12  # fake hex keys in the observed shape (48 and 128 hex digits)
+        save = 'cd34' * 32
+        page = DETAIL.replace('saveFle=123456.hwp&fleDwnDs=bbsAttachFile&seq=456">',
+                              'saveFleEncr=' + save + '&amp;fleDwnDs=bbsAttachFile&amp;seqEncr=' + enc + '" class="btn120">')
+        n = kbiz.parse_detail(page, DETAIL_URL, CONFIG)
+        self.assertEqual(n['attachments'][0]['name'], '선정계획.hwp')
+        self.assertIn('saveFleEncr=' + save, n['attachments'][0]['url'])
+        legacy_pair = DETAIL.replace('saveFle=123456.hwp', 'saveFleEncr=' + save)
+        for bad in (page.replace('saveFleEncr=' + save, 'saveFleEncr=' + save + '&amp;saveFle=1.hwp'),
+                    page.replace('saveFleEncr=' + save, 'saveFleEncr=../x.hwp'),
+                    page.replace('saveFleEncr=' + save, 'saveFleEncr=4'),
+                    page.replace('saveFleEncr=' + save, 'saveFleEncr='),
+                    page.replace('saveFleEncr=' + save, 'otherEncr=' + save),
+                    page.replace('&amp;seqEncr=' + enc, ''),
+                    legacy_pair):
+            with self.subTest(bad=bad[-200:]), self.assertRaises(ValueError):
+                kbiz.parse_detail(bad, DETAIL_URL, CONFIG)
+
     def test_title_comparison_only_omitted_observed_category(self):
         self.assertTrue(kbiz.titles_match('국내 펀드 모집', '[사업공고] 국내 펀드 모집'))
         for a, b in [('[사업공고] 국내 펀드 모집', '[입찰공고] 국내 펀드 모집'),
