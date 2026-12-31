@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Put the day's Brief on the published site without rebuilding it.
+"""Put the day's Brief on a finished site without rebuilding it.
 
   manifest SITE            write SITE/site-files.json: every file's path and SHA-256, nothing else
   prepare  --out DIR       copy the live site, add the new issue(s) of the daily archive, check
+  add      --out DIR       the same for one issue a person has decided (--issue: that issue in front of the
+                           published ones), with its order, lead, summaries and links, onto --site-dir
+  trial    SITE            before a full build goes out: both ways add an issue to it, for the next day and
+                           for next year's first days. A changed screen shows here, not on publishing morning
   verify   --out DIR       after the upload: the live addresses serve exactly the prepared files
   settle   --out DIR       just before the upload: if the live site changed meanwhile, prepare again (twice at most)
 
@@ -313,8 +317,23 @@ def seen_in_browser(site: Path) -> bool:
     return True
 
 
-def check(base: Path, site: Path, added: list[str], raw_issues: list[dict] = ()) -> list[str]:
-    """Problems that stop the publication; empty when the site may go out."""
+def label_problems(name: str, page: str, day: str) -> list[str]:
+    """A related-article panel the issue went to: its rows stand first, and each label tells its own year."""
+    span = overlay.panel_span(page)
+    labels = re.findall(r'[?&]date=(\d{4}-\d\d-\d\d)"[^>]*>\s*([\d.]+) 브리프', page[span[0]:span[1]] if span else "")
+    problems = []
+    new = sum(d == day for d, _ in labels)
+    if not new or any(d != day for d, _ in labels[:new]):
+        problems.append(f"{name}: the new issue's articles do not stand first")
+    wrong = [f"{text} for {d}" for d, text in labels if f"{text} 브리프" != overlay.issue_label(d, day[:4])]
+    if wrong:
+        problems.append(f"{name}: an issue is named without its year: {wrong[:3]}")
+    return problems
+
+
+def check(base: Path, site: Path, added: list[str], raw_issues: list[dict] = (), decided: bool = False) -> list[str]:
+    """Problems that stop the publication; empty when the site may go out. decided: a person chose the
+    issue's summaries, so it may carry them."""
     before, after = site_files(base), site_files(site)
     text = lambda folder, name: (folder / name).read_text(encoding="utf-8")
     problems = []
@@ -348,7 +367,7 @@ def check(base: Path, site: Path, added: list[str], raw_issues: list[dict] = ())
         problems.append("earlier search rows changed")
     for day in added:
         issue = now.get(day) or {"articles": []}
-        if any(a.get("summaryShown") or a.get("summaryText") or a.get("summaryLines") for a in issue["articles"]):
+        if not decided and any(a.get("summaryShown") or a.get("summaryText") or a.get("summaryLines") for a in issue["articles"]):
             problems.append(f"{day}: an article carries a summary")
         if sum(bool(a.get("lead")) for a in issue["articles"]) != 1:
             problems.append(f"{day}: not one lead story")
@@ -372,6 +391,8 @@ def check(base: Path, site: Path, added: list[str], raw_issues: list[dict] = ())
                 problems.append(f"{name}: links to nothing {sorted(lost)[:3]}")
             if _outside_panels(name, body) != _outside_panels(name, was_body):
                 problems.append(f"{name}: changed outside its Brief panel")
+            if name.startswith(("gp/", "lp/")):
+                problems += label_problems(name, body, next((d for d in added if f'date={d}"' in body), added[0]))
     if text(site, MANIFEST).encode() != build_manifest(site):
         problems.append("the file list is not this site's")
     return problems
@@ -441,7 +462,160 @@ def write_report(out: Path, report: dict) -> dict:
     return report
 
 
-def prepare(out: Path, archive: str, day: str, base_url: str = "", base_dir: Path | None = None, wait: int = 0, runs: str = "") -> dict:
+def _write(site: Path, changes: dict[str, str]) -> None:
+    for name, body in changes.items():
+        (site / name).parent.mkdir(parents=True, exist_ok=True)
+        (site / name).write_bytes(body.encode())
+
+
+def _own_list(folder: Path) -> bytes:
+    """The folder's file list, which must be its own."""
+    raw = (folder / MANIFEST).read_bytes() if (folder / MANIFEST).exists() else b""
+    read_manifest(raw)
+    if raw != build_manifest(folder):
+        raise Stop("the folder differs from its file list")
+    return raw
+
+
+def _finish(out: Path, report: dict, raw_issues: list[dict] = (), decided: bool = False, look: bool = True) -> dict:
+    """The last part of both ways: the file list, every check, and the report."""
+    base, site = out / "base", out / "site"
+    (site / MANIFEST).write_bytes(build_manifest(site))
+    problems = check(base, site, report["added"], raw_issues, decided)
+    if problems:
+        raise Stop("checks failed: " + "; ".join(problems[:10]))
+    overlay.self_check(lambda name: (site / name).read_text(encoding="utf-8"), site_files(site))
+    if look:
+        report["notes"].append("every article of the new issue shows in a browser" if seen_in_browser(site)
+                               else "no browser started here; the page's data was only read by a browser's rules")
+    old, new = site_files(base), site_files(site)
+    report.update(publish=True, changed=[n for n in new if n not in old or old[n].read_bytes() != new[n].read_bytes()], files=len(new))
+    return write_report(out, report)
+
+
+FIRST_ADDRESS = re.compile(r"^https://kpef-(gp|lp)\.vercel\.app/([a-z0-9_-]+\.html)$")
+
+
+def decided_issue(issues: list[dict], published: list[dict], ordered: bool) -> tuple[dict, dict, dict[str, dict]]:
+    """(stored issue, issue as shown, what its search rows carry besides) for an issue a person decided,
+    made by the functions the full build uses, so the next full build draws the same."""
+    from services.home.src.search_index import _summary
+    from services.newsletter.src import section_display
+    from services.newsletter.web.newsletter_ui import screen_archive
+    from services.shared.web.panels import article_date
+    if issues[1:] != published:
+        raise Stop("the issues after the new one are not the published ones")
+    # The collector may still name the manager and institution pages by their first address. The published
+    # archive keeps this site's own paths, so the new issue is stored and shown with them; any other address stops.
+    issues = [json.loads(json.dumps(issues[0])), *issues[1:]]
+    for a in issues[0]["articles"]:
+        for x in [*(a.get("gpProfileLinks") or []), *(a.get("lpProfileLinks") or []), *(a.get("programLinks") or [])]:
+            x["url"] = FIRST_ADDRESS.sub(r"/\1/\2", str(x.get("url") or ""))
+    shown = screen_archive(issues)[0]
+    if ordered:                                  # what brief_section_display.json's "ordered" does in a full build
+        shown["orderSet"] = True
+    for a in shown["articles"]:
+        for x in [*(a.get("gpProfileLinks") or []), *(a.get("lpProfileLinks") or []), *(a.get("programLinks") or [])]:
+            if not str(x.get("url") or "").startswith("/"):
+                raise Stop(f"a link that is not to this site's page: {x.get('url')} ({a['title'][:40]})")
+    more = {}
+    for a in section_display.apply(issues)[0]["articles"]:
+        ran, summary = article_date(a.get("publishedDate", "")), _summary(a)
+        more[a["url"]] = {**({"p": ran} if ran else {}), **({"x": summary} if summary else {})}
+    if set(more) != {a["url"] for a in shown["articles"]}:
+        raise Stop("the first page and the Brief would show different articles")
+    return issues[0], shown, more
+
+
+def add(out: Path, issue: Path, day: str, site_dir: Path, ordered: bool, look: bool = True) -> dict:
+    """One decided issue onto a finished site folder, which is only read."""
+    if out.exists() and any(out.iterdir()):
+        raise Stop(f"{out} is not empty")
+    base, site = out / "base", out / "site"
+    base.mkdir(parents=True)
+    shutil.copytree(site_dir, base, dirs_exist_ok=True)
+    raw = _own_list(base)
+    read = lambda name: (base / name).read_text(encoding="utf-8")
+    files = site_files(base)
+    overlay.self_check(read, files)
+    issues = json.loads(issue.read_text(encoding="utf-8"))
+    if issues[0]["reportDate"] != day:
+        raise Stop(f"the decided issue is of {issues[0]['reportDate']}, not {day}")
+    stored, shown, more = decided_issue(issues, json.loads(read("brief/archive.json")), ordered)
+    changes, notes = overlay.add_issue(read, files, stored, shown)
+    rows = json.loads(changes["search-index.json"])
+    for r in rows:
+        if r["t"] == "기사" and r.get("d") == shown["visibleDate"]:
+            r.update(more[r["u"]])
+    changes["search-index.json"] = overlay._index_text(rows)
+    shutil.copytree(base, site)
+    _write(site, changes)
+    return _finish(out, {"day": day, "base": sha(raw), "publish": False, "added": [day], "changed": [], "notes": notes}, decided=True, look=look)
+
+
+def trial_days(newest: str) -> list[str]:
+    """The next day, and the first and fourth of the next January."""
+    year = int(newest[:4]) + 1
+    return [(datetime.fromisoformat(newest) + timedelta(days=1)).date().isoformat(), f"{year}-01-01", f"{year}-01-04"]
+
+
+def trial_issue(archive: list[dict], day: str) -> dict:
+    """An issue for the day out of published articles with links to every kind of page, under other
+    headlines and addresses, each with a summary that the automatic way must leave out."""
+    rows = [a for i in archive for a in i["articles"]]
+    picked = []
+    for field in ("gpProfileLinks", "lpProfileLinks", "programLinks", "title"):
+        picked += [a for a in rows if a.get(field) and a not in picked][:6]
+    articles = []
+    for n, a in enumerate(json.loads(json.dumps(picked))):
+        for key in ("leadPick", "storyWith", "summaryOwn"):
+            a.pop(key, None)
+        line = f"점검용으로 {n}번째 기사에 붙인 요약 문장이며 공개되지 않습니다."
+        names = " ".join(x["name"] for x in [*(a.get("gpProfileLinks") or []), *(a.get("lpProfileLinks") or [])])   # a headline must name what it links to
+        a.update(id=f"trial-{day}-{n}", rank=n, title=f"[점검 {n}] {names} {a['title']}", url=f"https://news.example/{day}/{n}", summaryText=line, summaryLines=[line])
+        articles.append(a)
+    return {"reportDate": day, "visibleDate": day.replace("-", "."), "basis": "", "articleCount": len(articles), "articles": articles}
+
+
+def trial(site_dir: Path, days: list[str] | None = None, look: bool = True) -> list[dict]:
+    """Both ways of adding an issue, tried on a finished site for each day. Every problem is told at once."""
+    archive = json.loads((site_dir / "brief/archive.json").read_text(encoding="utf-8"))
+    done, failed = [], []
+    other = [n for n in SETTINGS if (site_dir / n).exists() and (site_dir / n).read_bytes() != (SETTINGS_DIR / n).read_bytes()]
+    if other:
+        failed.append(f"{' and '.join(other)} differ from {SETTINGS_DIR.relative_to(ROOT)}, which the automatic way copies")
+    with tempfile.TemporaryDirectory() as folder:
+        if not (site_dir / MANIFEST).exists():       # written when the site is published; the folder itself is only read
+            site_dir = Path(shutil.copytree(site_dir, Path(folder) / "site"))
+            (site_dir / MANIFEST).write_bytes(build_manifest(site_dir))
+        _try_days(site_dir, archive, days or trial_days(archive[0]["reportDate"]), look, done, failed)
+    if failed:
+        raise Stop("a new issue cannot go onto this site: " + " | ".join(failed))
+    return done
+
+
+def _try_days(site_dir: Path, archive: list[dict], days: list[str], look: bool, done: list[dict], failed: list[str]) -> None:
+    for day in dict.fromkeys(days):
+        issue = trial_issue(archive, day)
+        decided = json.loads(json.dumps(issue))
+        decided["articles"][0].update(leadPick=True, summaryOwn=True)
+        for way in ("automatic", "decided"):
+            with tempfile.TemporaryDirectory() as folder:
+                source, out = Path(folder) / "archive.json", Path(folder) / "out"
+                source.write_text(json.dumps([issue if way == "automatic" else decided, *archive], ensure_ascii=False), encoding="utf-8")
+                try:
+                    report = (prepare(out, str(source), day, base_dir=site_dir, look=look) if way == "automatic"
+                              else add(out, source, day, site_dir, ordered=True, look=look))
+                    for kind in ("gp/", "lp/institution-"):
+                        if not any(n.startswith(kind) for n in report["changed"]):
+                            raise Stop(f"no {kind} page was reached, so its panel was not tried")
+                    done.append({"day": day, "way": way, "changed": len(report["changed"])})
+                except (Stop, KeyError, ValueError, TypeError, AttributeError, StopIteration, ImportError) as error:
+                    failed.append(f"{day}, {way}: {type(error).__name__ + ': ' if not isinstance(error, Stop) else ''}{error}")
+
+
+def prepare(out: Path, archive: str, day: str, base_url: str = "", base_dir: Path | None = None, wait: int = 0, runs: str = "",
+            look: bool = True) -> dict:
     if out.exists() and any(out.iterdir()):
         raise Stop(f"{out} is not empty")
     base, site = out / "base", out / "site"
@@ -454,10 +628,7 @@ def prepare(out: Path, archive: str, day: str, base_url: str = "", base_dir: Pat
         return write_report(out, {**report, "notes": [source]})
     if base_dir:
         shutil.copytree(base_dir, base, dirs_exist_ok=True)
-        raw = (base / MANIFEST).read_bytes() if (base / MANIFEST).exists() else b""
-        read_manifest(raw)
-        if raw != build_manifest(base):
-            raise Stop("the folder differs from its file list")
+        raw = _own_list(base)
     else:
         raw = copy_live(base_url, base)
     report["base"] = sha(raw)
@@ -477,20 +648,10 @@ def prepare(out: Path, archive: str, day: str, base_url: str = "", base_dir: Pat
             stored, shown = overlay.new_issue(raw_issue, read=read, files=files, earlier=[
                 *live, *(i for i in source if str(i["reportDate"]) < str(raw_issue["reportDate"]))])
             changes, notes = overlay.add_issue(read, files, stored, shown)
-            for name, body in changes.items():
-                (site / name).parent.mkdir(parents=True, exist_ok=True)
-                (site / name).write_bytes(body.encode())
+            _write(site, changes)
             report["added"].insert(0, stored["reportDate"])
             report["notes"] += [*notes, f"{stored['reportDate']}: {len(stored['articles'])} of {len(raw_issue['articles'])} articles are new"]
-        (site / MANIFEST).write_bytes(build_manifest(site))
-        problems = check(base, site, report["added"], waiting)
-        if problems:
-            raise Stop("checks failed: " + "; ".join(problems[:10]))
-        overlay.self_check(read, site_files(site))
-        report["notes"].append("every article of the new issue shows in a browser" if seen_in_browser(site)
-                               else "no browser started here; the page's data was only read by a browser's rules")
-        old, new = site_files(base), site_files(site)
-        report.update(publish=True, changed=[n for n in new if n not in old or old[n].read_bytes() != new[n].read_bytes()], files=len(new))
+        return _finish(out, report, waiting, look=look)
     return write_report(out, report)
 
 
@@ -535,6 +696,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("manifest").add_argument("site", type=Path)
+    sub = commands.add_parser("trial")
+    sub.add_argument("site", type=Path)
+    sub.add_argument("--day", action="append", help="another day to try instead of the usual ones; may be repeated")
+    sub = commands.add_parser("add")
+    sub.add_argument("--out", type=Path, required=True)
+    sub.add_argument("--site-dir", type=Path, required=True, help="the finished site folder")
+    sub.add_argument("--issue", type=Path, required=True, help="the archive with the decided issue in front")
+    sub.add_argument("--day", required=True)
+    sub.add_argument("--ordered", action="store_true", help="a person set the issue's order")
     for name in ("prepare", "settle", "verify"):
         sub = commands.add_parser(name)
         sub.add_argument("--out", type=Path, required=True)
@@ -552,6 +722,13 @@ def main(argv: list[str] | None = None) -> int:
             body = build_manifest(args.site)
             (args.site / MANIFEST).write_bytes(body)
             print(f"{MANIFEST}: {len(json.loads(body))} files")
+            return 0
+        if args.command == "trial":
+            for row in trial(args.site, args.day):
+                print(f"{row['day']} {row['way']}: {row['changed']} files changed, all checks passed")
+            return 0
+        if args.command == "add":
+            print(json.dumps(add(args.out, args.issue, args.day, args.site_dir, args.ordered), ensure_ascii=False, indent=1))
             return 0
         if not (args.site_url.startswith("https://") or args.command == "prepare" and args.site_dir):
             raise Stop("--site-url must be an https address")

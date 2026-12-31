@@ -255,7 +255,8 @@ class PublishBriefIssue(unittest.TestCase):
         start, end = overlay._script_value(page, overlay.DATA_MARK)[1:]
         self.assertNotIn("<", page[start:end])
         # As it was written before: only '</' was spelled another way.
-        old = page[:start] + page[start:end].replace("\\\\u003c", "@").replace("\\u003c", "<").replace("@", "\\\\u003c").replace("</", "<\\/") + page[end:]
+        plain = page[start:end].replace("\\\\u003c", "@").replace("\\u003c", "<").replace("@", "\\\\u003c")
+        old = page[:start] + "<\\/".join(plain.split("</")) + page[end:]     # the earlier, weak spelling
         self.assertEqual(overlay.page_issues(page), overlay.page_issues(old))
         self.assertTrue(any("to its end" in p for p in publish.unreadable_data(old)))
         site = self.tmp / "out/site"
@@ -269,15 +270,6 @@ class PublishBriefIssue(unittest.TestCase):
                             ("<script>'<!--<script -->'</script>c", ["'<!--<script -->'"]),
                             ("<script>'<!--<script '</script>rest", ["'<!--<script '</script>rest"])):
             self.assertEqual(found, publish.scripts(page))
-
-    def test_a_site_spelled_the_earlier_way_is_still_known(self):
-        path = self.base / "brief/index.html"
-        page = path.read_text(encoding="utf-8")
-        value, start, end = overlay._script_value(page, overlay.DATA_MARK)
-        value[9]["articles"][0]["title"] += " </b> <i>"
-        path.write_text(page[:start] + json.dumps(value, ensure_ascii=False).replace("</", "<\\/") + page[end:], encoding="utf-8")
-        self.remake()
-        self.assertTrue(self.run_prepare()["publish"])
 
     def test_a_browser_that_shows_too_little_stops_and_a_missing_one_is_noted(self):
         rows = lambda issue: "".join(f'<h3 class="pn-article-title"><a href="{overlay.h(a["url"])}" rel="x">{overlay.h(a["title"])}</a></h3>'
@@ -400,6 +392,123 @@ class PublishBriefIssue(unittest.TestCase):
         home.write_text(home.read_text(encoding="utf-8").replace("오늘의 브리프", "오늘 브리프"), encoding="utf-8")
         self.remake()
         self.assertStops("drawn differently")
+
+    def test_the_sites_own_fold_words_are_kept(self):
+        """'기사 9건 모두 보기' counts all the rows, '기사 4건 더 보기' those that open: whichever the site has."""
+        for name in ("gp/gp-8.html", "lp/institution-nps.html"):
+            path = self.base / name
+            page = path.read_text(encoding="utf-8")
+            path.write_text(re.sub(r"기사 (\{n\}|\d+)건 모두 보기", lambda m: f"기사 {m[1] if m[1] == '{n}' else int(m[1]) - 5}건 더 보기", page), encoding="utf-8")
+        home = self.base / "index.html"                    # and the first page may have no Brief shortcut
+        home.write_text(re.sub(r'<a href="/brief/"><div>브리프<small>.*?</a>', "", home.read_text(encoding="utf-8")), encoding="utf-8")
+        self.remake()
+        self.run_prepare()
+        self.assertIn("<summary>기사 4건 더 보기</summary>", self.text("gp/gp-8.html"))
+        self.assertIn('data-label="기사 {n}건 더 보기"><summary>기사 2건 더 보기</summary>', self.text("lp/institution-nps.html"))
+        self.assertNotIn("모두 보기", self.text("gp/gp-8.html") + self.text("lp/institution-nps.html"))
+
+    def test_a_fold_in_new_words_stops(self):
+        path = self.base / "gp/gp-8.html"
+        path.write_text(path.read_text(encoding="utf-8").replace("건 모두 보기", "건 펼치기"), encoding="utf-8")
+        self.remake()
+        self.assertStops("in new words")
+
+    def test_a_new_year(self):
+        """The first issue of January stands first, and last year's issues say their year on the pages it goes to."""
+        new = {**self.new, "reportDate": "2027-01-04", "visibleDate": "2027.01.04"}
+        self.write([new, *self.issues])
+        report = self.run_prepare(day="2027-01-04")
+        page = self.text("gp/gp-8.html")
+        labels = re.findall(r">([\d.]+) 브리프</a>", page)
+        self.assertEqual(["01.04", "01.04", "2026.04.01", "2026.03.31"], labels[:4])
+        self.assertFalse([x for x in labels if len(x) == 5 and x != "01.04"])
+        self.assertEqual("2027.01.04", json.loads(self.text("search-index.json"))[4]["d"])
+        self.assertEqual("2027-01-04", overlay.page_issues(self.text("brief/index.html"))[0]["reportDate"])
+        self.assertIn("brief/past/2026-03.json", report["changed"])      # an issue leaving the page goes to its own month
+        self.assertEqual([], publish.label_problems("gp/gp-8.html", page, "2027-01-04"))
+        self.assertIn("without its year", publish.label_problems("x", page.replace("2026.04.01 브", "04.01 브"), "2027-01-04")[0])
+        self.assertIn("without its year", publish.label_problems("x", page.replace("2026.04.01 브", "2025.04.01 브"), "2027-01-04")[0])
+        self.assertIn("do not stand first", publish.label_problems("x", self.text("gp/gp-8.html", "out").replace("date=2027-01-04", "date=2026-01-04", 1), "2027-01-04")[0])
+
+    def decided(self):
+        new = json.loads(json.dumps({**self.new, "reportDate": "2027-01-04", "visibleDate": "2027.01.04"}))
+        for a in new["articles"]:
+            a["programLinks"] = []
+            a["lpProfileLinks"] = [x for x in a["lpProfileLinks"] if x["code"] == "nps"]
+            a["gpProfileLinks"] = [{"id": "8", "name": "가온PE", "url": "https://kpef-gp.vercel.app/gp-8.html"} for x in a["gpProfileLinks"] if x["id"] == "7"]
+            for x in a["lpProfileLinks"]:
+                x["url"] = "/lp/institution-nps.html"
+            a["summaryText"], a["summaryLines"] = "", []
+        line = "가온PE가 새별전자 평택공장을 판다."
+        new["articles"][0].update(summaryText=line, summaryLines=[line], summaryOwn=True, leadPick=True)
+        return new
+
+    def add(self, issues):
+        try:
+            from services.newsletter.src import brief_lead  # noqa: F401
+        except ImportError:
+            self.skipTest("the full build's own functions are not in this checkout")
+        self.write(issues)
+        return publish.add(self.tmp / "added", self.archive, "2027-01-04", self.base, ordered=True)
+
+    def test_a_decided_issue_keeps_its_summary_and_lead(self):
+        report = self.add([self.decided(), *self.issues])
+        self.assertEqual(["2027-01-04"], report["added"])
+        first = overlay.page_issues(self.text("brief/index.html", "added"))[0]
+        self.assertTrue(first["orderSet"])
+        self.assertIn("새별전자 평택공장을 판다.", self.text("index.html", "added"))
+        rows = {r["u"]: r for r in json.loads(self.text("search-index.json", "added"))}
+        self.assertEqual("가온PE가 새별전자 평택공장을 판다.", rows["https://news.example/n1"]["x"])
+        self.assertIn('<span class="pn-count">9건</span>', self.text("gp/gp-8.html", "added"))
+
+    def test_a_decided_issue_with_the_first_addresses_is_stored_with_the_sites_own(self):
+        # 12/31: the collector named the pages by their first address (kpef-gp/kpef-lp.vercel.app), LP ones too.
+        new = self.decided()
+        for a in new["articles"]:
+            for x in a["lpProfileLinks"]:
+                x["url"] = "https://kpef-lp.vercel.app/institution-nps.html"
+        self.assertTrue(any(a["lpProfileLinks"] for a in new["articles"]) and any(a["gpProfileLinks"] for a in new["articles"]))
+        report = self.add([new, *self.issues])
+        self.assertEqual(["2027-01-04"], report["added"])
+        stored = json.loads(self.text("brief/archive.json", "added"))[0]
+        urls = [x["url"] for a in stored["articles"] for x in [*a["gpProfileLinks"], *a["lpProfileLinks"]]]
+        self.assertIn("/gp/gp-8.html", urls)
+        self.assertIn("/lp/institution-nps.html", urls)
+        self.assertEqual([], [u for u in urls if not u.startswith("/")])
+        page = self.text("brief/index.html", "added")
+        self.assertNotIn("vercel.app/gp-8", page)
+        self.assertNotIn("vercel.app/institution-nps", page)
+        self.assertIn('<span class="pn-count">9건</span>', self.text("gp/gp-8.html", "added"))
+
+    def test_a_decided_issue_with_another_outside_address_stops(self):
+        new = self.decided()
+        for a in new["articles"]:
+            for x in a["lpProfileLinks"]:
+                x["url"] = "https://kpef-lp.example.com/institution-nps.html"
+        with self.assertRaisesRegex(publish.Stop, "not to this site's page"):
+            self.add([new, *self.issues])
+
+    def test_a_decided_issue_on_other_past_issues_stops(self):
+        past = copy.deepcopy(self.issues)
+        past[3]["articles"][0]["title"] = "바뀐 제목"
+        with self.assertRaisesRegex(publish.Stop, "not the published ones"):
+            self.add([self.decided(), *past])
+
+    def test_the_trial_tells_a_changed_screen_before_it_goes_out(self):
+        (self.base / publish.MANIFEST).unlink()             # a build that is not published yet has no list
+        before = publish.build_manifest(self.base)
+        with mock.patch.object(publish, "add", lambda *a, **k: {"changed": ["gp/gp-8.html", "lp/institution-nps.html"]}):
+            done = publish.trial(self.base)
+            self.assertEqual(["2026-04-02", "2027-01-01", "2027-01-04"], [d["day"] for d in done if d["way"] == "automatic"])
+            self.assertEqual(before, publish.build_manifest(self.base))
+            self.assertFalse((self.base / publish.MANIFEST).exists())
+            path = self.base / "lp/institution-nps.html"     # only the rows' own markup changed
+            path.write_text(path.read_text(encoding="utf-8").replace('class="pn-article-title"', 'class="pn-article-name"'), encoding="utf-8")
+            with self.assertRaisesRegex(publish.Stop, "2027-01-04, automatic: .*drawn differently"):
+                publish.trial(self.base)
+            (self.base / "_headers").write_text("other", encoding="utf-8")
+            with self.assertRaisesRegex(publish.Stop, "_headers differ"):
+                publish.trial(self.base)
 
     def test_a_bad_address_stops(self):
         self.new["articles"][0]["url"] = "javascript:alert(1)"

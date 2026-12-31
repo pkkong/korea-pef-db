@@ -6,8 +6,12 @@ summaries of earlier issues are carried over byte for byte. A new issue changes
   index.html (today's panel and one shortcut), search-index.json, search-index-past.json,
   and the related-article panel of each manager, institution or program page the issue links to.
 
-Nothing here opens a network address or a database, and no summary is written: a new article
-carries its headline, outlet and links only.
+Both ways of adding an issue end here (scripts/publish_brief_issue.py): 'prepare', the automatic one, where
+a new article carries its headline, outlet and links only, and 'add', for an issue a person has decided.
+Nothing here opens a network address or a database.
+
+Wording that has differed between releases (the fold's label, the first page's shortcut) is read from the
+site itself, so a full build may change it without a change here.
 
 self_check() draws the parts of the newest published issue again from the site's own data. A
 difference means the site's screens have changed since this module was written, and stops the run.
@@ -242,6 +246,11 @@ def _home_span(page: str) -> tuple[int, int]:
     return _between(page, '<section id="brief" ', "</section>", "today's panel on the first page")
 
 
+def _has_shortcut(page: str) -> bool:
+    """Releases since 2026-12-31 have no Brief shortcut on the first page."""
+    return "<div>브리프<small>" in page
+
+
 def _shortcut(issue: dict) -> str:
     return f"<div>브리프<small>{issue['visibleDate']} · 기사 {len(issue['articles'])}건</small></div>"
 
@@ -249,6 +258,8 @@ def _shortcut(issue: dict) -> str:
 def home_page(page: str, old: dict, issue: dict) -> str:
     start, end = _home_span(page)
     page = page[:start] + home_panel(issue) + page[end:]
+    if not _has_shortcut(page):
+        return page
     return _one(page, _shortcut(old), _shortcut(issue), "Brief shortcut on the first page")
 
 
@@ -314,16 +325,35 @@ def panel_span(page: str) -> tuple[int, int] | None:
     return found.start(), end + len("</section>")
 
 
-def fold_tail(panel: str) -> str:
-    """The close button and focus script that end a fold, as the site has them."""
+FOLD_WORDS = re.compile(r"기사 (?:[\d,]+|\{n\})건 (모두 보기|더 보기)")
+ISSUE_LABEL = re.compile(r'([?&]date=(\d{4})-(\d\d)-(\d\d)"[^>]*>)(?:\d{4}\.)?\3\.\4 브리프')
+
+
+def fold_tail(panel: str) -> tuple[str, str]:
+    """(the close button and focus script that end a fold, the words of its label), as the site has them."""
     if "<details" not in panel:
-        return ""
+        return "", ""
+    fold = panel[panel.index("<details"):]
+    words = set(FOLD_WORDS.findall(fold))
+    if len(words) != 1:
+        raise OverlayError(f"the fold of related articles is labelled {sorted(words) or 'in new words'}")
     tail = panel[panel.rindex("</article></div>") + len("</article></div>"):panel.rindex("</details>")]
-    return PAGE_MORE_ANY.sub("", tail, count=1)
+    return PAGE_MORE_ANY.sub("", tail, count=1), words.pop()
 
 
-def draw_panel(panel: str, new_rows: list[str], tail: str) -> str:
+def issue_label(day: str, year: str) -> str:
+    """'01.04 브리프'; an issue of another year says so: '2026.12.31 브리프'."""
+    return (day[5:] if day[:4] == year else day).replace("-", ".") + " 브리프"
+
+
+def label_years(panel: str, year: str) -> str:
+    """Every row's issue named as in the given year, so no '12.31' of last year stands under a '01.04'."""
+    return ISSUE_LABEL.sub(lambda m: m[1] + issue_label(f"{m[2]}-{m[3]}-{m[4]}", year), panel)
+
+
+def draw_panel(panel: str, new_rows: list[str], fold: tuple[str, str]) -> str:
     """The panel with new_rows in front of its own rows; with none, exactly the panel again."""
+    tail, words = fold
     head, _, _ = panel.partition('<div class="pn-list">')
     listed = 'data-pn-i="' in panel                      # an institution's list numbers its rows by kind
     rows = []
@@ -345,10 +375,10 @@ def draw_panel(panel: str, new_rows: list[str], tail: str) -> str:
         left = len(rest) - STEP
         rest = [row if n < STEP else row.replace("<article", "<article data-pn-later", 1) for n, row in enumerate(rest)]
         button = PAGE_MORE.format(_more(left)) if left > 0 else PAGE_MORE.format("").replace("<button ", "<button hidden ", 1) if chips else ""
-        label = f"기사 {total:,}건 모두 보기"
+        label = f"기사 {total if words == '모두 보기' else len(rest):,}건 {words}"   # all of them, or those that open
         summary = (f'<span class="pn-js">{_more(len(rest)) if len(rest) > STEP else label}</span><span class="pn-nojs">{label}</span>'
                    if len(rest) > STEP or chips else label)
-        attrs = ' data-label="기사 {n}건 모두 보기"' if listed else ""
+        attrs = f' data-label="기사 {{n}}건 {words}"' if listed else ""
         out += (f'<details class="pn-more pn-paged"{attrs}><summary>{summary}</summary><div class="pn-list">{"".join(rest)}</div>'
                 f"{button}{tail}</details>")
     return out + "</section>"
@@ -357,8 +387,21 @@ def draw_panel(panel: str, new_rows: list[str], tail: str) -> str:
 def related_row(article: dict, day: str, manager: bool) -> str:
     return (f'<article class="pn-article"{" data-profile-activity=" + chr(34) + "news" + chr(34) if manager else ""}>'
             f'<p class="pn-article-meta pn-has-toggle"><span class="pn-meta-text">{h(article["source"])}</span>'
-            f'<span class="pn-toggles"><a href="/brief/?date={day}">{day[5:].replace("-", ".")} 브리프</a></span></p>'
+            f'<span class="pn-toggles"><a href="/brief/?date={day}">{issue_label(day, day[:4])}</a></span></p>'
             f'<h3 class="pn-article-title">{_link(article["url"], h(article["title"]))}</h3></article>')
+
+
+def _shape(row: str) -> str:
+    """A row's tags and classes without its words, addresses and place in the list."""
+    row = re.sub(r' (?:data-pn-later|data-kind="[^"]*"|data-pn-i="\d+")', "", row)
+    return re.sub(r">[^<]+", ">", re.sub(r' href="[^"]*"', "", row))
+
+
+def known_row(panel: str, manager: bool) -> bool:
+    """Whether a new row would look like the panel's own rows that name their issue."""
+    own = {_shape(row) for row in ROW.findall(panel) if ISSUE_LABEL.search(row)}
+    new = related_row({"source": "x", "url": "https://x.example/", "title": "x"}, "2026-01-01", manager)
+    return not own or _shape(new) in own
 
 
 def related_pages(issue: dict) -> dict[str, list[dict]]:
@@ -506,7 +549,7 @@ def add_issue(read, files, stored: dict, shown: dict) -> tuple[dict[str, str], l
         out[path] = _stored_json([gone, *month])
     out["index.html"] = home_page(read("index.html"), old, shown)
     out["search-index.json"], out["search-index-past.json"] = search_files(read("search-index.json"), read("search-index-past.json"), shown, gone)
-    tail = ""
+    spare = ("", "")
     for path, rows in related_pages(shown).items():
         if path not in files:
             raise OverlayError(f"no page {path}")
@@ -521,10 +564,11 @@ def add_issue(read, files, stored: dict, shown: dict) -> tuple[dict[str, str], l
         if not rows:
             continue
         own = fold_tail(panel)
-        if not own and not tail:
-            tail = next((t for p in sorted(files) if p.startswith("gp/gp-") for q in [read(p)] for s in [panel_span(q)] if s
-                         for t in [fold_tail(q[s[0]:s[1]])] if t), "")
-        new = draw_panel(panel, [related_row(a, shown["reportDate"], path.startswith("gp/")) for a in rows], own or tail)
+        if not own[0] and not spare[0]:
+            spare = next((t for p in sorted(files) if p.startswith("gp/gp-") for q in [read(p)] for s in [panel_span(q)] if s
+                          for t in [fold_tail(q[s[0]:s[1]])] if t[0]), ("", ""))
+        new = draw_panel(panel, [related_row(a, shown["reportDate"], path.startswith("gp/")) for a in rows], own if own[0] else spare)
+        new = label_years(new, shown["reportDate"][:4])
         out[path] = page[:span[0]] + new + page[span[1]:]
     return out, notes
 
@@ -535,8 +579,7 @@ def self_check(read, files) -> None:
     issues, start, end = _script_value(page, DATA_MARK)
     newest = issues[0]
     problems = []
-    # Sites built before 2026-12-31 spell '</' as '<\\/' and leave other '<' alone.
-    if page[start:end] not in (_script_json(issues), json.dumps(issues, ensure_ascii=False).replace("</", "<\\/")):
+    if page[start:end] != _script_json(issues):
         problems.append("Brief data format")
     if page[slice(*_noscript_span(page))] != noscript(newest):
         problems.append("Brief headline list")
@@ -554,7 +597,7 @@ def self_check(read, files) -> None:
     home = read("index.html")
     if plain(home[slice(*_home_span(home))]) != plain(home_panel(newest)):
         problems.append("today's panel on the first page")
-    if home.count(_shortcut(newest)) != 1:
+    if _has_shortcut(home) and home.count(_shortcut(newest)) != 1:
         problems.append("Brief shortcut on the first page")
     for name in ("search-index.json", "search-index-past.json"):
         if _index_text(json.loads(read(name))) != read(name):
@@ -569,5 +612,7 @@ def self_check(read, files) -> None:
             panel = read(path)[span[0]:span[1]]
             if draw_panel(panel, [], fold_tail(panel)) != panel:
                 problems.append(f"related articles on {path}")
+            if not known_row(panel, path.startswith("gp/")):
+                problems.append(f"rows of related articles on {path}")
     if problems:
         raise OverlayError("the site is drawn differently now: " + "; ".join(problems[:8]))
