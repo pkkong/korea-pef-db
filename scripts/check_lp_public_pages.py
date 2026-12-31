@@ -223,7 +223,10 @@ WORK = {'archive': '보관', 'inspect': '점검', 'verify': '보관본 확인', 
 
 
 def maintenance(outcome, mode, report):
-    """(line for the archive step, line for the stored data, stored data is wrong)."""
+    """(line for the archive step, line for the stored data, this run cannot be called good)."""
+    if outcome == 'skipped':
+        return ('보관: 하지 않음 (앞 단계가 실패해 시작하지 않음)',
+                '저장본 보존: 해당 없음 (이 작업은 저장본을 건드리지 않음)', False)
     good = outcome == 'success' and (report or {}).get('status') == 'ok'
     stage = (report or {}).get('stage')
     where = '' if good else f' ({stage} 단계에서 멈춤)' if stage else ' (결과를 남기지 못하고 멈춤)'
@@ -234,6 +237,9 @@ def maintenance(outcome, mode, report):
     else:
         first = f'보관: 하지 않음. {WORK.get(mode, mode)} 작업 {"성공" if good else "실패"}{where}'
     if not good:
+        if outcome == 'success':  # it ended well but its result cannot be read: neither a success nor a failure
+            first = f'보관: {"" if mode == "archive" else f"하지 않음. {WORK.get(mode, mode)} 작업 "}확인 못 함 (끝났지만 결과 기록을 읽을 수 없음)'
+            return first, '저장본 보존: 확인 못 함 (결과 기록이 없어 앞뒤를 견줄 수 없음)', True
         return first, '저장본 보존: 확인 못 함 (작업이 끝나지 않아 앞뒤를 견줄 수 없음)', False
     if 'before' not in report:
         return first, '저장본 보존: 해당 없음 (읽기만 하는 작업)', False

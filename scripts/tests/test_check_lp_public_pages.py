@@ -200,6 +200,20 @@ class SummaryTests(unittest.TestCase):
             self.assertIn('- 저장본 보존: 확인 못 함', text)
             self.assertIn('- 공개 화면 검사: 통과', text)
 
+    def test_a_skipped_archive_is_not_called_a_failure(self):
+        for mode in ('archive', 'inspect'):
+            _, text = self.run_after('skipped', mode=mode, report={})
+            self.assertIn('- 보관: 하지 않음 (앞 단계가 실패해 시작하지 않음)', text)
+            self.assertIn('- 저장본 보존: 해당 없음', text)
+            self.assertNotIn('실패\n', text)
+
+    def test_a_finished_archive_without_a_readable_result_is_red(self):
+        for mode, words in (('archive', '- 보관: 확인 못 함'), ('inspect', '- 보관: 하지 않음. 점검 작업 확인 못 함')):
+            code, text = self.run_after(mode=mode, report={})
+            self.assertEqual(code, 1)
+            self.assertIn(words, text)
+            self.assertIn('- 저장본 보존: 확인 못 함', text)
+
     def test_stored_data(self):
         report = {'status': 'ok', 'before': stored(), 'after': stored(), 'results': []}
         self.assertIn('실패 (수집 이력 1건이 없어짐)', check.maintenance('success', 'archive', {**report, 'after': stored(rows=['r9'])})[1])
