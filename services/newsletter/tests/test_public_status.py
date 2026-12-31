@@ -324,6 +324,22 @@ def test_mirror_workflow_skips_a_disabled_app_only_after_the_public_check() -> N
     assert source.index("result = apply_payload(payload)") < source.index("read_back(payload)")
 
 
+def test_a_switched_off_app_is_told_apart_from_a_checked_one() -> None:
+    import contextlib
+    import io
+    from unittest import mock
+    from services.newsletter.src import newsletter_public_status as status
+
+    words = ["newsletter_public_status.py", "verify-vercel-app", "--report-date", REPORT_DATE, "--app-url", "https://app.example",
+             "--mirror-url", "https://mirror.example", "--skip-if-app-disabled"]
+    for source, shown, hidden in (("disabled", "옛 앱 확인 못 함", "verify_status=ok"), ("supabase", "verify_status=ok", "옛 앱 확인 못 함")):
+        result = {"report_date": REPORT_DATE, "article_count": 2, "archive_count": 1, "source": "pages_mirror", "app_source": source}
+        with mock.patch.object(status, "verify_vercel_app", return_value=result), mock.patch.object(sys, "argv", words), \
+                contextlib.redirect_stdout(io.StringIO()) as said:
+            status.main()
+        assert shown in said.getvalue() and hidden not in said.getvalue(), said.getvalue()
+
+
 # --- New Brief address --------------------------------------------------------
 
 STATIC_HEALTH = {"status": "ok", "service": "newsletter", "runtime": "static", "release": "abc",

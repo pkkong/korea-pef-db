@@ -915,12 +915,12 @@ def main() -> int:
             )
             if payload["app_source"] == "disabled":
                 print(
-                    "::warning::Vercel newsletter app is disabled by the host (HTTP 402 DEPLOYMENT_DISABLED); "
+                    "::warning::옛 앱 확인 못 함: Vercel newsletter app is disabled by the host (HTTP 402 DEPLOYMENT_DISABLED); "
                     f"only the public mirror serves {payload['report_date']} "
                     f"({payload['article_count']} articles, verified from {payload['source']})."
                 )
             print(
-                "supabase_recovery_verify_status=ok "
+                f"supabase_recovery_verify_status={'app_not_checked' if payload['app_source'] == 'disabled' else 'ok'} "
                 f"source={payload['source']} "
                 f"app_source={payload['app_source']} "
                 f"report_date={payload['report_date']} articles={payload['article_count']}"
