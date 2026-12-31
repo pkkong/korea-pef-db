@@ -91,7 +91,8 @@ def _inflate(data):
     return body
 
 
-def _hwp(raw):
+def _hwp_sections(raw):
+    """Validated, decompressed HWP5 BodyText sections in order."""
     try:
         import olefile
     except ImportError as error:
@@ -110,7 +111,7 @@ def _hwp(raw):
             raise ValueError("HWP has no supported body sections")
         if [int(p[1][7:]) for p in paths] != list(range(len(paths))):
             raise ValueError("HWP body section numbering is incomplete")
-        texts, expanded = [], 0
+        sections, expanded = [], 0
         for path in paths:
             if archive.get_size(path) > MAX_SECTION_BYTES:
                 raise ValueError("HWP section exceeds extraction size limit")
@@ -119,19 +120,68 @@ def _hwp(raw):
             expanded += len(data)
             if expanded > MAX_EXPANDED_BYTES:
                 raise ValueError("HWP body exceeds extraction size limit")
-            skip_level = None
-            for tag, level, payload in _records(data):
-                if skip_level is not None:
-                    if level > skip_level:
-                        continue
-                    skip_level = None
-                if tag == 71 and payload[:4] in (b"daeh", b"toof"):
-                    skip_level = level
-                elif tag == 67:
-                    text = _paragraph(payload)
-                    if text.strip():
-                        texts.append(text)
-        return {"format": "hwp", "text": "\n".join(texts), "tables": []}
+            sections.append(data)
+        return sections
+
+
+def _hwp(raw):
+    texts = []
+    for data in _hwp_sections(raw):
+        skip_level = None
+        for tag, level, payload in _records(data):
+            if skip_level is not None:
+                if level > skip_level:
+                    continue
+                skip_level = None
+            if tag == 71 and payload[:4] in (b"daeh", b"toof"):
+                skip_level = level
+            elif tag == 67:
+                text = _paragraph(payload)
+                if text.strip():
+                    texts.append(text)
+    return {"format": "hwp", "text": "\n".join(texts), "tables": []}
+
+
+def hwp_tables(raw):
+    """HWP5 tables cell by cell, from the file's own cell coordinates.
+
+    TABLE (tag 77) gives rows and columns; each cell's LIST_HEADER (tag 72)
+    carries column, row, column span and row span; the cell's paragraphs
+    (tag 67) follow at a deeper level. Values are never split by text order.
+    Returns [{'rows', 'cols', 'cells': [{'row', 'col', 'rowspan', 'colspan', 'text'}]}].
+    """
+    if not raw.startswith(_OLE):
+        raise ValueError("Not an HWP5 file")
+    tables = []
+    for data in _hwp_sections(raw):
+        stack = []
+        for tag, level, payload in _records(data):
+            while stack and level < stack[-1]["level"]:
+                tables.append(stack.pop())
+            if tag == 77:
+                if len(payload) < 8:
+                    raise ValueError("HWP table record is truncated")
+                rows, cols = struct.unpack_from("<HH", payload, 4)
+                stack.append({"level": level, "rows": rows, "cols": cols, "cells": [], "current": None})
+            elif tag == 72 and stack and level == stack[-1]["level"]:
+                if len(payload) < 16:
+                    raise ValueError("HWP table cell header is truncated")
+                col, row, colspan, rowspan = struct.unpack_from("<HHHH", payload, 8)
+                cell = {"row": row, "col": col, "rowspan": rowspan, "colspan": colspan, "text": []}
+                stack[-1]["cells"].append(cell)
+                stack[-1]["current"] = cell
+            elif tag == 67 and stack and stack[-1]["current"] is not None and level > stack[-1]["level"]:
+                text = _paragraph(payload)
+                if text.strip():
+                    stack[-1]["current"]["text"].append(text)
+        tables.extend(reversed(stack))
+    result = []
+    for table in tables:
+        cells = [{**c, "text": " ".join(c["text"])} for c in table["cells"]]
+        if any(c["row"] >= table["rows"] or c["col"] >= table["cols"] for c in cells):
+            raise ValueError("HWP table cell lies outside its table")
+        result.append({"rows": table["rows"], "cols": table["cols"], "cells": cells})
+    return result
 
 
 def _local(element):

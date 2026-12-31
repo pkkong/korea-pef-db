@@ -1,9 +1,12 @@
 """Conservative labelled facts for independently validated issuer-board receipts."""
+import base64
 import copy
+import hashlib
 import re
 from datetime import date, datetime
 try:
     from .lp_attachment_policy import is_submission_attachment
+    from .lp_attachment_text import hwp_tables
     from .lp_shared_notice_terms import extract_offering_sources
     from .lp_kfcc_notice_terms import allocation as kfcc_allocation
     from .lp_kdb_policy_reopen import terms as kdb_reopen_terms
@@ -21,6 +24,7 @@ try:
     from .lp_moel_iaci_notice_terms import extract_allocation as iaci_allocation
 except ImportError:
     from lp_attachment_policy import is_submission_attachment
+    from lp_attachment_text import hwp_tables
     from lp_shared_notice_terms import extract_offering_sources
     from lp_kfcc_notice_terms import allocation as kfcc_allocation
     from lp_kdb_policy_reopen import terms as kdb_reopen_terms
@@ -60,6 +64,95 @@ def kdb_joint_size_offering(raw):
                         for row in rows)):
             return True
     return False
+
+
+def offers_pe_and_vc_vehicles(raw):
+    """The notice's own eligible-vehicles cell lists a PE vehicle and a VC vehicle.
+
+    "투자기구 ○ 벤처투자조합 ○ 신기술사업투자조합 ○ 기관전용사모집합투자기구 ※ 선정된 위탁운용사…":
+    one headline amount for such a notice is a joint PE·VC total, not the PE share.
+    """
+    text = re.sub(r'\s+', '', raw)
+    for cell in re.findall(r'투자기구(?:PE펀드VC펀드)?((?:[○▪•][^○▪•※*]{1,180}){2,7})(?=[※*]선정된위탁운용사)', text):
+        rows = re.split(r'[○▪•]', cell)[1:]
+        if (any('기관전용사모집합투자기구' in row for row in rows)
+                and any(re.search(r'창업[·ㆍ]벤처전문사모집합투자기구|[」｣]에의한(?:벤처투자조합|신기술사업투자조합)', row)
+                        for row in rows)):
+            return True
+    return False
+
+
+_HWP = bytes.fromhex('d0cf11e0a1b11ae1')
+
+
+def pe_vc_table_share(n, sources):
+    """(PE amount, total, evidence) from a stored HWP table "분야 | …출자금액 | … / PE / VC / 합계".
+
+    The cells are read by the file's own row and column numbers, so glued text such as
+    "PE70029.2%" is never split by character order. Amounts are in 억원: the caller ties
+    the 합계 cell to the notice's stated 위탁운용금액. None when no such table is stored.
+    """
+    found = []
+    for url, _, sha in sources:
+        encoded = n.get('attachment_bytes', {}).get(url)
+        if not encoded:
+            continue
+        raw = base64.b64decode(encoded)
+        if hashlib.sha256(raw).hexdigest() != sha:
+            raise ValueError('첨부 바이트와 지문 불일치')
+        if not raw.startswith(_HWP):
+            continue
+        try:
+            tables = hwp_tables(raw)
+        except ValueError:
+            continue
+        for table in tables:
+            grid = {(c['row'], c['col']): re.sub(r'\s+', '', c['text']) for c in table['cells']}
+            if [grid.get((r, 0), '') for r in range(table['rows'])] != ['분야', 'PE', 'VC', '합계']:
+                continue
+            header = [grid.get((0, c), '') for c in range(table['cols'])]
+            columns = [c for c, h in enumerate(header) if h.endswith('출자금액')]
+            if len(columns) != 1:
+                raise ValueError('PE·VC 표의 출자금액 열 미확인')
+            column = columns[0]
+            values = []
+            for row in (1, 2, 3):
+                m = re.fullmatch(NUM + r'(?:억원)?', grid.get((row, column), ''))
+                if not m:
+                    raise ValueError('PE·VC 표 출자금액 칸 형식 불일치')
+                values.append(int(m[1].replace(',', '')))
+            pe, vc, total = values
+            if min(pe, vc) <= 0 or pe + vc != total:
+                raise ValueError('PE·VC 표 합계 불일치')
+            quote = ' / '.join('|'.join(grid.get((r, c), '') for c in range(table['cols'])) for r in range(table['rows']))
+            found.append((pe, total, {
+                'source_url': url, 'sha256': sha, 'quote': quote,
+                'method': 'HWP 표를 칸 단위로 읽음(표 기록의 행·열 번호). 글자 순서로 숫자를 나누지 않음',
+                'cells': {f'{label} {header[column]}': [row, column]
+                          for row, label in ((1, 'PE'), (2, 'VC'), (3, '합계'))}}))
+    if not found:
+        return None
+    if len({(pe, total) for pe, total, _ in found}) != 1:
+        raise ValueError('PE·VC 표 복수 값')
+    return found[0]
+
+
+_BANK_SHORT = {'중소기업은행': '기업은행', '한국산업은행': '산업은행', '한국수출입은행': '수출입은행'}
+_LEAD_BANKS = re.compile(r'주관기관○(.*?)위탁운용금액○위탁운용금액[:：]*총' + NUM + r'억원(?:이내|내외)?'
+                         r'\(주관기관별각' + NUM + r'억원\)')
+
+
+def lead_bank_total(sources, amount):
+    """"주관기관 ○ A, B, C 위탁운용금액 ○ 총 4,500억원(주관기관별 각 1,500억원)": the banks
+    whose equal shares make up the stated total, in the notice's own order; None otherwise."""
+    orders = set()
+    for _, raw, _ in sources:
+        for m in _LEAD_BANKS.finditer(re.sub(r'\s+', '', raw)):
+            names = tuple(re.findall('|'.join(_BANK_SHORT), m[1]))
+            total, each = (int(v.replace(',', '')) * 100_000_000 for v in (m[2], m[3]))
+            if len(names) >= 2 and len(set(names)) == len(names) and total == amount == each * len(names):
+                orders.add(names)
+    return '·'.join(_BANK_SHORT[name] for name in next(iter(orders))) if len(orders) == 1 else None
 
 
 _KDB_RECEPTION = re.compile(
@@ -339,6 +432,7 @@ def extract_terms(n):
     mixed = bool(re.search(r'PE\s*[·,/]\s*VC|PE.*VC', n['title'], re.I))
     kdb_vehicles_sources = {url for url, text, _ in sources if n.get('institution_id') == 'kdb' and kdb_joint_size_offering(text)}
     kdb_joint = bool(kdb_vehicles_sources)
+    joint_vehicles = any(offers_pe_and_vc_vehicles(raw) for _, raw, _ in sources)
     kdb_plan = None
     kdb_mandates = []
     sector_plan, sector_mandates = None, []
@@ -473,9 +567,29 @@ def extract_terms(n):
         if not mixed and result.get('commitment_amount_krw') and amount != result['commitment_amount_krw']:
             raise ValueError('conflicting independently parsed total')
         result.update(commitment_amount_krw=amount, commitment_label=f'{amount/100_000_000:,.0f}억원'+(' '+qualifier if qualifier else ''),
-                      amount_scope='combined' if kdb_joint and not mixed else 'pe_only')
+                      amount_scope='combined' if (kdb_joint or joint_vehicles) and not mixed else 'pe_only')
         if kdb_plan and result['amount_scope'] == 'combined' and kdb_plan[0] == amount:
             result.update(kdb_plan[1])
+        banks = lead_bank_total(sources, amount) if result['amount_scope'] == 'combined' else None
+        if banks:
+            result['commitment_label'] += f' ({banks} 합계)'
+            result['total_commitment_amount_krw'] = amount
+        # A notice offering PE and VC funds states one total; its PE row comes only
+        # from a table read cell by cell, tied to that stated total.
+        try:
+            share = pe_vc_table_share(n, sources) if joint_vehicles and not mixed and not kdb_plan else None
+        except ValueError as exc:
+            share = None
+            result.update(allocation_reading_failed=True, allocation_error=str(exc))
+        if share:
+            pe, table_total, quote = share
+            if table_total * 100_000_000 != amount:
+                result.update(allocation_reading_failed=True, allocation_error='PE·VC 표 합계와 위탁운용금액 불일치')
+            else:
+                result.update(amount_scope='pe_only', commitment_amount_krw=pe * 100_000_000,
+                              commitment_label=f'PE 부문 {pe:,}억원 (PE·VC 합계 {table_total:,}억원'
+                                               + (' ' + qualifier if qualifier else '') + ')')
+                evidence['pe_commitment'] = [quote]
     if counts:
         count, qualifier = next(iter(counts))
         result.update(manager_count=count, manager_count_label=f'{count}개사'+(' '+qualifier if qualifier else ''))

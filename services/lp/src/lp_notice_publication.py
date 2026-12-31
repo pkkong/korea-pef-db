@@ -1126,7 +1126,9 @@ def publish_basic_notices(data, growth_notices, checked_at, skips=None, known_gp
                 # Published as one joint PE·VC program; a combined amount says so.
                 mixed_open = True
                 for field in ('commitment_label', 'list_commitment_label'):
-                    if terms.get(field) and raw_terms.get('amount_scope') != 'pe_only':
+                    # A total already named for what it adds up ("… 3개 은행 합계)") keeps that name.
+                    if (terms.get(field) and raw_terms.get('amount_scope') != 'pe_only'
+                            and not terms[field].endswith('합계)')):
                         terms[field] = f"{terms[field]} (PE·VC 합계)"
             if (not reviewed and original.get('source_channel') == 'institution_board'
                     and '공동투자' in original['body'] and not raw_terms.get('extraction_evidence', {}).get('blind_allocation')):
