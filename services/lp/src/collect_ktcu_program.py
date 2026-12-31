@@ -321,6 +321,7 @@ def _get(url):
             with urlopen(request, timeout=25) as response:
                 if urlparse(response.geturl()).hostname != 'www.ktcu.or.kr':
                     raise ValueError('KTCU redirected outside official host')
+                _get.last = {'status': getattr(response, 'status', None), 'final_url': response.geturl()}
                 return response.read()
         except HTTPError as error:
             if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 2:

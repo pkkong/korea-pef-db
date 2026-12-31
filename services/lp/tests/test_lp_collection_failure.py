@@ -15,7 +15,9 @@ class CollectorFailureReports(unittest.TestCase):
     def test_ktcu_parse_failure_keeps_the_raw_response_apart(self):
         import tempfile
         import collect_ktcu_program as ktcu
-        page = b'<html><body><div>changed board</div></body></html>'
+        page = (b'<html><head><title>\xea\xb3\xb5\xec\xa7\x80\xec\x82\xac\xed\x95\xad</title></head><body>'
+                b'<div>changed board</div><p>someone@example.org 02-0000-0000 1588-0000 010-0000-0000</p>'
+                b'<a href="mailto:someone@example.org">mail</a><span>2026-12-30</span></body></html>')
         with tempfile.TemporaryDirectory() as folder:
             output, raw = Path(folder) / 'ktcu.json', Path(folder) / 'private' / 'ktcu-failed.html'
             with patch.object(ktcu, '_get', return_value=page), \
@@ -26,10 +28,32 @@ class CollectorFailureReports(unittest.TestCase):
             self.assertEqual(value['notices'], [])
             self.assertIn('Missing or duplicate KTCU board container', value['error'])
             self.assertEqual(value['failed_response']['bytes'], len(page))
-            self.assertTrue(value['failed_response']['kept'])
-            self.assertEqual(raw.read_bytes(), page)
+            failed = value['failed_response']
+            self.assertTrue(failed['kept'])
+            self.assertEqual(failed['sha256'], __import__('hashlib').sha256(page).hexdigest())
+            self.assertEqual((failed['title'], failed['kept_copy'], failed['masked_contacts']), ('공지사항', 'contacts masked', 5))
+            self.assertTrue(failed['received_at'])
+            # only a copy with contacts masked is kept; the HTML is otherwise as received.
+            kept = raw.read_bytes()
+            self.assertTrue(kept.startswith(b'<!-- contacts masked copy of sha256 ' + failed['sha256'].encode()))
+            for contact in (b'someone@example.org', b'0000-0000', b'1588-0000'):
+                self.assertNotIn(contact, kept)
+            self.assertIn(b'<div>changed board</div>', kept)
+            self.assertIn(b'<span>2026-12-30</span>', kept)
             # The report itself never carries the raw page.
             self.assertNotIn('changed board', output.read_text())
+
+    def test_ktcu_records_the_status_and_final_address_of_its_last_response(self):
+        from lp_collection_failure import LastResponse, report
+
+        def fetch(url):
+            fetch.last = {'status': 200, 'final_url': url + '&moved=1'}
+            return b'<html><title>x</title></html>'
+        last = LastResponse(fetch)
+        last('https://www.ktcu.or.kr/PPW-CSB-000101?curPage=1')
+        failed = report('2026-12-31T00:00:00+00:00', ValueError('x'), last)['failed_response']
+        self.assertEqual((failed['status'], failed['final_url']), (200, 'https://www.ktcu.or.kr/PPW-CSB-000101?curPage=1&moved=1'))
+        self.assertFalse(failed['kept'])
 
     def test_growth_failure_writes_a_report_and_lets_the_run_continue(self):
         import tempfile
