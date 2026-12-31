@@ -231,6 +231,21 @@ class Workflows(unittest.TestCase):
                 self.assertIn(name, save_needs)
                 self.assertIn(name + '-retry', save_needs)      # the save waits for whichever ran
 
+    def test_a_failed_institution_still_reaches_the_save_and_the_unread_list(self):
+        import re
+        text = (self.ROOT / 'collect-kgrowth-programs.yml').read_text()
+        for name in ('collect-ktcu', 'collect-ktcu-retry'):
+            job = text[text.index(f'\n  {name}:\n'):]
+            job = job[:re.search(r'\n  [a-z-]+:\n', job[3:]).start() + 3]
+            # the masked copy goes where the one-day upload looks, never into the kept report
+            self.assertIn('--output /tmp/ktcu-collection.json --failed-response /tmp/lp-unread-responses/ktcu.html\n', job)
+            upload = job[job.index('- name: Pass official evidence to publisher'):job.index('- name: Keep responses')]
+            self.assertIn('        if: always()\n', upload)
+            self.assertIn('path: /tmp/ktcu-collection.json\n', upload)
+        calls = re.findall(r'report_lp_source_outages\.py (.+)', text)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all('--growth /tmp/kgrowth-collection.json ' in call for call in calls))
+
 
 if __name__ == '__main__':
     unittest.main()
