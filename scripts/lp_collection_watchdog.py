@@ -228,12 +228,26 @@ def window_start(moment):
     return max(s for s in starts if s <= moment)
 
 
-def save_steps(base, run, api):
-    """How the save job's two checks ended; None when that job did not run."""
+GAVE_UP_JOB = 'slot-not-saved'
+
+
+def run_jobs(base, run, api):
     jobs = api(f"{base}/runs/{run['id']}/jobs?filter=latest&per_page=100")
     if (not isinstance(jobs, dict) or not isinstance(jobs.get('jobs'), list)
             or jobs.get('total_count') != len(jobs['jobs']) or len(jobs['jobs']) > 100):
         raise WatchdogError('invalid save evidence')
+    return jobs
+
+
+def gave_up(base, run, api):
+    """The run read nothing because two earlier runs of its slot had stored nothing."""
+    return any(isinstance(j, dict) and j.get('name') == GAVE_UP_JOB and j.get('conclusion') == 'failure'
+               for j in run_jobs(base, run, api)['jobs'])
+
+
+def save_steps(base, run, api):
+    """How the save job's two checks ended; None when that job did not run."""
+    jobs = run_jobs(base, run, api)
     collect = [j for j in jobs['jobs'] if isinstance(j, dict) and j.get('name') == SAVE_JOB]
     fallback = [j for j in jobs['jobs'] if isinstance(j, dict) and j.get('name') == FALLBACK_SAVE_JOB
                 and j.get('conclusion') not in ('skipped', None) and j.get('steps')]

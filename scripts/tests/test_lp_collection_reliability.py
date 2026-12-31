@@ -95,18 +95,40 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual((row['automatic_run_ids'], row['watchdog_run_ids'], row['manual_or_rerun_ids']), ([1, 2], [2], [3]))
         line = m.markdown(m.assess(NOW, runs)).split('| 11-05 15:20 |')[1].split('\n')[0].split(' | ')
         self.assertEqual([[f'[{n}]' in cell for n in (1, 2, 3)] for cell in line[1:]],
-                         [[True, False, False], [False, True, False], [False, False, False], [False, False, True]])
+                         [[True, False, False], [False, True, False], [False, False, False], [False, False, False], [False, False, True]])
 
     def test_a_schedule_that_found_a_persons_save_is_not_an_automatic_success(self):
         due = m.expected_windows(NOW)[-1]
         runs = [run(1, due, event='workflow_dispatch'), run(2, due + dt.timedelta(minutes=30))]
         def api(endpoint):
-            steps = [{'name': 'x', 'conclusion': 'success'}] if '/runs/1/' in endpoint else []
+            steps = [{'name': n, 'conclusion': 'success'} for n in m.SAVE_STEPS] if '/runs/1/' in endpoint else []
             return {'total_count': 1, 'jobs': [{'name': 'collect', 'conclusion': 'success' if steps else 'skipped', 'steps': steps}]}
         ended = m.ended_at_slot_check(NOW, runs, api)
-        self.assertEqual(ended, {2})
+        self.assertEqual(ended, {2: 'stored'})
         row = m.assess(NOW, runs, ended_at_check=ended)['windows'][-1]
         self.assertEqual((row['state'], row['already_stored_run_ids']), ('manual_only', [2]))
+
+    def test_a_slot_given_up_is_counted_as_not_stored(self):
+        due = m.expected_windows(NOW)[-1]
+        runs = [run(n, due + dt.timedelta(minutes=20 * n), conclusion='failure') for n in (1, 2, 3)]
+        for ending in ('failure', 'success'):       # a run that read nothing and says success is not taken as stored either
+            runs[2]['conclusion'] = ending
+            def api(endpoint):
+                tried = '/runs/3/' not in endpoint
+                jobs = [{'name': 'collect', 'conclusion': 'failure' if tried else 'skipped',
+                         'steps': [{'name': m.SAVE_STEPS[0], 'conclusion': 'failure'}] if tried else []}]
+                if not tried and ending == 'failure':
+                    jobs.append({'name': 'slot-not-saved', 'conclusion': 'failure', 'steps': []})
+                return {'total_count': len(jobs), 'jobs': jobs}
+            with self.subTest(ending=ending):
+                ended = m.ended_at_slot_check(NOW, runs, api)
+                self.assertEqual(ended, {3: 'not_saved'})
+                report = m.assess(NOW, runs, ended_at_check=ended)
+                row = report['windows'][-1]
+                self.assertEqual((row['state'], row['automatic_run_ids'], row['already_stored_run_ids'], row['not_saved_run_ids']),
+                                 ('not_saved', [1, 2], [], [3]))
+                self.assertEqual(report['successful_windows'], 0)
+                self.assertIn('| 11-05 15:20 | 자동 저장 없음 |', m.markdown(report))
 
 
 if __name__ == '__main__':

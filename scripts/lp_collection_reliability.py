@@ -7,13 +7,13 @@ from pathlib import Path
 
 try:
     from .lp_collection_watchdog import (
-        ACTIVE, EVENTS, REPOSITORY, UTC, WORKFLOW, WatchdogError, gh_api,
-        patient, recent_collection_runs, save_steps, timestamp, validate_run,
+        ACTIVE, EVENTS, REPOSITORY, SAVE_STEPS, UTC, WORKFLOW, WatchdogError, gh_api,
+        gave_up, patient, recent_collection_runs, save_steps, saved, timestamp, validate_run,
     )
 except ImportError:
     from lp_collection_watchdog import (
-        ACTIVE, EVENTS, REPOSITORY, UTC, WORKFLOW, WatchdogError, gh_api,
-        patient, recent_collection_runs, save_steps, timestamp, validate_run,
+        ACTIVE, EVENTS, REPOSITORY, SAVE_STEPS, UTC, WORKFLOW, WatchdogError, gh_api,
+        gave_up, patient, recent_collection_runs, save_steps, saved, timestamp, validate_run,
     )
 
 
@@ -35,16 +35,33 @@ def expected_windows(now, count=6):
     return list(reversed(windows))
 
 
+def slot_of(due):
+    """A slot runs from 30 minutes before its scheduled time to 30 minutes before the next one."""
+    next_due = due.replace(hour=6) if due.hour == 0 else (due + dt.timedelta(days=1)).replace(hour=0)
+    return due - dt.timedelta(minutes=30), next_due - dt.timedelta(minutes=30)
+
+
 def ended_at_slot_check(now, runs, api):
-    """Successful runs that collected nothing because their slot was already stored."""
-    since = expected_windows(now)[0] - dt.timedelta(minutes=30)
+    """Runs that read nothing: 'stored' when a run of the slot had stored it, 'not_saved' when none had."""
     base = f'repos/{REPOSITORY}/actions'
-    return frozenset(r['id'] for r in runs if r['head_branch'] == 'main' and r['status'] == 'completed'
-                     and r.get('conclusion') == 'success' and timestamp(r['created_at']) >= since
-                     and save_steps(base, r, api) is None)
+    found = {}
+    for due in expected_windows(now):
+        start, end = slot_of(due)
+        stored, idle = False, []
+        for run in runs:
+            if run['head_branch'] != 'main' or run['status'] != 'completed' or not start <= timestamp(run['created_at']) < end:
+                continue
+            steps = save_steps(base, run, api)
+            stored = stored or saved(steps)
+            if steps is None and (run.get('conclusion') == 'success' or gave_up(base, run, api)):
+                idle.append(run)
+        for run in idle:
+            found[run['id']] = 'stored' if stored and run.get('conclusion') == 'success' else 'not_saved'
+    return found
 
 
-def assess(now, runs, *, history_complete=True, ended_at_check=frozenset()):
+def assess(now, runs, *, history_complete=True, ended_at_check=None):
+    ended_at_check = ended_at_check or {}
     windows = expected_windows(now)
     observed = []
     for run in runs:
@@ -70,15 +87,14 @@ def assess(now, runs, *, history_complete=True, ended_at_check=frozenset()):
     oldest = min((created for _, created, _ in observed), default=now)
     rows = []
     for due in windows:
-        # At 30 minutes before the next scheduled time a new slot starts.
-        next_due = (due.replace(hour=6) if due.hour == 0 else
-                    (due + dt.timedelta(days=1)).replace(hour=0))
-        start, end = due - dt.timedelta(minutes=30), next_due - dt.timedelta(minutes=30)
+        start, end = slot_of(due)
         matches = [(run, automatic) for run, created, automatic in observed if start <= created < end]
         # A late schedule that found its slot stored is a success of the run that stored it, not its own.
         automatic = [run for run, auto in matches if auto and run['id'] not in ended_at_check]
         if not history_complete and oldest > start:
             state = 'history_incomplete'
+        elif any(ended_at_check.get(run['id']) == 'not_saved' for run, _ in matches):
+            state = 'not_saved'
         elif not automatic:
             state = 'manual_only' if matches else 'missing'
         elif any(run['status'] == 'completed' and run['conclusion'] != 'success' for run in automatic):
@@ -90,7 +106,8 @@ def assess(now, runs, *, history_complete=True, ended_at_check=frozenset()):
         rows.append({'due': due.isoformat(), 'state': state,
                      'automatic_run_ids': [r['id'] for r in automatic],
                      'watchdog_run_ids': [r['id'] for r in automatic if r.get('event') == 'workflow_dispatch'],
-                     'already_stored_run_ids': [r['id'] for r, auto in matches if auto and r['id'] in ended_at_check],
+                     'already_stored_run_ids': [r['id'] for r, auto in matches if auto and ended_at_check.get(r['id']) == 'stored'],
+                     'not_saved_run_ids': [r['id'] for r, auto in matches if auto and ended_at_check.get(r['id']) == 'not_saved'],
                      'manual_or_rerun_ids': [r['id'] for r, auto in matches if not auto]})
     successful = sum(row['state'] == 'ok' for row in rows)
     return {'checked_at': now.astimezone(UTC).isoformat(), 'required_windows': 6,
@@ -100,12 +117,12 @@ def assess(now, runs, *, history_complete=True, ended_at_check=frozenset()):
 
 
 def markdown(report):
-    labels = {'ok': '성공', 'failed': '실패', 'running': '실행 중', 'missing': '시작 기록 없음',
+    labels = {'ok': '성공', 'failed': '실패', 'running': '실행 중', 'missing': '시작 기록 없음', 'not_saved': '자동 저장 없음',
               'manual_only': '수동 실행만 확인', 'history_incomplete': '실행 이력 부족'}
     lines = ['## LP 최근 자동 운영', '',
              f"최근 6회 예정 수집 중 성공 확인: **{report['successful_windows']}/6**", '',
-             '| 예정 시각(KST) | 결과 | 예약 실행 | 감시가 시작 | 이미 저장돼 바로 끝남 | 수동·재실행 |',
-             '|---|---|---|---|---|---|']
+             '| 예정 시각(KST) | 결과 | 예약 실행 | 감시가 시작 | 이미 저장돼 바로 끝남 | 저장 없음(더 읽지 않음) | 수동·재실행 |',
+             '|---|---|---|---|---|---|---|']
     kst = dt.timezone(dt.timedelta(hours=9))
     for row in report['windows']:
         due = timestamp(row['due']).astimezone(kst).strftime('%m-%d %H:%M')
@@ -114,6 +131,7 @@ def markdown(report):
                      ', '.join(link(i) for i in row['automatic_run_ids'] if i not in row['watchdog_run_ids']) + ' | ' +
                      ', '.join(map(link, row['watchdog_run_ids'])) + ' | ' +
                      ', '.join(map(link, row['already_stored_run_ids'])) + ' | ' +
+                     ', '.join(map(link, row['not_saved_run_ids'])) + ' | ' +
                      ', '.join(map(link, row['manual_or_rerun_ids'])) + ' |')
     lines += ['', '수동 복구는 자동 성공에 포함하지 않습니다. 시장 수집률이나 최신 코드의 검증 완료율이 아닙니다.', '']
     return '\n'.join(lines)
