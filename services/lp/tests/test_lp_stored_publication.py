@@ -225,7 +225,7 @@ class Workflows(unittest.TestCase):
             with self.subTest(job=name):
                 first, retry = jobs[name], jobs[name + '-retry']
                 self.assertTrue(steps(first).startswith('    steps:\n' + mark))
-                self.assertEqual(steps(first).replace(mark, ''), steps(retry))
+                self.assertEqual(steps(first).replace(mark, ''), steps(retry).replace(f'name: {name}-retry', f'name: {name}'))
                 self.assertIn(f'runs-on: {runner}\n', retry)
                 self.assertIn(f"if: ${{{{ !cancelled() && needs.{name}.result == 'cancelled' && needs.{name}.outputs.started != 'true' }}}}\n", retry)
                 self.assertIn(name, save_needs)
