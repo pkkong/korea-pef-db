@@ -82,6 +82,18 @@ class CollectorFailureReports(unittest.TestCase):
         self.assertEqual(result['sources']['ktcu']['notices'], [])
 
 
+class PageTitle(unittest.TestCase):
+    def test_the_title_is_read_in_the_charset_the_page_declares(self):
+        from lp_collection_failure import page_title
+        title = '교직원 공제회 공지'
+        euc = b'<html><head><meta http-equiv="Content-Type" content="text/html; charset=euc-kr"><title>' + title.encode('cp949') + b'</title>'
+        self.assertEqual(page_title(euc), title)
+        undeclared = b'<title>' + title.encode('cp949') + b'</title>'
+        self.assertEqual(page_title(undeclared), title)
+        self.assertEqual(page_title('<meta charset="utf-8"><title> 공지 \n 목록 </title>'.encode()), '공지 목록')
+        self.assertEqual(page_title(b'<p>no title</p>'), '')
+
+
 class GrowthOutage(unittest.TestCase):
     def test_growth_failure_is_listed_as_not_read(self):
         import tempfile

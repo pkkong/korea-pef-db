@@ -37,9 +37,26 @@ def mask_contacts(raw: bytes) -> tuple[bytes, int]:
     return raw, count
 
 
+CHARSET = re.compile(rb'<meta[^>]+charset=["\']?([A-Za-z0-9_-]+)', re.I)
+
+
 def page_title(raw: bytes) -> str:
+    """The page's <title>, read in the charset the page declares (EUC-KR/cp949 boards included)."""
     found = TITLE.search(raw[:65536])
-    return re.sub(r'\s+', ' ', found[1].decode('utf-8', 'replace')).strip()[:200] if found else ''
+    if not found:
+        return ''
+    declared = CHARSET.search(raw[:65536])
+    encodings = [declared[1].decode('ascii').lower()] if declared else []
+    encodings += ['utf-8', 'cp949']
+    for encoding in encodings:
+        if encoding in ('euc-kr', 'ks_c_5601-1987'):
+            encoding = 'cp949'
+        try:
+            text = found[1].decode(encoding)
+        except (LookupError, UnicodeDecodeError):
+            continue
+        return re.sub(r'\s+', ' ', text).strip()[:200]
+    return re.sub(r'\s+', ' ', found[1].decode('utf-8', 'replace')).strip()[:200]
 
 
 class LastResponse:
