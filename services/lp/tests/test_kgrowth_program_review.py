@@ -190,17 +190,30 @@ class ScopeReviewTests(unittest.TestCase):
 
     def test_publication_with_reviewed_new_sources(self):
         all_notices=self.notices[:]
-        for filename in ('kgrowth_kculture.json','kgrowth_additional.json','kgrowth_ibk_2024_innovation.json'):
+        for filename in ('kgrowth_kculture.json','kgrowth_additional.json','kgrowth_ibk_2024_innovation.json',
+                         'kgrowth_tech_7_ecosystem.json'):
             all_notices+=json.loads((Path(__file__).parent/'fixtures'/filename).read_text())
-        report={'checked_at':'2026-10-02T02:00:00+00:00',
+        report={'checked_at':'2026-12-31T02:00:00+00:00',
                 'notices':list({n['source_id']:n for n in all_notices}.values())}
         seed=json.loads((SRC.parents[2]/'data/lp_programs_pilot.json').read_text())
         report['programs']=[next(p for p in seed['programs'] if p['id']=='kgrowth-2026-bank-valueup-3')]
         updated,pages=prepare(seed,report)
-        self.assertEqual(len(updated['programs']),13)
+        self.assertEqual(len(updated['programs']),14)
         self.assertEqual(updated['program_holds'],[])
         self.assertIn('program-kgrowth-2026-tech-7-regional.html',pages)
         self.assertIn('program-kgrowth-2026-ibk-productive-1-general.html',pages)
         self.assertIn('program-ibk-2024-innovation-fund.html',pages)
+        # 기술혁신전문펀드 7호 3차: same fund vehicles as 1·2차, reviewed from the stored 12/29 original.
+        self.assertIn('program-kgrowth-2026-tech-7-ecosystem.html',pages)
+        ecosystem=next(p for p in updated['programs'] if p['id']=='kgrowth-2026-tech-7-ecosystem')
+        self.assertEqual(ecosystem['commitment_amount_krw'],165_000_000_000)
+        self.assertEqual(sum(s['amount_krw'] for s in ecosystem['segments']),ecosystem['commitment_amount_krw'])
+        self.assertEqual(ecosystem['deadline'],'2027-02-10T16:00:00+09:00')
+        self.assertEqual(ecosystem['commitment_label'],'1,650억원 이내')
+        self.assertEqual(ecosystem['commitment_detail'],'이 중 현대차그룹미래차성장펀드 50억원')
+        page=pages['program-kgrowth-2026-tech-7-ecosystem.html']
+        self.assertIn('1,650억원',page)
+        self.assertEqual(page.count('현대차그룹미래차성장펀드 50억원'),1)
+        self.assertIn('공동출자자가 빠지면 펀드당 중형 320억원, 소형 140억원',page)
 
 if __name__=='__main__':unittest.main()
