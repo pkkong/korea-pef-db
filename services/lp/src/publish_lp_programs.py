@@ -69,7 +69,7 @@ def document_hash(document):
 
 def document_rows(report, data):
     """Unique (url, content_hash, document) rows a publication retains."""
-    docs = report['notices'] + data.get('priority_notices', []) + data.get('supporting_notices', []) + data.get('shared_notices', []) + data.get('institution_notices', []) + data.get('history_notices', [])
+    docs = report.get('notices', []) + data.get('priority_notices', []) + data.get('supporting_notices', []) + data.get('shared_notices', []) + data.get('institution_notices', []) + data.get('history_notices', [])
     docs += [original for notice in data.get('shared_notices', []) for original in notice.get('original_notices', [])]
     rows, seen = [], set()
     for doc in docs:
@@ -420,14 +420,44 @@ def source_index(conn):
                         for institution, title, url in rows]}
 
 
+def growth_failure(report):
+    """Why this run's growth-finance collection cannot be used, or None when it was read.
+
+    A failed, empty or program-less collection is that institution's failure, never '공고 0건':
+    the stored growth data stays as it was."""
+    if report.get('error'):
+        return str(report['error'])[:300]
+    if not report.get('notices'):
+        return '성장금융 공고 0건: 읽은 결과로 보지 않고 이전 자료 유지'
+    if not report.get('programs'):
+        return '성장금융 검증 사업 0건: 이전 자료 유지'
+    return None
+
+
+def source_status(current, institution, checked_at, error=None):
+    """One institution's state in this publication: read, or kept as last verified with its error."""
+    previous = (current.get('source_status') or {}).get(institution) or {}
+    if error is None:
+        return {'state': 'read', 'checked_at': checked_at, 'last_read_at': checked_at}
+    return {'state': 'kept_previous', 'checked_at': checked_at, 'error': str(error)[:300],
+            'last_read_at': previous.get('last_read_at')}
+
+
 def prepare(current, report, gp_profiles=None):
     current, report = clean_database_text(current), clean_database_text(report)
-    if not report.get('notices'):
-        raise ValueError('Empty collection cannot replace published data')
+    # Each institution stands alone: a failed or empty source keeps its stored data and its
+    # error; the verified changes of the others are saved. '빈 결과로 덮어쓰지 않는다' stays: an empty
+    # result never replaces anything, and a run in which nothing was read saves nothing.
+    growth_error = growth_failure(report)
+    growth_read = [] if growth_error else report['notices']
+    priority = report.get('priority_sources', {})
+    side_read = any(((report.get(key) or {}).get('notices')) for key in ('shared_collection', 'institution_collection'))
+    if growth_error and not side_read and not any(source.get('notices') and not source.get('error')
+                                                  for source in priority.values()):
+        raise ValueError('No source was read; keep existing publication')
+    status = {'kgrowth': source_status(current, 'kgrowth', report['checked_at'], growth_error)}
     data = copy.deepcopy(current)
-    updates = report.get('programs', [])
-    if not updates:
-        raise ValueError('No verified programs; keep existing publication')
+    updates = [] if growth_error else report.get('programs', [])
     existing = {p['id']: p for p in data['programs']}
     for p in updates:
         if p.get('institution_id') != 'kgrowth' or p['id'] not in existing:
@@ -436,14 +466,14 @@ def prepare(current, report, gp_profiles=None):
             existing[p['id']] = p
     # Independently re-project approved sources; never trust a candidate payload
     # as permission to introduce a new public program.
-    additions, holds = reviewed_programs(report['notices'], report['checked_at'])
+    additions, holds = reviewed_programs(growth_read, report['checked_at']) if not growth_error else ([], [])
     for p in additions:
         if not existing.get(p['id'], {}).get('manual_review_id'):
             existing[p['id']] = p
     # Discover and re-extract without trusting the collector's prepared facts.
     # Reviewed source identity/GP history is retained; offering numbers come
     # directly from the current, independently validated attachment text.
-    growth_terms, growth_term_holds, growth_candidates = discover_growth_terms(report['notices'])
+    growth_terms, growth_term_holds, growth_candidates = discover_growth_terms(growth_read)
     verified = {p['id'] for p in additions}
     growth_unlinked = []
     for candidate in growth_candidates:
@@ -459,7 +489,6 @@ def prepare(current, report, gp_profiles=None):
                 program['schedule_stages'].sort(key=lambda s: s['date'])
         else:
             growth_unlinked.append(candidate)
-    priority = report.get('priority_sources', {})
     priority_holds = []
     fresh_priority_notices = []
     supporting = {n['url']: copy.deepcopy(n) for n in current.get('supporting_notices', [])}
@@ -472,20 +501,35 @@ def prepare(current, report, gp_profiles=None):
         priority_holds.extend(source.get('supporting_holds', []))
         for related in source.get('supporting_notices', []):
             supporting[related['url']] = copy.deepcopy(related)
-        if not notices:
+        if not notices or source.get('error'):
+            # Not read this run (failed, missing or empty): its stored notices and programs stay.
+            status[institution] = source_status(current, institution, report['checked_at'],
+                                                source.get('error') or '공고 0건: 이전 자료 유지')
             continue
-        projected, source_holds = projectors[institution](notices, report['checked_at'])
+        try:
+            projected, source_holds = projectors[institution](notices, report['checked_at'])
+            if any(program['institution_id'] != institution for program in projected):
+                raise ValueError('LP program institution differs from official source')
+        except Exception as error:
+            # One institution's projection failure keeps that institution's stored data only.
+            status[institution] = source_status(current, institution, report['checked_at'],
+                                                f'{type(error).__name__}: {error}')
+            priority_holds.append({'program_id': institution, 'reason': f'공식 자료 반영 실패, 이전 자료 유지: {type(error).__name__}'})
+            continue
+        status[institution] = source_status(current, institution, report['checked_at'])
         priority_holds.extend(source_holds)
         fresh_priority_notices.extend({**n, 'institution_id': institution} for n in notices)
         for program in projected:
-            if program['institution_id'] != institution:
-                raise ValueError('LP program institution differs from official source')
             if not existing.get(program['id'], {}).get('manual_review_id'):
                 existing[program['id']] = program
     data['programs'] = list(existing.values())
     data['accepted_notices'] = copy.deepcopy(report.get('accepted_notices', current.get('accepted_notices', [])))
-    data['tracked_notices'] = copy.deepcopy(report.get('tracked_notices', report['notices']))
-    data['candidate_groups'] = copy.deepcopy(report.get('candidate_groups', []))
+    if growth_error:
+        data['tracked_notices'] = copy.deepcopy(current.get('tracked_notices', []))
+        data['candidate_groups'] = copy.deepcopy(current.get('candidate_groups', []))
+    else:
+        data['tracked_notices'] = copy.deepcopy(report.get('tracked_notices', report['notices']))
+        data['candidate_groups'] = copy.deepcopy(report.get('candidate_groups', []))
     # A listing may age out a notice or a source may fail temporarily. Keep
     # previously observed official documents until their program is reviewed.
     retained = {n['url']: copy.deepcopy(n) for n in current.get('priority_notices', [])}
@@ -503,22 +547,28 @@ def prepare(current, report, gp_profiles=None):
                for institution in projectors}
     priority_suggestions = (suggest_ktcu(grouped['ktcu'], existing['ktcu-2026-blind-pef']['title'])
                             + suggest_post(grouped['koreapost']) + suggest_kexim(grouped['kexim']))
-    data['link_suggestions'] = link_suggestions(report['notices']) + priority_suggestions
+    data['link_suggestions'] = link_suggestions(growth_read) + priority_suggestions
     discovered = (discover_ktcu(grouped['ktcu']) + discover_post(grouped['koreapost'])
                   + discover_kexim(grouped['kexim']))
     official_notices = data['priority_notices'] + data['supporting_notices']
     data['discovery_candidates'] = assess_candidates(discovered, official_notices)
     data['discovery_terms'], joint_holds = discovered_joint_terms(data['discovery_candidates'], official_notices)
-    growth_notices = [{**n, 'institution_id': 'kgrowth'} for n in report['notices']]
+    growth_notices = [{**n, 'institution_id': 'kgrowth'} for n in growth_read]
     # Reassess mixed/unknown legal forms from offering text only, excluding forms.
     from kgrowth_notice_terms import is_offering_text
     growth_scoped = [{**n, 'attachment_texts': {u: t for u, t in n.get('attachment_texts', {}).items()
                                               if is_offering_text(t)}} for n in growth_notices]
     growth_candidates = assess_candidates(growth_unlinked, growth_scoped)
     data['discovery_candidates'].extend(growth_candidates)
-    data['kgrowth_offering_terms'] = growth_terms
-    data['attachment_coverage'] = copy.deepcopy(report.get('collection_coverage', {}))
-    data['extraction_holds'] = growth_term_holds
+    if growth_error:
+        data['kgrowth_offering_terms'] = copy.deepcopy(current.get('kgrowth_offering_terms', {}))
+        data['attachment_coverage'] = copy.deepcopy(current.get('attachment_coverage', {}))
+        data['extraction_holds'] = copy.deepcopy(current.get('extraction_holds', []))
+    else:
+        data['kgrowth_offering_terms'] = growth_terms
+        data['attachment_coverage'] = copy.deepcopy(report.get('collection_coverage', {}))
+        data['extraction_holds'] = growth_term_holds
+    data['source_status'] = {**copy.deepcopy(current.get('source_status') or {}), **status}
     automatic, automatic_holds = project_discovered(discovered, official_notices, report['checked_at'])
     growth_automatic, growth_automatic_holds = project_discovered(growth_candidates, growth_scoped, report['checked_at'])
     automatic.extend(growth_automatic)
@@ -554,7 +604,7 @@ def prepare(current, report, gp_profiles=None):
                                        report['checked_at']))
     seen_urls = {n['url'] for n in data['discovery_candidates']}
     data['discovery_candidates'].extend(n for n in data['shared_discovery_candidates'] if n['url'] not in seen_urls)
-    apply_decisions(data, report['notices'], current.get('review_decisions', []))
+    apply_decisions(data, growth_read, current.get('review_decisions', []))
     data['programs'], basic_holds = publish_basic_notices(data, growth_notices, report['checked_at'],
                                                           known_gp_names=frozenset((gp_profiles or {}).values()))
     data['basic_publication_holds'] = basic_holds
@@ -575,7 +625,7 @@ def prepare(current, report, gp_profiles=None):
     # outcome ends (a cancellation never empties amount or schedule). A new call whose deadline was not
     # read empties the old deadline and lists it for a judgment.
     source_text = fact_guard.notice_text_index(
-        report['notices'], data.get('priority_notices'), data.get('supporting_notices'),
+        growth_read, data.get('priority_notices'), data.get('supporting_notices'),
         data.get('institution_notices'), data.get('shared_notices'), data.get('history_notices'))
     data['programs'], data['kept_previous_facts'] = fact_guard.keep_previous(
         current.get('programs', []), data['programs'], data['program_withdrawals'],
@@ -963,7 +1013,10 @@ def main():
         return
     if not args.collection or args.history_import_sha256:
         parser.error('A collection or pinned historical candidate is required')
-    report = json.loads(args.collection.read_text())
+    # A missing or broken growth collection is that institution's failure, not the whole save's.
+    report = read_side_collection(args.collection, '성장금융', 'notices') or {
+        'checked_at': datetime.now(timezone.utc).isoformat(), 'notices': [], 'programs': [],
+        'error': '성장금융 수집 파일 없음 또는 깨짐; 이전 자료 유지'}
     if args.priority_collection:
         priority_report = read_side_collection(args.priority_collection, '우선 기관', 'sources')
         report['priority_sources'] = (priority_report['sources'] if priority_report is not None else
@@ -993,7 +1046,10 @@ def print_receipt(run_id, report, data):
                       'program_aliases':data.get('program_aliases',{}),
                       'program_withdrawals':sorted(data.get('program_withdrawals',{})),
                       'programs_by_institution':dict(sorted(Counter(p['institution_id'] for p in data['programs']).items())),
-                      'notices':len(report['notices']),'review':len(report.get('review',[])),
+                      # A growth-finance source kept as last verified counts the stored notices it kept.
+                      'notices':(len(report.get('notices',[])) if (data.get('source_status') or {}).get('kgrowth',{}).get('state')!='kept_previous'
+                                 else len(data.get('tracked_notices',[]))),
+                      'review':len(report.get('review',[])),
                       'institution_notices':len(data.get('institution_notices',[])),
                       'institution_validation_errors':sum(h.get('stage')=='institution_validation' for h in data.get('institution_collection_holds',[])),
                       'institution_institutions':sorted({n['institution_id'] for n in data.get('institution_notices',[])}),

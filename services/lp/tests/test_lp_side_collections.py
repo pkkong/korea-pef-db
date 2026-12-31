@@ -35,9 +35,11 @@ class SideCollections(unittest.TestCase):
     def test_main_reads_every_side_file_through_the_tolerant_reader(self):
         source = (Path(__file__).resolve().parents[1] / 'src' / 'publish_lp_programs.py').read_text()
         body = source[source.index('def main():'):]
-        for flag in ('priority_collection', 'shared_collection', 'institution_collection'):
+        # The growth collection is read the same way since 12/31: a broken file is that
+        # institution's failure, and the publication keeps its stored growth data.
+        for flag in ('collection', 'priority_collection', 'shared_collection', 'institution_collection'):
             self.assertIn(f'read_side_collection(args.{flag},', body)
-        self.assertIn('report = json.loads(args.collection.read_text())', body)  # growth stays required
+        self.assertNotIn('json.loads(args.collection.read_text())', body)
         self.assertEqual(set(publisher.PRIORITY_SOURCES), {'ktcu', 'koreapost', 'kexim'})
 
 
