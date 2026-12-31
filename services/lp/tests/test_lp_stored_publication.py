@@ -208,8 +208,18 @@ class Workflows(unittest.TestCase):
         # The marker is the macOS job's first step; after it both jobs run the very same steps.
         marker = 'id: started\n        run: echo "started=true" >> "$GITHUB_OUTPUT"\n'
         self.assertLess(mac.index(marker), mac.index('- uses: actions/checkout@v6'))
+        # One difference: growth finance declines automated visits, so only the usual job asks its site.
         steps = lambda job: job[job.index('      - uses: actions/checkout@v6'):]
-        self.assertEqual(steps(mac), steps(fallback))
+        read = ('        run: python3 services/lp/src/collect_kgrowth_programs.py --baseline /tmp/lp-baseline.json '
+                '--lookback-days 365 --listing-pages 20 --output /tmp/kgrowth-collection.json\n')
+        search = ('          if [ -f /tmp/lp-shared-collection.json ]; then\n'
+                  '            python3 services/lp/src/discover_growth_originals.py --input /tmp/lp-shared-collection.json '
+                  '--native-input /tmp/kgrowth-collection.json --output /tmp/lp-shared-collection.json\n          fi\n')
+        unread = ('        # This site declines automated visits: only the usual job reads it. Here it is listed as unread\n'
+                  '        # and keeps its stored programs.\n'
+                  '        run: python3 services/lp/src/collect_kgrowth_programs.py --stand-in --output /tmp/kgrowth-collection.json\n')
+        self.assertEqual((steps(mac).count(read), steps(mac).count(search)), (1, 1))
+        self.assertEqual(steps(mac).replace(read, unread).replace(search, ''), steps(fallback))
 
 
     def test_a_collection_job_without_a_runner_is_run_once_on_another_kind(self):
@@ -220,7 +230,7 @@ class Workflows(unittest.TestCase):
         steps = lambda body: re.sub(r'\n  #.*', '', body[body.index('    steps:\n'):]).rstrip()
         mark = ("      - name: Mark that this job started\n        id: started\n"
                 "        run: echo \"started=true\" >> \"$GITHUB_OUTPUT\"\n")
-        for name, runner in (('collect-ktcu', 'ubuntu-latest'), ('collect-koreapost', 'ubuntu-latest')):
+        for name, runner in (('collect-koreapost', 'ubuntu-latest'),):
             with self.subTest(job=name):
                 first, retry = jobs[name], jobs[name + '-retry']
                 self.assertTrue(steps(first).startswith('    steps:\n' + mark))
@@ -229,14 +239,15 @@ class Workflows(unittest.TestCase):
                 self.assertIn(f"if: ${{{{ !cancelled() && needs.{name}.result == 'cancelled' && needs.{name}.outputs.started != 'true' }}}}\n", retry)
                 self.assertIn(name, save_needs)
                 self.assertIn(name + '-retry', save_needs)      # the save waits for whichever ran
-        for name in ('collect-kexim', 'collect-kfinco'):        # sites counted as declining automated visits
+        # sites counted as declining automated visits, or that gave no answer to the 12/31 check
+        for name in ('collect-kexim', 'collect-kfinco', 'collect-ktcu'):
             self.assertNotIn(name + '-retry', jobs)
             self.assertIn(name, save_needs)
 
     def test_a_failed_institution_still_reaches_the_save_and_the_unread_list(self):
         import re
         text = (self.ROOT / 'collect-kgrowth-programs.yml').read_text()
-        for name in ('collect-ktcu', 'collect-ktcu-retry'):
+        for name in ('collect-ktcu',):
             job = text[text.index(f'\n  {name}:\n'):]
             job = job[:re.search(r'\n  [a-z-]+:\n', job[3:]).start() + 3]
             # only a page outline goes where the one-day upload looks

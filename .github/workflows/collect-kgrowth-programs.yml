@@ -163,13 +163,7 @@ jobs:
     if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 8
-    outputs:
-      # Absent only when no runner was given; the '-retry' job then runs the same steps elsewhere.
-      started: ${{ steps.started.outputs.started }}
     steps:
-      - name: Mark that this job started
-        id: started
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
@@ -270,40 +264,11 @@ jobs:
           path: /tmp/lp-kfinco-collection.json
           if-no-files-found: error
   # GitHub gave no Mac runner to 55 of 280 jobs from 12/4 to 12/30 (none of 40 Ubuntu jobs), and
-  # such a job ends 'cancelled' after 15 minutes without a step. Each of the two jobs below then
+  # such a job ends 'cancelled' after 15 minutes without a step. The job below then
   # runs the same steps once on another kind of runner; a job that did start is never repeated.
-  # KEXIM and K-FINCO have none: both sites count as declining automated visits, so we add none from
-  # another runner. Another Mac kind can also read KEXIM's one scan differently, and the save does not
-  # compare the two. Unread, they keep their stored programs.
-  collect-ktcu-retry:
-    # Its files need no Mac reader.
-    needs: collect-ktcu
-    if: ${{ !cancelled() && needs.collect-ktcu.result == 'cancelled' && needs.collect-ktcu.outputs.started != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Install official PDF and HWP readers
-        run: python3 -m pip install 'pypdf==6.10.0' 'olefile==0.47'
-      - name: Collect official KTCU evidence on the issuer runner path
-        run: python3 services/lp/src/collect_ktcu_program.py --output /tmp/ktcu-collection.json --failed-outline /tmp/lp-page-outlines/ktcu.html
-      - name: Pass official evidence to publisher
-        # A failed collection still writes its report: the publisher keeps the stored programs with its error.
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ktcu-collection
-          path: /tmp/ktcu-collection.json
-          if-no-files-found: error
-      - name: Keep the outline of a page this job could not read
-        if: always()
-        continue-on-error: true
-        uses: ./.github/actions/keep-page-outlines
-        with:
-          name: collect-ktcu-retry
+  # KEXIM, K-FINCO and KTCU have none: a site that declines automated visits, or gave no answer to the
+  # 12/31 check, is read only by its usual job. Another Mac kind can also read KEXIM's one scan
+  # differently, and the save does not compare the two. Unread, they keep their stored programs.
   collect-koreapost-retry:
     # Its files need no Mac reader.
     needs: collect-koreapost
@@ -326,7 +291,7 @@ jobs:
           path: /tmp/koreapost-collection.json
           if-no-files-found: error
   collect:
-    needs: [slot, collect-ktcu, collect-koreapost, collect-kexim, collect-shared, collect-kfinco, collect-institution-boards, collect-ktcu-retry, collect-koreapost-retry]
+    needs: [slot, collect-ktcu, collect-koreapost, collect-kexim, collect-shared, collect-kfinco, collect-institution-boards, collect-koreapost-retry]
     if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     # Reproduce bounded Vision extraction from raw scan bytes during publication.
     runs-on: macos-latest
@@ -650,16 +615,15 @@ jobs:
             --export-baseline-revision /tmp/lp-baseline-revision.json
           python3 services/lp/src/publish_lp_programs.py --export-source-index /tmp/lp-source-index.json
       - name: Collect official announcements
-        run: python3 services/lp/src/collect_kgrowth_programs.py --baseline /tmp/lp-baseline.json --lookback-days 365 --listing-pages 20 --output /tmp/kgrowth-collection.json
+        # This site declines automated visits: only the usual job reads it. Here it is listed as unread
+        # and keeps its stored programs.
+        run: python3 services/lp/src/collect_kgrowth_programs.py --stand-in --output /tmp/kgrowth-collection.json
       - name: Collect Korea Post, KTCU, and KEXIM announcements
         run: python3 services/lp/src/collect_priority_lp_programs.py --ktcu-input /tmp/ktcu-collection.json --koreapost-input /tmp/koreapost-collection.json --kexim-input /tmp/kexim-collection.json --output /tmp/lp-priority-collection.json
       - name: Find earlier and remaining institution recruitment originals
         run: |
           if [ -f /tmp/lp-kfinco-collection.json ]; then
             cp /tmp/lp-kfinco-collection.json /tmp/lp-shared-collection.json
-          fi
-          if [ -f /tmp/lp-shared-collection.json ]; then
-            python3 services/lp/src/discover_growth_originals.py --input /tmp/lp-shared-collection.json --native-input /tmp/kgrowth-collection.json --output /tmp/lp-shared-collection.json
           fi
       - name: Seal the stored state before saving
         # Read only. The sealed copy and its card (program count and fingerprints only) go to a

@@ -381,7 +381,16 @@ def main():
     parser.add_argument("--lookback-days", type=int, help="Discover by official publication date, bounded by --listing-pages")
     parser.add_argument("--as-of", help="Inclusive publication window end (YYYY-MM-DD), default current Seoul date")
     parser.add_argument("--inventory-only", action="store_true", help="Keep listing evidence without details, DB writes or publication")
+    parser.add_argument("--stand-in", action="store_true", help="Run in place of a job that got no runner: ask the site nothing, write the failure report")
     args = parser.parse_args()
+    if args.stand_in:
+        try:
+            from .lp_collection_failure import report as failure_report, write as write_report
+        except ImportError:
+            from lp_collection_failure import report as failure_report, write as write_report
+        write_report(args.output, failure_report(datetime.now(timezone.utc).isoformat(), RuntimeError(
+            '못 읽음: 대신 실행에서는 이 게시판을 읽지 않음; 직전 자료 유지')))
+        return
     baseline = json.loads(args.baseline.read_text()) if args.baseline else None
     if args.inventory_only:
         if args.lookback_days is None:

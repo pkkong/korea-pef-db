@@ -34,6 +34,18 @@ class CollectionTests(unittest.TestCase):
     def fetch(self, url, referer=None):
         return self.docs[url]
 
+    def test_a_stand_in_run_asks_the_site_nothing_and_reports_it_unread(self):
+        import json, tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / 'growth.json'
+            with patch.object(sys, 'argv', ['collect', '--stand-in', '--output', str(output)]), \
+                    patch.object(c, 'collect', side_effect=AssertionError('read')), \
+                    patch('socket.socket.connect', side_effect=AssertionError('network')):
+                c.main()
+            report = json.loads(output.read_text())
+        self.assertEqual((report['notices'], report['programs']), ([], []))
+        self.assertIn('못 읽음', report['error'])          # the publisher then keeps the stored programs
+
     def test_transient_official_network_error_retries(self):
         from urllib.error import URLError
         from unittest.mock import Mock
