@@ -156,7 +156,8 @@ class KfccTermsTests(unittest.TestCase):
         self.assertEqual(_scope(n), 'mixed_pe_blind')
         result = extract_terms(n)
         self.assertEqual(result['commitment_amount_krw'], 100_000_000_000)
-        self.assertEqual(result['commitment_label'], '1,000억원 이내')
+        # The table's own word (12/31): '1,000억원 이하', not 이내.
+        self.assertEqual(result['commitment_label'], '1,000억원 이하')
         self.assertEqual(result['manager_count'], 2)
         self.assertEqual(result['amount_scope'], 'pe_only')
         self.assertEqual(result['fund_target_label'], '최소 3,000억원 (펀드별)')

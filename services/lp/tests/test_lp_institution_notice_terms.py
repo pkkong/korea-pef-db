@@ -47,8 +47,20 @@ class InstitutionTermsTests(unittest.TestCase):
         result=extract_terms(self.notice('위탁운용금액 : 총 4,000억원 이내. 선정 운용사 수 : 평가결과 상위 4개사 이내. 배정금액 : 1개사별 1,000억원 이하. 제출기한 : 2025년 9월 5일 오후 3시까지'))
         self.assertEqual(result['commitment_label'],'4,000억원 이내')
         self.assertEqual(result['manager_count_label'],'4개사 이내')
-        self.assertEqual(result['per_fund_qualifier'],'이내')
+        # The original's word stays (12/31): '1개사별 1,000억원 이하' is 이하, not 이내.
+        self.assertEqual(result['per_fund_qualifier'],'이하')
         self.assertEqual(result['deadline'],'2025-09-05T15:00:00+09:00')
+
+    def test_per_fund_word_is_the_originals_and_both_words_for_one_amount_read_as_inner(self):
+        text = '위탁운용금액 : 총 2,000억원 이내. 선정 운용사 수 : 4개사 이내. 배정금액 : 1개사별 500억원 {}. 제출기한 : 2025년 9월 5일 오후 3시까지'
+        for words, expected in ((('이하',), '이하'), (('이내',), '이내'), (('이내', '이하'), '이내')):
+            with self.subTest(words=words):
+                body = ' '.join(text.format(w) for w in words)
+                self.assertEqual(extract_terms(self.notice(body))['per_fund_qualifier'], expected)
+        with self.assertRaises(ValueError):
+            extract_terms(self.notice(text.format('이하') + ' 1개사별 600억원 이내.'))
+        with self.assertRaises(ValueError):
+            extract_terms(self.notice(text.format('이하') + ' 1개사별 500억원 내외.'))
 
 
 class CwmaOfferingTermsTests(unittest.TestCase):

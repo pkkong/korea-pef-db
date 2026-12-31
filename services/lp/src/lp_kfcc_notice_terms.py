@@ -97,7 +97,8 @@ def _equity_2024(notice):
                 planned.append(stage)
     total_krw = total * 100_000_000
     segment = {'name': 'Buyout, Growth', 'amount_krw': total_krw, 'manager_count': n}
-    return {'planned_schedule': planned, 'commitment_amount_krw': total_krw, 'commitment_label': f'{total:,}억원 이내',
+    # The table says 이하; the label keeps the original's word.
+    return {'planned_schedule': planned, 'commitment_amount_krw': total_krw, 'commitment_label': f'{total:,}억원 이하',
             'manager_count': n, 'manager_count_label': f'{n}개사', 'amount_scope': 'pe_only',
             'fund_target_label': f'최소 {fund_min:,}억원 (펀드별)', 'segments': [segment],
             'primary_investment': {'text': cells[3], 'items': ['Buyout, Growth: ' + cells[3]], 'source_url': notice['url']},

@@ -472,7 +472,7 @@ def extract_terms(n):
                 counts.add((int(match[1]), match[2] or ''))
                 record('manager_count', match[0])
             for match in re.finditer(r'(?:펀드당|1개사별)' + NUM + r'억원(이내|이하|내외)?', text):
-                per_fund.add((int(match[1].replace(',', ''))*100_000_000, '이내' if match[2]=='이하' else match[2] or ''))
+                per_fund.add((int(match[1].replace(',', ''))*100_000_000, match[2] or ''))
                 record('per_fund', match[0])
         # Only explicitly labelled dates; historical-fund dates cannot supply a
         # deadline. Date-only is retained when source submission times disagree.
@@ -559,6 +559,10 @@ def extract_terms(n):
         delivery = re.findall(r'(?:직접제출|퀵).{0,90}?(\d{1,2})(?:시|:\d{2})까지', text)
         if delivery and deadlines and any(int(h) != int(d[11:13]) for h in delivery for d in deadlines):
             result['deadline_error'] = '접수 마감과 직접 제출 시각 불일치; 날짜만 표시'
+    # The per-fund word is the original's own ('1개사별 1,000억원 이하' stays 이하). Only when the
+    # originals give the same amount as both 이내 and 이하 is the word 이내, which they also say.
+    if len(per_fund) == 2 and len({a for a, _ in per_fund}) == 1 and {q for _, q in per_fund} == {'이내', '이하'}:
+        per_fund = {(next(iter(per_fund))[0], '이내')}
     for values, field in ((totals,'total'), (counts,'count'), (per_fund,'per_fund')):
         if len(values)>1:
             raise ValueError('conflicting institution offering '+field)
