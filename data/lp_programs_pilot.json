@@ -305,7 +305,8 @@
       "status_as_of": "2026-09-13",
       "checked_at": "2026-09-13",
       "verification_method": "기관 공식 게시글 HTML 본문 직접 확인",
-      "commitment_label": "1,500억원 · 3개사",
+      "commitment_label": "총 1,500억원 이내",
+      "manager_count_label": "3개",
       "summary": "블라인드 1,500억원 · 3개사 선정",
       "planned_events": [],
       "primary_investment_review": {
@@ -592,7 +593,7 @@
       "status_as_of": "2026-09-13",
       "checked_at": "2026-09-14",
       "verification_method": "공식 HTML 및 공식 첨부 PDF 5페이지 전체 텍스트 확인",
-      "commitment_label": "총 3,000억원",
+      "commitment_label": "총 3,000억원 이내",
       "summary": "중형·소형 각 1,500억원 모집 · 접수 마감 후 결과 미확인",
       "planned_events": [
         {
