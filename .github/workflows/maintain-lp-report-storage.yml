@@ -45,11 +45,17 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Read the public LP pages before maintenance
+        # A failed reading is reported by the last step; it never holds back the maintenance.
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python3 scripts/check_lp_public_pages.py before --out /tmp/lp-public-pages/before.json
       - name: Install LP database driver
         run: python3 -m pip install 'psycopg[binary]==3.2.10'
       - name: Test immutable archives and database preservation contracts
         run: python3 -m unittest services.lp.tests.test_lp_report_archive scripts.tests.test_archive_lp_collection_reports scripts.tests.test_lp_report_maintenance_workflow
       - name: Maintain only LP collection report storage
+        id: maintain
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -68,27 +74,24 @@ jobs:
             args+=(--run-id "$LP_RESTORE_RUN_ID")
           fi
           python3 scripts/archive_lp_collection_reports.py "${args[@]}"
-      - name: Verify published pages remain available and unchanged
+      - name: Compare the public LP pages after maintenance
+        # Also after a failed maintenance: the summary keeps the two results apart. Nothing is archived again.
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        env:
+          LP_MAINTENANCE_MODE: ${{ github.event_name == 'workflow_run' && 'archive' || inputs.mode || 'inspect' }}
+          LP_MAINTENANCE_OUTCOME: ${{ steps.maintain.outcome }}
         run: |
-          python3 - <<'PY'
-          import json,urllib.request
-          from pathlib import Path
-          report=json.loads(Path('/tmp/lp-report-maintenance/result.json').read_text())
-          snapshot=report.get('reuse_space',{}).get('after') or report.get('after') or report
-          published=snapshot.get('published')
-          if published:
-              names=[name for name in published['page_names'] if name.startswith('program-')]+['index.html']
-              for name in names:
-                  with urllib.request.urlopen('https://kpef-lp.vercel.app/'+name,timeout=30) as response:
-                      assert response.status==200
-                      assert response.headers.get('X-LP-Run')==published['run_id']
-                      assert response.headers.get('X-LP-Data-Source')=='supabase'
-              print('Verified public LP pages:',len(names),published['run_id'])
-          PY
+          python3 scripts/check_lp_public_pages.py after \
+            --before /tmp/lp-public-pages/before.json --out /tmp/lp-public-pages/after.json \
+            --maintenance /tmp/lp-report-maintenance/result.json \
+            --outcome "$LP_MAINTENANCE_OUTCOME" --mode "$LP_MAINTENANCE_MODE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lp-report-maintenance
-          path: /tmp/lp-report-maintenance/
+          path: |
+            /tmp/lp-report-maintenance/
+            /tmp/lp-public-pages/
           retention-days: 7
           if-no-files-found: warn

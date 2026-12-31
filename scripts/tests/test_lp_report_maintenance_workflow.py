@@ -31,9 +31,22 @@ class MaintenanceWorkflowTests(unittest.TestCase):
         self.assertIn('timeout-minutes: 45', text)
         self.assertIn('args+=(--reuse-space)', text)
         self.assertIn('"${args[@]}"', text)
-        self.assertIn("report.get('reuse_space',{}).get('after') or report.get('after')", text)
-        self.assertIn("response.headers.get('X-LP-Run')==published['run_id']", text)
-        self.assertIn("response.headers.get('X-LP-Data-Source')=='supabase'", text)
+
+    def test_public_pages_are_read_around_the_maintenance_and_reported_apart(self):
+        text = (ROOT / 'maintain-lp-report-storage.yml').read_text()
+        order = [text.index(part) for part in ('check_lp_public_pages.py before', 'pip install', 'archive_lp_collection_reports.py "',
+                                               'check_lp_public_pages.py after', 'upload-artifact')]
+        self.assertEqual(order, sorted(order))
+        before, after = (text[text.index(f'      - name: {name}'):].split('      - ', 2)[1] for name in
+                         ('Read the public LP pages before', 'Compare the public LP pages after'))
+        self.assertIn('continue-on-error: true', before)
+        self.assertIn('if: ${{ !cancelled() }}', after)
+        self.assertNotIn('continue-on-error', after)
+        self.assertIn('${{ steps.maintain.outcome }}', after)
+        self.assertIn('id: maintain\n', text)
+        self.assertEqual(text.count('archive_lp_collection_reports.py "'), 1)
+        self.assertNotIn('vercel.app', text)
+        self.assertNotIn('X-LP-Run', text)
 
     def test_publication_jobs_keep_outage_signals_without_archive_work(self):
         for filename in ['collect-kgrowth-programs.yml', 'recover-lp-publication.yml']:
