@@ -73,6 +73,9 @@ def _run_file(path: Path, result_file: Path) -> int:
     # A fresh process per file contains sys.path changes, import aliases and
     # mutable module caches used by the older script-based test suites.
     sys.path.insert(0, str(REPO_ROOT))
+    # No test reaches a real host: connections and curl/wget to anything but this machine fail.
+    from services.lp.tests.network_guard import install as install_network_guard
+    install_network_guard()
     name = "regression_" + hashlib.sha256(str(path).encode()).hexdigest()[:16]
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
