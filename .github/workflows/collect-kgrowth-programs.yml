@@ -19,7 +19,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  slot:
+    # One automatic collection per slot. A schedule that GitHub delivers hours late, after the
+    # watchdog already had this slot collected and stored, ends here. A person's run always goes on.
+    # Runs of this workflow never overlap (concurrency above), so the earlier run has ended by now.
+    # When the check itself fails the collection goes on: a second read is harmless, a missed one is not.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.slot.outputs.run }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check whether this slot is already stored
+        id: slot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WATCHDOG_ORIGIN: ${{ inputs.watchdog_origin }}
+        run: python3 scripts/lp_collection_watchdog.py --slot
   collect-shared:
+    needs: slot
+    if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     # Several Korean boards intermittently stall from the Ubuntu runner path.
     # Keep the same discovery/validation on the macOS path used by issuer jobs.
     runs-on: macos-latest
@@ -49,6 +73,8 @@ jobs:
           path: /tmp/lp-shared-collection.json
           if-no-files-found: error
   collect-eif-ocio:
+    needs: slot
+    if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     # Ubuntu curl replay covers all four search years and the observed PE result.
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -81,8 +107,8 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
   collect-institution-boards:
-    needs: collect-eif-ocio
-    if: always()
+    needs: [slot, collect-eif-ocio]
+    if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 20
     env:
@@ -120,6 +146,8 @@ jobs:
           path: /tmp/lp-institution-collection.json
           if-no-files-found: error
   collect-ktcu:
+    needs: slot
+    if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 8
     outputs:
@@ -144,6 +172,8 @@ jobs:
           path: /tmp/ktcu-collection.json
           if-no-files-found: error
   collect-koreapost:
+    needs: slot
+    if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 8
     outputs:
@@ -168,6 +198,8 @@ jobs:
           path: /tmp/koreapost-collection.json
           if-no-files-found: error
   collect-kexim:
+    needs: slot
+    if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     # 2020~2025 history reviews made the official KEXIM read take ~6-8 minutes
     # (12/4 runs 47319588893, 47391959150 hit the old 8-minute limit after the
     # evidence upload), so keep headroom without changing what is read.
@@ -195,8 +227,8 @@ jobs:
           path: /tmp/kexim-collection.json
           if-no-files-found: error
   collect-kfinco:
-    needs: collect-shared
-    if: always()
+    needs: [slot, collect-shared]
+    if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 6
     outputs:
@@ -327,8 +359,8 @@ jobs:
           path: /tmp/lp-kfinco-collection.json
           if-no-files-found: error
   collect:
-    needs: [collect-ktcu, collect-koreapost, collect-kexim, collect-shared, collect-kfinco, collect-institution-boards, collect-ktcu-retry, collect-koreapost-retry, collect-kexim-retry, collect-kfinco-retry]
-    if: always()
+    needs: [slot, collect-ktcu, collect-koreapost, collect-kexim, collect-shared, collect-kfinco, collect-institution-boards, collect-ktcu-retry, collect-koreapost-retry, collect-kexim-retry, collect-kfinco-retry]
+    if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     # Reproduce bounded Vision extraction from raw scan bytes during publication.
     runs-on: macos-latest
     timeout-minutes: 25

@@ -44,10 +44,10 @@ class WatchdogTests(unittest.TestCase):
         return w.run_watchdog(**args)
 
     def test_grace_latest_window_and_weekend(self):
-        for text, due in [('2026-11-05T01:49:59+00:00', None),
-                          ('2026-11-05T01:50:00+00:00', 0),
-                          ('2026-11-05T07:49:59+00:00', 0),
-                          ('2026-11-05T07:50:00+00:00', 6),
+        for text, due in [('2026-11-05T01:19:59+00:00', None),
+                          ('2026-11-05T01:20:00+00:00', 0),
+                          ('2026-11-05T07:19:59+00:00', 0),
+                          ('2026-11-05T07:20:00+00:00', 6),
                           ('2026-11-07T08:00:00+00:00', None)]:
             value = w.due_window(dt.datetime.fromisoformat(text))
             self.assertEqual(value.hour if value else None, due)
@@ -160,6 +160,15 @@ class WatchdogTests(unittest.TestCase):
         steps=save[save.index('    steps:\n'):]
         self.assertTrue(steps.split('- name: ',1)[1].startswith(w.STARTED_STEP+'\n'))
 
+    def test_a_late_run_that_ended_at_the_slot_check_does_not_hide_the_save(self):
+        late, first = run('2026-11-05T07:40:00Z'), run('2026-11-05T06:20:00Z')
+        late['id'] = 124
+        jobs = {124: [{'name': 'collect', 'conclusion': 'skipped', 'steps': []}], 123: [self.collect_job()]}
+        api = FakeAPI(collection=[late, first])
+        read = lambda endpoint, **kw: ({'total_count': 1, 'jobs': jobs[int(re.search(r'/runs/(\d+)/', endpoint)[1])]}
+                                       if '/jobs?' in endpoint else api(endpoint, **kw))
+        self.assertEqual((self.invoke(read)['save'], self.invoke(read)['save_run']), ('saved', 123))
+
     def test_running_window_is_not_judged_yet(self):
         api = FakeAPI(collection=[run(status='in_progress')], jobs=[self.collect_job(stored='failure')])
         self.assertEqual(self.invoke(api)['save'], 'running')
@@ -181,7 +190,7 @@ class WatchdogTests(unittest.TestCase):
     def test_untrusted_context_no_execution(self):
         for change in ({'repository': 'someone/fork'}, {'ref': 'refs/heads/dev'},
                        {'event': 'pull_request'}, {'event': 'pull_request_target'},
-                       {'event': 'workflow_run'}):
+                       {'event': 'repository_dispatch'}):
             api = FakeAPI()
             self.assertEqual(self.invoke(api, **change)['reason'], 'untrusted_context')
             self.assertEqual(api.calls, [])
@@ -236,6 +245,114 @@ class WatchdogTests(unittest.TestCase):
                 w.gh_api('dispatch', dispatch=True)
                 self.assertIn('inputs[watchdog_origin]='+expected, execute.call_args.args[0])
                 self.assertEqual(execute.call_args.args[0][-2:], ['-f', 'ref=main'])
+
+
+class StartedByTheExactClock(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[2] / '.github/workflows'
+
+    def test_the_end_of_the_newsletter_watchdog_starts_a_missed_morning_once(self):
+        for minute, expected in ((36, 'dispatched'), (6, None)):      # 10:36 and 10:06 KST
+            api = FakeAPI()
+            now = dt.datetime(2026, 12, 30, 1, minute, tzinfo=w.UTC)
+            result = w.run_watchdog(now=now, repository=w.REPOSITORY, ref='refs/heads/main',
+                                    event='workflow_run', dry_run=False, api=api)
+            self.assertEqual(result['decision'], expected or 'skip')
+            self.assertEqual(sum(bool(kw) for _, kw in api.calls), 1 if expected else 0)
+        api = FakeAPI(collection=[run('2026-12-30T01:36:10Z', status='queued')])   # the next check
+        self.assertEqual(w.run_watchdog(now=now.replace(hour=2), repository=w.REPOSITORY, ref='refs/heads/main',
+                                        event='workflow_run', dry_run=False, api=api)['reason'], 'window_covered')
+        self.assertFalse(any(kw for _, kw in api.calls))
+
+    def test_the_trigger_names_a_workflow_that_exists_and_adds_no_schedule(self):
+        text = (self.ROOT / 'lp-collection-watchdog.yml').read_text()
+        name = re.search(r'workflows: \[(.+)\]', text)[1]
+        self.assertIn(f'name: {name}\n', (self.ROOT / 'newsletter-watchdog.yml').read_text())
+        self.assertEqual(re.findall(r"cron: '(.+)'", text), ['5 * * * 1-5'])
+        self.assertIn("github.event.workflow_run.head_branch == 'main'", text)
+
+    def test_unattended_origin(self):
+        for event, origin in (('schedule', 'scheduled_watchdog'), ('workflow_run', 'scheduled_watchdog'),
+                              ('workflow_dispatch', 'manual_watchdog')):
+            with patch.dict('os.environ', {'GITHUB_EVENT_NAME': event}), patch.object(w.subprocess, 'run') as called:
+                called.return_value.returncode, called.return_value.stdout = 0, b''
+                w.gh_api('x', dispatch=True)
+                self.assertIn('inputs[watchdog_origin]=' + origin, called.call_args.args[0])
+
+    def test_a_bad_answer_is_read_again_and_a_start_is_sent_once(self):
+        waits, answers = [], [w.WatchdogError('incomplete run listing'), 'read']
+        def flaky(endpoint, **kw):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        self.assertEqual(w.patient(flaky, waits.append)('x'), 'read')
+        self.assertEqual(waits, [w.READ_PAUSE])
+        sent = []
+        def refused(endpoint, **kw):
+            sent.append(endpoint)
+            raise w.WatchdogError('GitHub API failed')
+        for kw, times in (({'dispatch': True}, 1), ({}, w.READ_TRIES)):
+            sent.clear()
+            with self.assertRaises(w.WatchdogError):
+                w.patient(refused, waits.append)('x', **kw)
+            self.assertEqual(len(sent), times)
+
+
+class SlotTests(unittest.TestCase):
+    """The collection's own first job: a slot that is stored is not read again."""
+    SAVED = [{'name': 'collect', 'conclusion': 'success', 'steps': [
+        {'name': 'Check the stored publication', 'conclusion': 'success'}]}]
+    LOST = [{'name': 'collect', 'conclusion': 'cancelled', 'steps': []}]
+
+    def decide(self, mine, earlier, jobs, event='schedule', origin=''):
+        rows = [{**run(at), 'id': 500 - n} for n, at in enumerate([mine, *earlier])]
+        api = FakeAPI(collection=rows)
+        def read(endpoint, **kw):
+            found = re.search(r'/runs/(\d+)/jobs', endpoint)
+            return {'total_count': 1, 'jobs': jobs[499 - int(found[1])]} if found else api(endpoint, **kw)
+        return w.slot_decision(now=dt.datetime(2026, 12, 30, 23, tzinfo=w.UTC), run_id=500, event=event, origin=origin, api=read)
+
+    def test_a_late_morning_schedule_after_the_watchdogs_run_is_not_read_again(self):
+        result = self.decide('2026-12-30T05:38:00Z', ['2026-12-30T01:36:00Z'], [self.SAVED])
+        self.assertEqual((result['run'], result['reason'], result['by']), (False, 'slot_already_stored', 499))
+
+    def test_the_other_slot_is_its_own(self):
+        self.assertTrue(self.decide('2026-12-30T06:51:00Z', ['2026-12-30T01:36:00Z'], [self.SAVED])['run'])
+        self.assertTrue(self.decide('2026-12-30T01:36:00Z', ['2026-12-29T07:25:00Z'], [self.SAVED])['run'])
+        self.assertFalse(self.decide('2026-12-30T14:05:00Z', ['2026-12-30T06:51:00Z'], [self.SAVED])['run'])
+
+    def test_a_slot_that_stored_nothing_is_read_once_more_and_not_twice(self):
+        one = self.decide('2026-12-30T14:05:00Z', ['2026-12-30T06:51:00Z'], [self.LOST])
+        self.assertEqual((one['run'], one['reason']), (True, 'earlier_run_stored_nothing'))
+        two = self.decide('2026-12-30T16:05:00Z', ['2026-12-30T14:05:00Z', '2026-12-30T06:51:00Z'], [self.LOST, self.LOST])
+        self.assertEqual((two['run'], two['reason']), (False, 'slot_already_tried_twice'))
+
+    def test_a_person_always_reads_and_the_watchdog_does_not(self):
+        args = ('2026-12-30T14:05:00Z', ['2026-12-30T06:51:00Z'], [self.SAVED], 'workflow_dispatch')
+        self.assertTrue(self.decide(*args)['run'])
+        self.assertTrue(self.decide(*args, origin='manual_watchdog')['run'])
+        self.assertFalse(self.decide(*args, origin='scheduled_watchdog')['run'])
+
+    def test_a_failed_check_collects_anyway(self):
+        import io, tempfile
+        from contextlib import redirect_stdout
+        for outcome, text in ((w.WatchdogError('GitHub API failed'), 'run=true'), ({'run': False, 'reason': 'x', 'by': 1}, 'run=false')):
+            with tempfile.NamedTemporaryFile('r') as out, redirect_stdout(io.StringIO()), \
+                    patch.dict('os.environ', {'GITHUB_OUTPUT': out.name, 'GITHUB_RUN_ID': '5'}), \
+                    patch.object(w, 'slot_decision', side_effect=[outcome]):
+                self.assertEqual(w.slot_main(), 0)
+                self.assertEqual(out.read().strip(), text)
+
+    def test_every_job_waits_for_the_slot_check(self):
+        text = (Path(__file__).resolve().parents[2] / '.github/workflows' / w.WORKFLOW).read_text()
+        jobs = dict(re.findall(r'^  ([a-z-]+):\n((?:    .*\n|\n|  #.*\n)+)', text[text.index('\njobs:\n'):], re.M))
+        self.assertIn('slot', jobs)
+        for name, body in jobs.items():
+            if name in ('slot', 'collect-fallback', 'deploy-static-lp', 'verify-static-lp') or name.endswith('-retry'):
+                continue           # these follow a job that waited for the check
+            with self.subTest(job=name):
+                self.assertRegex(body, r'needs: (?:slot|\[slot, .+\])\n')
+                self.assertIn("if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}\n", body)
 
 
 if __name__ == '__main__':

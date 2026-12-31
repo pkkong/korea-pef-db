@@ -7,13 +7,13 @@ from pathlib import Path
 
 try:
     from .lp_collection_watchdog import (
-        ACTIVE, REPOSITORY, UTC, WORKFLOW, WatchdogError, gh_api,
-        recent_collection_runs, timestamp, validate_run,
+        ACTIVE, EVENTS, REPOSITORY, UTC, WORKFLOW, WatchdogError, gh_api,
+        patient, recent_collection_runs, timestamp, validate_run,
     )
 except ImportError:
     from lp_collection_watchdog import (
-        ACTIVE, REPOSITORY, UTC, WORKFLOW, WatchdogError, gh_api,
-        recent_collection_runs, timestamp, validate_run,
+        ACTIVE, EVENTS, REPOSITORY, UTC, WORKFLOW, WatchdogError, gh_api,
+        patient, recent_collection_runs, timestamp, validate_run,
     )
 
 
@@ -111,10 +111,10 @@ def main():
     args = parser.parse_args()
     if (os.environ.get('GITHUB_REPOSITORY') != REPOSITORY or
             os.environ.get('GITHUB_REF') != 'refs/heads/main' or
-            os.environ.get('GITHUB_EVENT_NAME') not in {'schedule', 'workflow_dispatch'}):
+            os.environ.get('GITHUB_EVENT_NAME') not in EVENTS):
         raise WatchdogError('untrusted reliability context')
     now = dt.datetime.now(UTC)
-    runs = recent_collection_runs(f'repos/{REPOSITORY}/actions/workflows/{WORKFLOW}/runs?branch=main', gh_api, now)
+    runs = recent_collection_runs(f'repos/{REPOSITORY}/actions/workflows/{WORKFLOW}/runs?branch=main', patient(gh_api), now)
     # A full page can be truncated. Missing older history must not become success.
     report = assess(now, runs, history_complete=len(runs) < 100)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n')

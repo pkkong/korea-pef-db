@@ -4,12 +4,20 @@ A started run is not enough: once the run for the due window has finished, its c
 job must have stored the publication ('Check the stored publication') and read it back
 ('Verify published page'). Otherwise the watchdog reports 'not_saved' and exits non-zero,
 without starting another run.
+
+GitHub delivers the hourly schedule only a few times a day and often hours late (12/29: none between
+09:28 and 16:54 KST), so the check also runs when the newsletter watchdog ends: the database's own
+clock starts that one at 09:05, 09:35, 10:05 and 10:35 KST to the second.
+
+--slot is the other half: the collection's first job asks whether its slot is already stored, so a
+schedule that arrives after the watchdog's run does not collect the same slot again.
 """
 import argparse
 import datetime as dt
 import json
 import os
 import subprocess
+import time
 
 REPOSITORY = 'pkkong/korea-pef-db'
 WORKFLOW = 'collect-kgrowth-programs.yml'
@@ -27,6 +35,11 @@ SOURCE_WORKFLOWS = frozenset((WORKFLOW, 'recover-lp-publication.yml', 'restore-l
     'collect-lp-institution-history.yml', 'verify-lp-board-channel.yml', 'verify-lp-kgrowth-history.yml',
     'verify-lp-history-import.yml', 'publish-lp-history-import.yml'))
 UTC = dt.timezone.utc
+EVENTS = ('schedule', 'workflow_dispatch', 'workflow_run')
+UNATTENDED = 'scheduled_watchdog'
+# 60 minutes: the last exact morning check is 75 minutes after the morning collection is due.
+GRACE = dt.timedelta(minutes=60)
+READ_TRIES, READ_PAUSE = 3, 5
 
 
 class WatchdogError(Exception):
@@ -52,7 +65,7 @@ def due_window(now):
     windows = [now.replace(hour=h, minute=20, second=0, microsecond=0)
                for h in (0, 6)]
     return next((w for w in reversed(windows)
-                 if now >= w + dt.timedelta(minutes=90)), None)
+                 if now >= w + GRACE), None)
 
 
 def workflow_name(run):
@@ -117,7 +130,7 @@ def decide(now, collection_runs, active_runs):
 def gh_api(endpoint, *, dispatch=False):
     command = ['gh', 'api', '--method', 'POST' if dispatch else 'GET', endpoint]
     if dispatch:
-        origin = 'scheduled_watchdog' if os.environ.get('GITHUB_EVENT_NAME') == 'schedule' else 'manual_watchdog'
+        origin = 'manual_watchdog' if os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' else UNATTENDED
         command += ['-f', 'inputs[watchdog_origin]='+origin, '-f', 'ref=main']
     try:
         result = subprocess.run(command, capture_output=True, timeout=30, check=False)
@@ -131,6 +144,19 @@ def gh_api(endpoint, *, dispatch=False):
         return json.loads(result.stdout)
     except (ValueError, UnicodeError):
         raise WatchdogError('invalid GitHub API response') from None
+
+
+def patient(api, pause=time.sleep):
+    """Read again after a failed answer (12/30 03:16: one bad answer lost the morning). A start is sent once."""
+    def call(endpoint, **kwargs):
+        for left in range(READ_TRIES - 1, -1, -1):
+            try:
+                return api(endpoint, **kwargs)
+            except WatchdogError:
+                if kwargs.get('dispatch') or not left:
+                    raise
+                pause(READ_PAUSE)
+    return call
 
 
 def read_runs(endpoint, api):
@@ -194,16 +220,17 @@ SAVE_STEPS = ('Check the stored publication', 'Verify published page')
 STARTED_STEP = 'Mark that the save job started'
 
 
-def save_result(base, rows, due, api):
-    """Whether the newest trusted run of this window stored and read back its publication."""
-    trusted = [r for r in rows if r['head_branch'] == 'main' and r.get('event') in ('schedule', 'workflow_dispatch')
-               and timestamp(r['created_at']) >= due - dt.timedelta(minutes=30)]
-    if not trusted:
-        return {}
-    latest = trusted[0]
-    if latest['status'] != 'completed':
-        return {'save': 'running', 'save_run': latest['id']}
-    jobs = api(f"{base}/runs/{latest['id']}/jobs?filter=latest&per_page=100")
+def window_start(moment):
+    """Start of the slot a run belongs to: 30 minutes before the latest collection time."""
+    moment = moment.astimezone(UTC)
+    starts = [moment.replace(hour=h, minute=50, second=0, microsecond=0) + dt.timedelta(days=d)
+              for d, h in ((-1, 23), (0, 5), (0, 23))]
+    return max(s for s in starts if s <= moment)
+
+
+def save_steps(base, run, api):
+    """How the save job's two checks ended; None when that job did not run."""
+    jobs = api(f"{base}/runs/{run['id']}/jobs?filter=latest&per_page=100")
     if (not isinstance(jobs, dict) or not isinstance(jobs.get('jobs'), list)
             or jobs.get('total_count') != len(jobs['jobs']) or len(jobs['jobs']) > 100):
         raise WatchdogError('invalid save evidence')
@@ -214,20 +241,61 @@ def save_result(base, rows, due, api):
             isinstance(step, dict) and step.get('name') == STARTED_STEP and step.get('conclusion') == 'success'
             for step in collect[0].get('steps') or []):
         collect = fallback
-    if len(collect) != 1 or not isinstance(collect[0].get('steps'), list):
-        return {'save': 'not_saved', 'save_run': latest['id'], 'save_detail': 'collect job did not run'}
-    steps = {step.get('name'): step.get('conclusion') for step in collect[0]['steps'] if isinstance(step, dict)}
-    stored = steps.get(SAVE_STEPS[0]) == 'success'
-    # 'skipped' only when automatic static upload is on; its own job checks the screen then.
-    confirmed = steps.get(SAVE_STEPS[1]) in ('success', 'skipped')
-    if stored and confirmed:
-        return {'save': 'saved', 'save_run': latest['id']}
-    return {'save': 'not_saved', 'save_run': latest['id'],
-            'save_detail': ', '.join(f'{name}: {steps.get(name) or "not run"}' for name in SAVE_STEPS)}
+    if len(collect) != 1 or not collect[0].get('steps') or not isinstance(collect[0]['steps'], list):
+        return None
+    ended = {step.get('name'): step.get('conclusion') for step in collect[0]['steps'] if isinstance(step, dict)}
+    return {name: ended.get(name) for name in SAVE_STEPS}
+
+
+def trusted_runs(rows, since):
+    return [r for r in rows if r['head_branch'] == 'main' and r.get('event') in ('schedule', 'workflow_dispatch')
+            and timestamp(r['created_at']) >= since]
+
+
+def save_result(base, rows, due, api):
+    """Whether any trusted run of this window stored and read back its publication."""
+    trusted = trusted_runs(rows, due - dt.timedelta(minutes=30))
+    if not trusted:
+        return {}
+    for run in trusted:
+        if run['status'] != 'completed':
+            return {'save': 'running', 'save_run': run['id']}
+    first = None
+    for run in trusted:       # newest first; a late schedule that ended at the slot check saved nothing itself
+        steps = save_steps(base, run, api)
+        # 'skipped' only when automatic static upload is on; its own job checks the screen then.
+        if steps and steps[SAVE_STEPS[0]] == 'success' and steps[SAVE_STEPS[1]] in ('success', 'skipped'):
+            return {'save': 'saved', 'save_run': run['id']}
+        first = first or {'save': 'not_saved', 'save_run': run['id'], 'save_detail': 'collect job did not run' if not steps
+                          else ', '.join(f'{name}: {steps[name] or "not run"}' for name in SAVE_STEPS)}
+    return first
+
+
+def slot_decision(*, now, run_id, event, origin, api=gh_api):
+    """Whether this collection run should read the sources: not when its slot is already stored.
+
+    A person's run always goes on. A slot whose earlier run stored nothing is read once more, not twice."""
+    if event == 'workflow_dispatch' and origin != UNATTENDED:
+        return {'run': True, 'reason': 'started_by_a_person'}
+    base = f'repos/{REPOSITORY}/actions'
+    rows = recent_collection_runs(f'{base}/workflows/{WORKFLOW}/runs?branch=main', api, now)
+    mine = next((r for r in rows if r['id'] == run_id), None)
+    if mine is None:
+        raise WatchdogError('this run is not in the listing')
+    created = timestamp(mine['created_at'])
+    earlier = [r for r in trusted_runs(rows, window_start(created))
+               if r['id'] != run_id and (timestamp(r['created_at']), r['id']) < (created, run_id)]
+    for run in earlier:
+        steps = save_steps(base, run, api)
+        if steps and steps[SAVE_STEPS[0]] == 'success':
+            return {'run': False, 'reason': 'slot_already_stored', 'by': run['id']}
+    if len(earlier) > 1:
+        return {'run': False, 'reason': 'slot_already_tried_twice', 'by': earlier[0]['id']}
+    return {'run': True, 'reason': 'earlier_run_stored_nothing' if earlier else 'first_in_slot'}
 
 
 def run_watchdog(*, now, repository, ref, event, dry_run=True, api=gh_api):
-    if repository != REPOSITORY or ref != 'refs/heads/main' or event not in ('schedule', 'workflow_dispatch'):
+    if repository != REPOSITORY or ref != 'refs/heads/main' or event not in EVENTS:
         return {'decision': 'skip', 'reason': 'untrusted_context'}
     if due_window(now) is None:
         return {'decision': 'skip', 'reason': 'no_due_window'}
@@ -257,16 +325,36 @@ def run_watchdog(*, now, repository, ref, event, dry_run=True, api=gh_api):
     return decision
 
 
+def slot_main():
+    try:
+        result = slot_decision(now=dt.datetime.now(UTC), run_id=int(os.environ.get('GITHUB_RUN_ID') or 0),
+                               event=os.environ.get('GITHUB_EVENT_NAME'), origin=os.environ.get('WATCHDOG_ORIGIN') or '',
+                               api=patient(gh_api))
+    except WatchdogError as error:
+        print(f'::warning title=Slot check failed::{error}; collecting anyway')
+        result = {'run': True, 'reason': 'check_failed'}
+    print(json.dumps(result, sort_keys=True))
+    if not result['run']:
+        print(f"::notice title=Already collected::{result['reason']}: run {result['by']}")
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+            out.write(f"run={'true' if result['run'] else 'false'}\n")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--dry-run', choices=('true', 'false'), default='true')
+    parser.add_argument('--slot', action='store_true', help="the collection's first job: is this slot already stored?")
     args = parser.parse_args()
+    if args.slot:
+        return slot_main()
     try:
         decision = run_watchdog(now=dt.datetime.now(UTC),
             repository=os.environ.get('GITHUB_REPOSITORY'), ref=os.environ.get('GITHUB_REF'),
-            event=os.environ.get('GITHUB_EVENT_NAME'), dry_run=args.dry_run == 'true')
-    except WatchdogError:
-        print(json.dumps({'decision': 'error', 'reason': 'verification_failed'}))
+            event=os.environ.get('GITHUB_EVENT_NAME'), dry_run=args.dry_run == 'true', api=patient(gh_api))
+    except WatchdogError as error:
+        print(json.dumps({'decision': 'error', 'reason': 'verification_failed', 'detail': str(error)}))
         return 1
     print(json.dumps(decision, sort_keys=True))
     if decision.get('save') == 'not_saved':

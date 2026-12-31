@@ -1,8 +1,14 @@
 name: Watch LP collection starts
 
+# The hourly schedule arrives three or four times a day, often hours late. The newsletter watchdog is
+# started by the database's own clock at 09:05, 09:35, 10:05 and 10:35 KST; its end starts this check
+# too, so a missed morning collection is started at 10:35. No schedule of its own is added.
 on:
   schedule:
     - cron: '5 * * * 1-5'
+  workflow_run:
+    workflows: [Newsletter publish watchdog]
+    types: [completed]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -19,7 +25,11 @@ concurrency:
 
 jobs:
   check-start:
-    if: github.repository == 'pkkong/korea-pef-db' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: >-
+      github.repository == 'pkkong/korea-pef-db' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -32,7 +42,7 @@ jobs:
       - name: Check missed collection start
         env:
           GH_TOKEN: ${{ github.token }}
-          WATCHDOG_DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || (inputs.dry_run && 'true' || 'false') }}
+          WATCHDOG_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
         run: python3 scripts/lp_collection_watchdog.py --dry-run "$WATCHDOG_DRY_RUN"
       - name: Record recent automatic operation separately from manual recovery
         if: always()
