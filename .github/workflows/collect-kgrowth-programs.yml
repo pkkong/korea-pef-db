@@ -226,13 +226,7 @@ jobs:
     # evidence upload), so keep headroom without changing what is read.
     runs-on: macos-latest
     timeout-minutes: 14
-    outputs:
-      # Absent only when no runner was given; the '-retry' job then runs the same steps elsewhere.
-      started: ${{ steps.started.outputs.started }}
     steps:
-      - name: Mark that this job started
-        id: started
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
@@ -282,8 +276,11 @@ jobs:
           path: /tmp/lp-kfinco-collection.json
           if-no-files-found: error
   # GitHub gave no Mac runner to 55 of 280 jobs from 12/4 to 12/30 (none of 40 Ubuntu jobs), and
-  # such a job ends 'cancelled' after 15 minutes without a step. Each of the four jobs below then
+  # such a job ends 'cancelled' after 15 minutes without a step. Each of the three jobs below then
   # runs the same steps once on another kind of runner; a job that did start is never repeated.
+  # KEXIM has none: another Mac kind can read its one scan differently and the save does not compare
+  # the two. We also do not add visits to a site counted as declining them. Unread, it keeps its
+  # stored programs.
   collect-ktcu-retry:
     # Its files need no Mac reader.
     needs: collect-ktcu
@@ -334,30 +331,6 @@ jobs:
           name: koreapost-collection
           path: /tmp/koreapost-collection.json
           if-no-files-found: error
-  collect-kexim-retry:
-    # One 2026 notice is a scan only the Mac reads.
-    # 2020~2025 history reviews made the official KEXIM read take ~6-8 minutes
-    # (12/4 runs 47319588893, 47391959150 hit the old 8-minute limit after the
-    # evidence upload), so keep headroom without changing what is read.
-    needs: collect-kexim
-    if: ${{ !cancelled() && needs.collect-kexim.result == 'cancelled' && needs.collect-kexim.outputs.started != 'true' }}
-    runs-on: macos-26-intel
-    timeout-minutes: 14
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Install PDF reader
-        run: python3 -m pip install 'pypdf==6.10.0'
-      - name: Collect official KEXIM notices
-        run: python3 services/lp/src/collect_kexim_programs.py --output /tmp/kexim-collection.json
-      - name: Pass official evidence to publisher
-        uses: actions/upload-artifact@v4
-        with:
-          name: kexim-collection
-          path: /tmp/kexim-collection.json
-          if-no-files-found: error
   collect-kfinco-retry:
     # Its site leaves out a certificate that only the Mac completes.
     needs: [collect-shared, collect-kfinco]
@@ -388,7 +361,7 @@ jobs:
           path: /tmp/lp-kfinco-collection.json
           if-no-files-found: error
   collect:
-    needs: [slot, collect-ktcu, collect-koreapost, collect-kexim, collect-shared, collect-kfinco, collect-institution-boards, collect-ktcu-retry, collect-koreapost-retry, collect-kexim-retry, collect-kfinco-retry]
+    needs: [slot, collect-ktcu, collect-koreapost, collect-kexim, collect-shared, collect-kfinco, collect-institution-boards, collect-ktcu-retry, collect-koreapost-retry, collect-kfinco-retry]
     if: ${{ !cancelled() && needs.slot.outputs.run != 'false' }}
     # Reproduce bounded Vision extraction from raw scan bytes during publication.
     runs-on: macos-latest
