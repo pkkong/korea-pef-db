@@ -561,6 +561,29 @@ def fetch_notice(row, listing_receipt, config, fetch, checked_at, resolver_cache
     return n
 
 
+def years_back(day, years):
+    """The same calendar day `years` years earlier (29 Feb becomes 28 Feb)."""
+    try:
+        return day.replace(year=day.year - years)
+    except ValueError:
+        return day.replace(year=day.year - years, day=28)
+
+
+def window_start(config, checked_at):
+    """First listing date a channel checks.
+
+    A fixed `since` wins, then `lookback_days`. Otherwise `history_years` counts back from the same
+    day (KST), so the window moves one day at a time and never drops a whole year on 1 January
+    (decided 2027-01-01: the calendar-year cut had left the KDB board with 0 checked notices).
+    """
+    if config.get('since'):
+        return date.fromisoformat(config['since']).isoformat()
+    day = datetime.fromisoformat(checked_at.replace('Z', '+00:00')).astimezone(ZoneInfo('Asia/Seoul')).date()
+    if config.get('lookback_days'):
+        return (day - timedelta(days=config['lookback_days'] - 1)).isoformat()
+    return years_back(day, config.get('history_years', 4)).isoformat()
+
+
 def collect(configs=None, fetch_factory=Session, checked_at=None, retry_failures=True):
     checked_at = checked_at or datetime.now(timezone.utc).isoformat()
     result = {'checked_at': checked_at, 'notices': [], 'holds': [], 'coverage': {}}
@@ -576,14 +599,14 @@ def collect(configs=None, fetch_factory=Session, checked_at=None, retry_failures
         result['coverage'][institution] = coverage
         stopped_searches = set()
         seen_by_search = {}
-        cutoff = None
+        cutoff = window_start(config, checked_at)
+        observed_day = datetime.fromisoformat(checked_at.replace('Z', '+00:00')).astimezone(ZoneInfo('Asia/Seoul')).date()
         if config.get('since'):
-            cutoff = date.fromisoformat(config['since']).isoformat()
             coverage.update(since=cutoff)
         elif config.get('lookback_days'):
-            observed_day = datetime.fromisoformat(checked_at.replace('Z', '+00:00')).astimezone(ZoneInfo('Asia/Seoul')).date()
-            cutoff = (observed_day - timedelta(days=config['lookback_days'] - 1)).isoformat()
             coverage.update(lookback_days=config['lookback_days'], window_start=cutoff, window_end=observed_day.isoformat())
+        else:
+            coverage.update(window_start=cutoff, window_end=observed_day.isoformat())
         urls = list(listing_urls(config))
         for url in urls:
             search = parse_qsl(urlsplit(url).query, encoding=getattr(adapter(config), 'QUERY_ENCODING', 'utf-8'), errors='strict')
@@ -643,8 +666,7 @@ def collect(configs=None, fetch_factory=Session, checked_at=None, retry_failures
                     current_page = int(dict(parse_qsl(urlsplit(url).query))[config['page_param']])
                     final_page = pck.last_page(html, url, config)
                     regular = [row for row in rows if not row.get('pinned')]
-                    oldest_year = str(int(checked_at[:4]) - config.get('history_years', 4) + 1)
-                    older = regular and all(row['date'][:4] < oldest_year for row in regular)
+                    older = regular and all(row['date'] < cutoff for row in regular)
                     if current_page == final_page or older:
                         stopped_searches.add(stream)
                         coverage.setdefault('listing_boundaries', []).append({'search': search, 'page': current_page,
@@ -659,7 +681,7 @@ def collect(configs=None, fetch_factory=Session, checked_at=None, retry_failures
                              or institution in {'kdb', 'ibk'} and re.search(r'출자사업|펀드', row['title'])
                              or re.search(r'(?:출자|펀드).*(?:공고|모집|공모|요청|결과)', row['title']))
                             and classify_scope(row['title'], row['title']) != 'outside'):
-                        if (row['date'] >= cutoff if cutoff else row['date'][:4] >= str(int(checked_at[:4]) - config.get('history_years', 4) + 1)):
+                        if row['date'] >= cutoff:
                             key = row['source_id'] if bounded(config) else row['url']
                             previous = candidates.get(key)
                             if previous and any(previous[0][k] != row[k] for k in ('title', 'date')):
