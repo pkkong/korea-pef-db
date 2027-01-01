@@ -48,7 +48,7 @@ jobs:
       - name: Read the public LP pages before maintenance
         # A failed reading is reported by the last step; it never holds back the maintenance.
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: python3 scripts/check_lp_public_pages.py before --out /tmp/lp-public-pages/before.json
       - name: Install LP database driver
         run: python3 -m pip install 'psycopg[binary]==3.2.10'
@@ -77,7 +77,7 @@ jobs:
       - name: Compare the public LP pages after maintenance
         # Also after a failed maintenance: the summary keeps the two results apart. Nothing is archived again.
         if: ${{ !cancelled() }}
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           LP_MAINTENANCE_MODE: ${{ github.event_name == 'workflow_run' && 'archive' || inputs.mode || 'inspect' }}
           LP_MAINTENANCE_OUTCOME: ${{ steps.maintain.outcome }}

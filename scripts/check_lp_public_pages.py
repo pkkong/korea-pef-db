@@ -33,6 +33,7 @@ LINK = re.compile(r'\s(?:href|src)="([^"]*)"')
 GONE = (404, 410)
 MAX_BYTES = 25 * 1024 * 1024
 MANY_UNREAD = 10
+REST = 20  # seconds before the addresses that gave no answer are asked once more
 
 PASS, FAIL, UNKNOWN = '통과', '실패', '확인 못 함'
 
@@ -118,7 +119,7 @@ def snapshot(base=BASE, get=request, tries=3):
 
 def read_pages(base, files, get):
     names = sorted(name for name in files if PAGE.fullmatch(name))
-    unread = {}
+    unread, late = {}, []
 
     def one(name, method='GET'):
         if len(unread) >= MANY_UNREAD:
@@ -129,8 +130,21 @@ def read_pages(base, files, get):
             unread[name] = str(error)
             return None
 
+    def each(wanted, method='GET'):
+        """Ask for every address; the few that gave no answer once more after a rest (2027-01-01: one
+        slow address made the whole comparison worthless). Many silent ones are a fault of the site."""
+        answers = dict(zip(wanted, pool.map(lambda name: one(name, method), wanted)))
+        silent = [name for name in wanted if name in unread]
+        if silent and len(unread) < MANY_UNREAD:
+            time.sleep(REST)
+            for name in silent:
+                del unread[name]
+            answers.update(zip(silent, pool.map(lambda name: one(name, method), silent)))
+            late.extend(name for name in silent if name not in unread)
+        return answers
+
     with ThreadPoolExecutor(6) as pool:
-        replies = dict(zip(names, pool.map(one, names)))
+        replies = each(names)
         if len(unread) >= MANY_UNREAD:
             raise Unread(f'여러 화면이 답하지 않음 ({next(iter(unread.values()))})')
         gone = [name for name, reply in replies.items() if reply and reply[0] != 200]
@@ -144,12 +158,12 @@ def read_pages(base, files, get):
                 for target in inside:
                     targets.setdefault(target, name)
         others = sorted(set(targets) - set(names))
-        answers = dict(zip(others, pool.map(lambda name: one(name, 'HEAD'), others)))
+        answers = each(others, 'HEAD')
         if len(unread) >= MANY_UNREAD:
             raise Unread(f'여러 안쪽 링크가 답하지 않음 ({next(iter(unread.values()))})')
     broken = {name: targets[name] for name in targets
               if name in gone or (answers.get(name) and answers[name][0] != 200)}
-    return {'pages': pages, 'gone': gone, 'broken': broken, 'unread': unread,
+    return {'pages': pages, 'gone': gone, 'broken': broken, 'unread': unread, 'late': sorted(late),
             'programs': shown if FIRST in pages else [], 'inner_links': len(targets)}
 
 
@@ -179,6 +193,8 @@ def compare(before, after):
             unsure.append(f'{when} 화면을 견줄 만큼 읽지 못함: {why}')
         elif read['unread']:
             unsure.append(f'{when} 읽지 못한 주소 {len(read["unread"])}개: {some(read["unread"])} ({next(iter(read["unread"].values()))})')
+        elif read.get('late'):
+            notes.append(f'{when} 한 번 쉬고 다시 물어 읽은 주소 {len(read["late"])}개: {some(read["late"])}')
     has_after = after and 'error' not in after
     if has_after:
         if after['gone']:

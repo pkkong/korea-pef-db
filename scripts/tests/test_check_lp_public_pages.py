@@ -58,8 +58,30 @@ class Site:
         return 404, b''
 
 
+def setUpModule():
+    rest = mock.patch.object(check, 'REST', 0)
+    rest.start()
+    unittest.addModuleCleanup(rest.stop)
+
+
 def read(files=None, **more):
     return check.snapshot(BASE, Site(site() if files is None else files, **more))
+
+
+class Slow(Site):
+    """Some addresses give no answer the first `times` times."""
+
+    def __init__(self, names, times=1):
+        super().__init__(site())
+        self.left = dict.fromkeys(names, times)
+
+    def __call__(self, url, method='GET'):
+        path = url[len(BASE) + 1:].split('?')[0]
+        if self.left.get(path):
+            self.left[path] -= 1
+            self.asked.append((method, path))
+            raise check.Unread('TimeoutError')
+        return super().__call__(url, method)
 
 
 class CompareTests(unittest.TestCase):
@@ -107,6 +129,36 @@ class CompareTests(unittest.TestCase):
             with self.subTest(status=status):
                 self.assertSaid(self.verdict(read(status=status)), '확인 못 함', '보관 후')
                 self.assertSaid(self.verdict(read(), read(status=status)), '확인 못 함', '보관 전')
+
+    def test_an_address_that_gave_no_answer_is_asked_once_more_after_the_round(self):
+        for path, method in (('gp/gp-1', 'HEAD'), ('lp/program-a-1', 'GET'), ('lp/', 'GET')):
+            with self.subTest(path=path), mock.patch.object(check.time, 'sleep') as rested:
+                slow = Slow([path])
+                found = check.snapshot(BASE, slow)
+                rested.assert_called_once_with(check.REST)
+                self.assertEqual(found, {**read(), 'late': [next(n for n in site() if check.address(BASE, n) == f'{BASE}/{path}')]})
+                self.assertEqual(slow.asked.count((method, path)), 2)
+                self.assertEqual(len(slow.asked), len(set(slow.asked)) + 2)      # the list twice, nothing else again
+                self.assertSaid(self.verdict(read(), found), '통과', '한 번 쉬고 다시 물어 읽은 주소 1개')
+
+    def test_an_address_silent_twice_is_still_unread(self):
+        for path in ('gp/gp-1', 'lp/program-a-1'):
+            slow = Slow([path], times=9)
+            found = check.snapshot(BASE, slow)
+            self.assertEqual([len(found['unread']), found['late'], 9 - slow.left[path]], [1, [], 2])
+            self.assertSaid(self.verdict(read(), found), '확인 못 함', '보관 전 읽지 못한 주소 1개')
+
+    def test_a_page_found_missing_on_the_second_asking_is_a_fault(self):
+        slow = Slow(['lp/program-a-1'])
+        slow.status['lp/program-a-1'] = 404
+        self.assertSaid(self.verdict(check.snapshot(BASE, slow)), '실패', '열리지 않는 화면 1개')
+
+    def test_a_silent_site_is_not_asked_again(self):
+        names = [f'lp/program-x-{i}.html' for i in range(check.MANY_UNREAD + 20)]
+        with mock.patch.object(check.time, 'sleep') as rested:
+            found = read(site(files=dict.fromkeys(names, 'x')), status={n[:-5]: 503 for n in names})
+        self.assertIn('error', found)
+        rested.assert_not_called()
 
     def test_a_confirmed_fault_wins_over_an_unread_page(self):
         self.assertSaid(self.verdict(read(status={'lp/program-a-1': 402, 'lp/program-b-1': 404})), '실패', '읽지 못한 주소 1개')
