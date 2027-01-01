@@ -71,5 +71,27 @@
         }
       ]
     }
+  ],
+  "_note_labels": "label_reviews: 저장 글에서 빠진 원문의 한계 말('이내')을 되돌린다. 글 전체가 원문 구절에 그대로 있어야 하고 숫자는 사업 값과 같아야 한다(lp_program_term_reviews.py). 첨부 공고문이 게시판 글보다 우선.",
+  "label_reviews": [
+    {
+      "program_id": "kgrowth-2026-bank-valueup-3",
+      "institution_id": "kgrowth",
+      "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=1047&str_type=1&tab=1",
+      "evidence": "1-1.블라인드펀드(모펀드제안방식) 항목 내용 출자계획 ◦총1,500억원이내 … 선정 운용사 수 운용사별출자금액 펀드별 최소결성금액 출자비율 3개 500억원 1,000억원 50% 이내 (붙임 공고문 down_file.asp?idx=1047, 2026.06.04 게시)",
+      "reviewed_at": "2026-12-31",
+      "reviewed_by": "Claude",
+      "commitment_label": "총 1,500억원 이내",
+      "manager_count_label": "3개"
+    },
+    {
+      "program_id": "ktcu-2026-blind-pef",
+      "institution_id": "ktcu",
+      "source_url": "https://www.ktcu.or.kr/PPW-CSB-000101/61742",
+      "evidence": "본회 출자 규모 • 총 3,000억원 이내 (붙임 공고문 PDF, 2026.09.04 게시. 같은 구절 '총 3,000억원 이내'를 data/ktcu_program_review.json attachment_quotes가 수집 때마다 공고문 글과 대조)",
+      "reviewed_at": "2026-12-31",
+      "reviewed_by": "Claude",
+      "commitment_label": "총 3,000억원 이내"
+    }
   ]
 }

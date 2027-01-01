@@ -617,6 +617,11 @@ def prepare(current, report, gp_profiles=None):
     # Offering figures a reviewer corrected against the original (e.g. 과기공 2025 상반기).
     reviewed_terms = term_reviews.load()
     term_reviews.apply(data['programs'], reviewed_terms)
+    # A limit word a reader left out of a label, restored from the original (e.g. '총 1,500억원 이내').
+    # One program's label that no longer fits holds that program only; the others still publish.
+    _, label_holds = term_reviews.apply_labels(data['programs'], term_reviews.load_labels())
+    for hold in label_holds:
+        print(f"::warning title=LP 검토 표시 글 건너뜀::{hold['program_id']}: {hold['reason']}", file=sys.stderr)
     # Submission deadlines a reviewer read from the original (e.g. 2026 IBK 혁신펀드).
     deadline_reviews.apply(data['programs'], deadline_reviews.load())
     # Official result notices a reviewer tied to their call (e.g. 산업은행 세컨더리 소형 재공고).
@@ -633,7 +638,7 @@ def prepare(current, report, gp_profiles=None):
         current.get('programs', []), data['programs'], data['program_withdrawals'],
         current.get('kept_previous_facts', []), str(report['checked_at'])[:10], source_text=source_text,
         reviewed=term_reviews.amount_reviews(reviewed_terms))
-    data['program_holds'] = data.get('program_holds', []) + [
+    data['program_holds'] = data.get('program_holds', []) + label_holds + [
         {'program_id': k['program_id'], 'reason': k['reason'] + ' (' + ', '.join(k['lost']) + f", {k['since']}부터)"}
         for k in data['kept_previous_facts']]
     # A merged duplicate's published URL stays as an alias of the kept program.
