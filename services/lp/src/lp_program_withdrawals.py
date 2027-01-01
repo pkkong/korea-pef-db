@@ -4,7 +4,14 @@ The publisher only extends what was published (AGENTS.md: retain existing
 URLs). When a reviewed official original shows that a public program is not a
 PE recruitment at all (for example a venture-only call), it is listed in
 `data/lp_program_withdrawals.json` with the original URL, the attachment
-fingerprint and the quoted overview. The program then leaves the lists,
+fingerprint and the quoted overview. A notice on a site the project does not
+quote (lp_public_guard) never carries the quote: its entry keeps the attachment
+address and fingerprint and the SHA-256 of the quoted text instead, all of them
+required. `verify` compares the attachment fingerprint with an original the run
+holds (addresses compared after percent-decoding). A different fingerprint keeps
+the program withdrawn and marks it '원문이 바뀜, 다시 검토 필요' without stopping
+the run; an entry with no held original is reported as not checked. Both reach
+the run summary (`summary_markdown`), never passed silently. The program then leaves the lists,
 institution pages and the GP matrix, and its old address stays as a notice page
 that says why and links to the institution page. Only programs that were
 published before (or already withdrawn) get a notice page; a withdrawn id can
@@ -16,6 +23,12 @@ from html import escape
 import json
 from pathlib import Path
 import re
+from urllib.parse import unquote
+
+try:
+    from . import lp_public_guard as guard
+except ImportError:
+    import lp_public_guard as guard
 
 ENTRIES = Path(__file__).resolve().parents[3] / 'data' / 'lp_program_withdrawals.json'
 
@@ -24,6 +37,8 @@ INSTITUTION = re.compile(r'[a-z][a-z0-9_]{0,79}')
 SHA = re.compile(r'[0-9a-f]{64}')
 FIELDS = {'program_id', 'institution_id', 'title', 'reason', 'source_url', 'attachment_url',
           'attachment_sha256', 'evidence', 'reviewed_at', 'reviewed_by'}
+# A notice on a site the project does not quote: the quote is replaced by the SHA-256 of its text.
+FINGERPRINTED = FIELDS - {'evidence', 'reviewed_by'} | {'evidence_sha256'}
 PUBLIC = ('institution_id', 'title', 'reason', 'source_url')
 
 
@@ -33,12 +48,17 @@ def load(path=ENTRIES):
         return {}
     entries = {}
     for entry in json.loads(path.read_text(encoding='utf-8'))['withdrawals']:
-        if (not isinstance(entry, dict) or set(entry) != FIELDS
+        quoted = isinstance(entry, dict) and set(entry) == FIELDS
+        if (not isinstance(entry, dict) or set(entry) not in (FIELDS, FINGERPRINTED)
+                or quoted and (guard.unquoted(entry['source_url']) or guard.unquoted(entry['attachment_url']))
                 or not ID.fullmatch(entry['program_id']) or entry['program_id'] in entries
                 or not INSTITUTION.fullmatch(entry['institution_id'])
                 or not entry['program_id'].startswith(entry['institution_id'].replace('_', '-') + '-')
                 and not entry['program_id'].startswith(entry['institution_id'] + '-')
-                or not all(isinstance(entry[k], str) and entry[k].strip() for k in FIELDS)
+                or not all(isinstance(entry[k], str) and entry[k].strip() for k in entry)
+                or '\n' in entry['reason']
+                or not quoted and not SHA.fullmatch(entry['evidence_sha256'])
+                or guard.contacts(entry['title'] + ' ' + entry['reason'])
                 or not entry['source_url'].startswith('https://')
                 or not entry['attachment_url'].startswith('https://')
                 or not SHA.fullmatch(entry['attachment_sha256'])
@@ -46,6 +66,46 @@ def load(path=ENTRIES):
             raise ValueError('Invalid reviewed program withdrawal')
         entries[entry['program_id']] = entry
     return entries
+
+
+def _address(url):
+    """One spelling of an address: percent-decoded, so '%28' and '(' are the same."""
+    return unquote(url or '')
+
+
+def verify(entries, notices):
+    """{'matched', 'unchecked', 'changed'} program ids, against the attachment fingerprints held now.
+
+    A withdrawal stays withdrawn whatever this finds; 'changed' only asks for a new review."""
+    held = {}
+    for notice in notices:
+        for url, digest in ((notice or {}).get('attachment_hashes') or {}).items():
+            held.setdefault(_address(url), set()).add(digest)
+    result = {'matched': [], 'unchecked': [], 'changed': []}
+    for program_id, entry in sorted(entries.items()):
+        digests = held.get(_address(entry['attachment_url']))
+        if digests is None:
+            result['unchecked'].append(program_id)
+        elif digests != {entry['attachment_sha256']}:
+            result['changed'].append(program_id)
+        else:
+            result['matched'].append(program_id)
+    return result
+
+
+CHANGED_REASON = '내린 사업의 원문이 바뀜, 다시 검토 필요(첨부 지문이 검토 때와 다름)'
+
+
+def summary_markdown(checks):
+    """The run summary lines: counts and program ids only."""
+    checks = checks or {}
+    names = lambda ids: ' (' + ', '.join(ids) + ')' if ids else ''
+    return '\n'.join([
+        f"### LP 내린 사업 원문 확인: 맞음 {len(checks.get('matched', []))}건",
+        '',
+        f"원문이 바뀜, 다시 검토 필요: {len(checks.get('changed', []))}건" + names(checks.get('changed', [])),
+        f"가진 원문이 없어 맞춰 보지 못함: {len(checks.get('unchecked', []))}건" + names(checks.get('unchecked', [])),
+        ''])
 
 
 def apply(current, programs, entries):

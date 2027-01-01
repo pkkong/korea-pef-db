@@ -123,7 +123,7 @@ class LabelReviewTests(unittest.TestCase):
         from pathlib import Path
         source = (Path(__file__).resolve().parents[1] / 'src' / 'publish_lp_programs.py').read_text()
         at = source.index('term_reviews.apply_labels(data[\'programs\'], term_reviews.load_labels())')
-        self.assertLess(source.index('term_reviews.apply(data[\'programs\'], reviewed_terms)'), at)
+        self.assertLess(source.index('term_reviews.apply(data[\'programs\'], reviewed_terms, holds=review_holds)'), at)
         self.assertLess(at, source.index('fact_guard.keep_previous('))
 
 

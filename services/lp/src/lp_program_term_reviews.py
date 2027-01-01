@@ -18,6 +18,11 @@ import json
 import re
 from pathlib import Path
 
+try:
+    from . import lp_review_guard as guard
+except ImportError:
+    import lp_review_guard as guard
+
 ENTRIES = Path(__file__).resolve().parents[3] / 'data' / 'lp_program_term_reviews.json'
 REQUIRED = {'program_id', 'institution_id', 'source_url', 'evidence', 'reviewed_at', 'reviewed_by', 'fund_target_label'}
 # Given together or not at all: the offering total, the manager count and the segments.
@@ -166,17 +171,30 @@ def amount_reviews(entries):
             for pid, entry in entries.items() if 'segments' in entry}
 
 
-def apply(programs, entries):
-    """Replace the reviewed figures in place; return the ids that changed."""
+def apply(programs, entries, holds=None):
+    """Replace the reviewed figures in place; return the ids that changed.
+
+    With a `holds` list (publication), a review that no longer fits its program, or one overtaken by a
+    newer notice whose amount differs, is left off that program and listed (lp_review_guard)."""
     changed = []
     for program in programs:
         entry = entries.get(program['id'])
         if not entry:
             continue
-        if program['institution_id'] != entry['institution_id']:
-            raise ValueError('Reviewed terms institution differs')
-        if entry['source_url'] not in {e.get('url') for e in program.get('events') or []}:
-            raise ValueError('Reviewed terms original is not one of its notices')
+        why = guard.mismatch(program, entry['institution_id'], entry['source_url'])
+        if why:
+            guard.stop_or_hold(holds, program['id'], f'검토한 출자 개요를 입히지 않음 ({why}, 검토 {entry["reviewed_at"]})',
+                               'Reviewed terms institution differs' if why == 'institution differs'
+                               else 'Reviewed terms original is not one of its notices')
+            continue
+        if holds is not None and entry.get('commitment_amount_krw'):
+            side, reason = guard.decide(program, entry['source_url'], entry['reviewed_at'], entry['commitment_amount_krw'],
+                                        program.get('commitment_amount_krw'),
+                                        guard.sources(program, guard.AMOUNT_EVIDENCE), lambda a, b: a == b, '금액')
+            if reason:
+                holds.append(guard.hold(program['id'], reason))
+            if side == 'read':
+                continue
         program['fund_target_label'] = entry['fund_target_label']
         if 'segments' in entry:
             for key in REPLACED:

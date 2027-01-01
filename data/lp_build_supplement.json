@@ -1,0 +1,2773 @@
+{
+ "_about": "LP 사이트를 지을 때 저장본에 얹는 검토된 보충 자료. 저장본이 같은 값을 가지면 아무 일도 하지 않고, 다른 값이면 멈춘다(services/lp/src/lp_build_supplement.py). class: 가=저장본에 이미 있음, 나=저장 코드·검토 기록으로 저장본에 들어올 수 있음(until), 다=원문을 읽을 수 없어 손 보충으로 남음. 기준 저장본 run 3aab319fce7853db093a3c9c. 이 파일은 공개된다: 인용하지 않는 사이트의 출처는 주소와 인용 글의 SHA-256(quote_sha256)만 둔다. 12/31 작성. 1/2: 노트판과 같은 49칸(가 23칸은 저장본이 이미 같은 값)으로 맞춤.",
+ "base_run": "3aab319fce7853db093a3c9c",
+ "fields": [
+  {
+   "program_id": "kdb-2020-3e5529c3639f2cac",
+   "field": "commitment_amount_krw",
+   "kind": "kdb_joint_total",
+   "value": 120000000000,
+   "stored_value": null,
+   "evidence": {
+    "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22163058%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D",
+    "basis": "저장본 funding_plan.planned_joint_commitment_total_krw와 금액 글 '공동 정책출자 예정 1,200억원 이내'(같은 원문에서 뽑은 값). 산은 몫이 아니라 공동출자 전체 금액"
+   },
+   "class": "나",
+   "until": "저장 코드가 공동 총액을 숫자로 두지 않는 규칙(같은 저장본 funding_plan.planned_joint_commitment_total_krw에 값 있음). 규칙 결정 뒤 저장 코드에서 연휴 뒤 결정(12/31), 그때까지 이 파일로 둔다."
+  },
+  {
+   "program_id": "kdb-2020-a2e67a229d5b1ad4",
+   "field": "commitment_amount_krw",
+   "kind": "kdb_joint_total",
+   "value": 698000000000,
+   "stored_value": null,
+   "evidence": {
+    "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22163253%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D",
+    "basis": "저장본 funding_plan.planned_joint_commitment_total_krw와 금액 글 '공동 정책출자 예정 6,980억원'(같은 원문에서 뽑은 값). 산은 몫이 아니라 공동출자 전체 금액"
+   },
+   "class": "나",
+   "until": "저장 코드가 공동 총액을 숫자로 두지 않는 규칙(같은 저장본 funding_plan.planned_joint_commitment_total_krw에 값 있음). 규칙 결정 뒤 저장 코드에서 연휴 뒤 결정(12/31), 그때까지 이 파일로 둔다."
+  },
+  {
+   "program_id": "kdb-2021-0e09e216e5b59266",
+   "field": "commitment_amount_krw",
+   "kind": "kdb_joint_total",
+   "value": 210000000000,
+   "stored_value": null,
+   "evidence": {
+    "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=471&str_type=1&tab=1",
+    "basis": "저장본 funding_plan.planned_joint_commitment_total_krw와 같은 원문의 공동출자 금액 글에서 뽑은 값(2,100억원). 산은 몫이 아니라 공동출자 전체 금액"
+   },
+   "class": "나",
+   "until": "저장 코드가 공동 총액을 숫자로 두지 않는 규칙(같은 저장본 funding_plan.planned_joint_commitment_total_krw에 값 있음). 규칙 결정 뒤 저장 코드에서 연휴 뒤 결정(12/31), 그때까지 이 파일로 둔다."
+  },
+  {
+   "program_id": "kdb-2021-ab4c63e9e7587a3d",
+   "field": "commitment_amount_krw",
+   "kind": "kdb_joint_total",
+   "value": 270000000000,
+   "stored_value": null,
+   "evidence": {
+    "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=443&str_type=1&tab=1",
+    "basis": "저장본 funding_plan.planned_joint_commitment_total_krw와 같은 원문의 공동출자 금액 글에서 뽑은 값(2,700억원). 산은 몫이 아니라 공동출자 전체 금액"
+   },
+   "class": "나",
+   "until": "저장 코드가 공동 총액을 숫자로 두지 않는 규칙(같은 저장본 funding_plan.planned_joint_commitment_total_krw에 값 있음). 규칙 결정 뒤 저장 코드에서 연휴 뒤 결정(12/31), 그때까지 이 파일로 둔다."
+  },
+  {
+   "program_id": "kdb-2021-abb056e2db5d49ad",
+   "field": "commitment_amount_krw",
+   "kind": "kdb_joint_total",
+   "value": 201000000000,
+   "stored_value": null,
+   "evidence": {
+    "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22167460%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D",
+    "basis": "저장본 funding_plan.planned_joint_commitment_total_krw와 금액 글 '공동출자 예정 2,010억원'(같은 원문에서 뽑은 값). 산은 몫이 아니라 공동출자 전체 금액"
+   },
+   "class": "나",
+   "until": "저장 코드가 공동 총액을 숫자로 두지 않는 규칙(같은 저장본 funding_plan.planned_joint_commitment_total_krw에 값 있음). 규칙 결정 뒤 저장 코드에서 연휴 뒤 결정(12/31), 그때까지 이 파일로 둔다."
+  },
+  {
+   "program_id": "kdb-2021-ae68870a586eef8f",
+   "field": "commitment_amount_krw",
+   "kind": "kdb_joint_total",
+   "value": 175000000000,
+   "stored_value": null,
+   "evidence": {
+    "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=443&str_type=1&tab=1",
+    "basis": "저장본 funding_plan.planned_joint_commitment_total_krw와 같은 원문의 공동출자 금액 글에서 뽑은 값(1,750억원). 산은 몫이 아니라 공동출자 전체 금액"
+   },
+   "class": "나",
+   "until": "저장 코드가 공동 총액을 숫자로 두지 않는 규칙(같은 저장본 funding_plan.planned_joint_commitment_total_krw에 값 있음). 규칙 결정 뒤 저장 코드에서 연휴 뒤 결정(12/31), 그때까지 이 파일로 둔다."
+  },
+  {
+   "program_id": "kdb-2022-20939607d3bb7219",
+   "field": "commitment_amount_krw",
+   "kind": "kdb_joint_total",
+   "value": 72000000000,
+   "stored_value": null,
+   "evidence": {
+    "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=653&str_type=1&tab=1",
+    "basis": "저장본 funding_plan.planned_joint_commitment_total_krw와 같은 원문의 공동출자 금액 글에서 뽑은 값(720억원). 산은 몫이 아니라 공동출자 전체 금액"
+   },
+   "class": "나",
+   "until": "저장 코드가 공동 총액을 숫자로 두지 않는 규칙(같은 저장본 funding_plan.planned_joint_commitment_total_krw에 값 있음). 규칙 결정 뒤 저장 코드에서 연휴 뒤 결정(12/31), 그때까지 이 파일로 둔다."
+  },
+  {
+   "program_id": "kdb-2022-d8407fb5b1db71b4",
+   "field": "commitment_amount_krw",
+   "kind": "kdb_joint_total",
+   "value": 612000000000,
+   "stored_value": null,
+   "evidence": {
+    "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22169748%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D",
+    "basis": "저장본 funding_plan.planned_joint_commitment_total_krw와 금액 글 '공동 정책출자 예정 6,120억원'(같은 원문에서 뽑은 값). 산은 몫이 아니라 공동출자 전체 금액"
+   },
+   "class": "나",
+   "until": "저장 코드가 공동 총액을 숫자로 두지 않는 규칙(같은 저장본 funding_plan.planned_joint_commitment_total_krw에 값 있음). 규칙 결정 뒤 저장 코드에서 연휴 뒤 결정(12/31), 그때까지 이 파일로 둔다."
+  },
+  {
+   "program_id": "kdb-2023-09a6dbae0ccb3508",
+   "field": "commitment_amount_krw",
+   "kind": "kdb_joint_total",
+   "value": 80000000000,
+   "stored_value": null,
+   "evidence": {
+    "source_url": "https://www.shinhanfund.com/ko/pc/board/noticeView?no=139",
+    "basis": "저장본 funding_plan.planned_joint_commitment_total_krw와 금액 글 '공동 정책출자 예정 800억원 이내'(같은 원문에서 뽑은 값). 산은 몫이 아니라 공동출자 전체 금액"
+   },
+   "class": "나",
+   "until": "저장 코드가 공동 총액을 숫자로 두지 않는 규칙(같은 저장본 funding_plan.planned_joint_commitment_total_krw에 값 있음). 규칙 결정 뒤 저장 코드에서 연휴 뒤 결정(12/31), 그때까지 이 파일로 둔다."
+  },
+  {
+   "program_id": "kdb-2023-35e4db50998db4e3",
+   "field": "commitment_amount_krw",
+   "kind": "kdb_joint_total",
+   "value": 237600000000,
+   "stored_value": null,
+   "evidence": {
+    "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22174908%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D",
+    "basis": "저장본 funding_plan.planned_joint_commitment_total_krw와 금액 글 '공동 정책출자 예정 2,376억원'(같은 원문에서 뽑은 값). 산은 몫이 아니라 공동출자 전체 금액"
+   },
+   "class": "나",
+   "until": "저장 코드가 공동 총액을 숫자로 두지 않는 규칙(같은 저장본 funding_plan.planned_joint_commitment_total_krw에 값 있음). 규칙 결정 뒤 저장 코드에서 연휴 뒤 결정(12/31), 그때까지 이 파일로 둔다."
+  },
+  {
+   "program_id": "kdb-2023-67dd26fec722f376",
+   "field": "commitment_amount_krw",
+   "kind": "kdb_joint_total",
+   "value": 320000000000,
+   "stored_value": null,
+   "evidence": {
+    "source_url": "https://www.shinhanfund.com/ko/pc/board/noticeView?no=133",
+    "basis": "저장본 funding_plan.planned_joint_commitment_total_krw와 금액 글 '공동 정책출자 예정 3,200억원 내외'(같은 원문에서 뽑은 값). 산은 몫이 아니라 공동출자 전체 금액"
+   },
+   "class": "나",
+   "until": "저장 코드가 공동 총액을 숫자로 두지 않는 규칙(같은 저장본 funding_plan.planned_joint_commitment_total_krw에 값 있음). 규칙 결정 뒤 저장 코드에서 연휴 뒤 결정(12/31), 그때까지 이 파일로 둔다."
+  },
+  {
+   "program_id": "kdb-2026-a5ceeffdc12a3ed1",
+   "field": "commitment_amount_krw",
+   "kind": "hand_fix",
+   "value": 70000000000,
+   "stored_value": 100000000000,
+   "evidence": [
+    {
+     "source_url": "https://www.kdb.co.kr/fileView?groupId=A39AB16A-07DA-4E61-3FBC-B66162AB7396&fileId=0ABC572B-5AA9-5D19-A877-B82F203872C5",
+     "quote": "분야|산은출자금액|산은출자비율|펀드별목표결성금액(최소결성규모)|선정운용사수|조성목표 / PE|700|29.2%|1,200억원|2개|2,400억원 / VC|300|28.6%|350억원|3개|1,050억원 / 합계|1,000|-|-|5개|3,450억원"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "kdb-2026-a5ceeffdc12a3ed1",
+   "field": "commitment_label",
+   "kind": "hand_fix",
+   "value": "PE 부문 700억원 (PE·VC 합계 1,000억원 이내)",
+   "stored_value": "1,000억원 이내",
+   "evidence": [
+    {
+     "source_url": "https://www.kdb.co.kr/fileView?groupId=A39AB16A-07DA-4E61-3FBC-B66162AB7396&fileId=0ABC572B-5AA9-5D19-A877-B82F203872C5",
+     "quote": "분야|산은출자금액|산은출자비율|펀드별목표결성금액(최소결성규모)|선정운용사수|조성목표 / PE|700|29.2%|1,200억원|2개|2,400억원 / VC|300|28.6%|350억원|3개|1,050억원 / 합계|1,000|-|-|5개|3,450억원"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "kdb-2026-a5ceeffdc12a3ed1",
+   "field": "extraction_evidence",
+   "kind": "hand_fix",
+   "value": {
+    "total": [
+     {
+      "quote": "위탁운용금액:총1,000억원이내",
+      "sha256": "5c4fa4406cd2e5e7f73d5c8fd25b8675a3edcaec4e3ad4df39727afe8fb700cf",
+      "source_url": "https://www.kdb.co.kr/fileView?groupId=A39AB16A-07DA-4E61-3FBC-B66162AB7396&fileId=0ABC572B-5AA9-5D19-A877-B82F203872C5"
+     }
+    ],
+    "pe_commitment": [
+     {
+      "source_url": "https://www.kdb.co.kr/fileView?groupId=A39AB16A-07DA-4E61-3FBC-B66162AB7396&fileId=0ABC572B-5AA9-5D19-A877-B82F203872C5",
+      "sha256": "5c4fa4406cd2e5e7f73d5c8fd25b8675a3edcaec4e3ad4df39727afe8fb700cf",
+      "quote": "분야|산은출자금액|산은출자비율|펀드별목표결성금액(최소결성규모)|선정운용사수|조성목표 / PE|700|29.2%|1,200억원|2개|2,400억원 / VC|300|28.6%|350억원|3개|1,050억원 / 합계|1,000|-|-|5개|3,450억원",
+      "method": "HWP 표를 칸 단위로 읽음(BodyText 표 4x6, 칸 머리 행·열 번호). 글자 순서로 숫자를 나누지 않음",
+      "cells": {
+       "PE 산은출자금액": [
+        1,
+        1
+       ],
+       "VC 산은출자금액": [
+        2,
+        1
+       ],
+       "합계 산은출자금액": [
+        3,
+        1
+       ]
+      },
+      "unit_basis": "합계 칸 1,000 = 같은 공고 '위탁운용금액 : 총 1,000억원 이내'"
+     }
+    ]
+   },
+   "stored_value": {
+    "total": [
+     {
+      "quote": "위탁운용금액:총1,000억원이내",
+      "sha256": "5c4fa4406cd2e5e7f73d5c8fd25b8675a3edcaec4e3ad4df39727afe8fb700cf",
+      "source_url": "https://www.kdb.co.kr/fileView?groupId=A39AB16A-07DA-4E61-3FBC-B66162AB7396&fileId=0ABC572B-5AA9-5D19-A877-B82F203872C5"
+     }
+    ]
+   },
+   "evidence": [
+    {
+     "source_url": "https://www.kdb.co.kr/fileView?groupId=A39AB16A-07DA-4E61-3FBC-B66162AB7396&fileId=0ABC572B-5AA9-5D19-A877-B82F203872C5",
+     "quote": "분야|산은출자금액|산은출자비율|펀드별목표결성금액(최소결성규모)|선정운용사수|조성목표 / PE|700|29.2%|1,200억원|2개|2,400억원 / VC|300|28.6%|350억원|3개|1,050억원 / 합계|1,000|-|-|5개|3,450억원"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "ibk-2025-18fd0388efb1dbc2",
+   "field": "asset_scope",
+   "kind": "hand_fix",
+   "value": "PE·VC 공동 모집",
+   "stored_value": "PE",
+   "evidence": [
+    {
+     "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=966&str_type=1&tab=1",
+     "quote_sha256": "46f8b6ed2407a79c6423e8623740265b82b31f2b674790008135fc6bb27c905c"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "ibk-2025-18fd0388efb1dbc2",
+   "field": "extraction_evidence",
+   "kind": "hand_fix",
+   "value": {
+    "total": [
+     {
+      "sha256": "1e8c526aad909b1aa85e319a8c64c953b04180c7f7954c16a8d6da3f4c2aa890",
+      "source_url": "https://www.ibk.co.kr/common/download.ibk?fileName=%E3%80%8C2025%20IBK%20%ED%98%81%EC%8B%A0%ED%8E%80%EB%93%9C%E3%80%8D%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%EA%B3%84%ED%9A%8D%20%EA%B3%B5%EA%B3%A0.pdf&fullName=fup/finemall/general/news/2025101017042715896148292692945.pdf&seq=316524&category=null",
+      "quote_sha256": "c5a5759a13d00bd69524c79125594e39563762b8a5f8e1e750a20889f7c4a7e8"
+     }
+    ],
+    "mixed_scope": [
+     {
+      "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=966&str_type=1&tab=1",
+      "text_sha256": "7be9e6dbcdbbd22d44c236ff36b69572d3651012e36f3be42ef62a0404749953",
+      "quote_sha256": "46f8b6ed2407a79c6423e8623740265b82b31f2b674790008135fc6bb27c905c"
+     }
+    ]
+   },
+   "stored_value": {
+    "total": [
+     {
+      "sha256": "1e8c526aad909b1aa85e319a8c64c953b04180c7f7954c16a8d6da3f4c2aa890",
+      "source_url": "https://www.ibk.co.kr/common/download.ibk?fileName=%E3%80%8C2025%20IBK%20%ED%98%81%EC%8B%A0%ED%8E%80%EB%93%9C%E3%80%8D%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%EA%B3%84%ED%9A%8D%20%EA%B3%B5%EA%B3%A0.pdf&fullName=fup/finemall/general/news/2025101017042715896148292692945.pdf&seq=316524&category=null",
+      "quote_sha256": "c5a5759a13d00bd69524c79125594e39563762b8a5f8e1e750a20889f7c4a7e8"
+     }
+    ]
+   },
+   "evidence": [
+    {
+     "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=966&str_type=1&tab=1",
+     "quote_sha256": "46f8b6ed2407a79c6423e8623740265b82b31f2b674790008135fc6bb27c905c"
+    }
+   ],
+   "class": "나",
+   "until": "대상 자산(PE·VC 공동) 근거 구절. 대상 자산 검토 기록 형식이 생기면 저장 단계에서"
+  },
+  {
+   "program_id": "ibk-2026-bc3a60706f5f1e6a",
+   "field": "asset_scope",
+   "kind": "hand_fix",
+   "value": "PE·VC 공동 모집",
+   "stored_value": "PE",
+   "evidence": [
+    {
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22187108%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "quote": "출자대상투자기구○「벤처투자촉진에관한법률」에의한벤처투자조합○「여신전문금융업법」에의한신기술사업투자조합○「자본시장과금융투자업에관한법률」에의한기관전용사모집합투자기구"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "ibk-2026-bc3a60706f5f1e6a",
+   "field": "commitment_label",
+   "kind": "hand_fix",
+   "value": "4,500억원 (기업은행·산업은행·수출입은행 합계)",
+   "stored_value": "4,500억원",
+   "evidence": [
+    {
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22187108%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "quote": "출자대상투자기구○「벤처투자촉진에관한법률」에의한벤처투자조합○「여신전문금융업법」에의한신기술사업투자조합○「자본시장과금융투자업에관한법률」에의한기관전용사모집합투자기구"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "ibk-2026-bc3a60706f5f1e6a",
+   "field": "extraction_evidence",
+   "kind": "hand_fix",
+   "value": {
+    "total": [
+     {
+      "sha256": "e528e352501fba88397272ef1fb4ee7a77d5da41a1753e6b66bf45ad9884cd21",
+      "source_url": "https://www.ibk.co.kr/common/download.ibk?fileName=%E3%80%8C%EC%A0%95%EC%B1%85%EA%B8%88%EC%9C%B5%EA%B8%B0%EA%B4%80%20%EA%B8%80%EB%A1%9C%EB%B2%8C%20%EC%8A%A4%EC%BC%80%EC%9D%BC%EC%97%85%20%ED%98%91%EB%A0%A5%ED%8E%80%EB%93%9C%E3%80%8D%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%EA%B3%84%ED%9A%8D%20%EA%B3%B5%EA%B3%A0.pdf&fullName=fup/finemall/general/news/20260914162542144677586176287.pdf&seq=317190&category=null",
+      "quote_sha256": "98b73f0328cc86e9c4d8517f96cd0c0424ea912176250023bfa9403d49ac9df5"
+     }
+    ],
+    "mixed_scope": [
+     {
+      "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22187108%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+      "text_sha256": "d49c6e34df9d5504a4d4bb8a4290a0802a3d42bb0e0ff0a93a730a53e0ae8476",
+      "quote": "출자대상투자기구○「벤처투자촉진에관한법률」에의한벤처투자조합○「여신전문금융업법」에의한신기술사업투자조합○「자본시장과금융투자업에관한법률」에의한기관전용사모집합투자기구"
+     }
+    ],
+    "joint_total": [
+     {
+      "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22187108%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+      "text_sha256": "d49c6e34df9d5504a4d4bb8a4290a0802a3d42bb0e0ff0a93a730a53e0ae8476",
+      "quote": "주관기관○한국산업은행(산은),중소기업은행(기은),한국수출입은행(수은)위탁운용금액○위탁운용금액:총4,500억원(주관기관별각1,500억원)"
+     }
+    ]
+   },
+   "stored_value": {
+    "total": [
+     {
+      "sha256": "e528e352501fba88397272ef1fb4ee7a77d5da41a1753e6b66bf45ad9884cd21",
+      "source_url": "https://www.ibk.co.kr/common/download.ibk?fileName=%E3%80%8C%EC%A0%95%EC%B1%85%EA%B8%88%EC%9C%B5%EA%B8%B0%EA%B4%80%20%EA%B8%80%EB%A1%9C%EB%B2%8C%20%EC%8A%A4%EC%BC%80%EC%9D%BC%EC%97%85%20%ED%98%91%EB%A0%A5%ED%8E%80%EB%93%9C%E3%80%8D%20%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%EA%B3%84%ED%9A%8D%20%EA%B3%B5%EA%B3%A0.pdf&fullName=fup/finemall/general/news/20260914162542144677586176287.pdf&seq=317190&category=null",
+      "quote_sha256": "98b73f0328cc86e9c4d8517f96cd0c0424ea912176250023bfa9403d49ac9df5"
+     }
+    ]
+   },
+   "evidence": [
+    {
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22187108%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "quote": "출자대상투자기구○「벤처투자촉진에관한법률」에의한벤처투자조합○「여신전문금융업법」에의한신기술사업투자조합○「자본시장과금융투자업에관한법률」에의한기관전용사모집합투자기구"
+    }
+   ],
+   "class": "나",
+   "until": "대상 자산(PE·VC 공동) 근거 구절. 대상 자산 검토 기록 형식이 생기면 저장 단계에서"
+  },
+  {
+   "program_id": "pck_pension-2026-a7f284bfb5591feb",
+   "field": "status",
+   "kind": "hand_fix",
+   "value": "선정 완료",
+   "stored_value": "접수 마감",
+   "evidence": [
+    {
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8803",
+     "quote": "총회연금재단 2026 위탁운용사 최종 선정 결과 공지 (2026-11-10)"
+    }
+   ],
+   "class": "나",
+   "until": "공식 결과 연결 코드(6312be0d, main에 없음)"
+  },
+  {
+   "program_id": "pck_pension-2026-a7f284bfb5591feb",
+   "field": "selected_gps",
+   "kind": "hand_fix",
+   "value": [
+    {
+     "asset_scope": "PE",
+     "id": "pck_pension-8300bdae4be6210c",
+     "identity_match": "reviewed_result_link",
+     "name": "크레센도에쿼티파트너스",
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8803"
+    },
+    {
+     "asset_scope": "PE",
+     "gp_page": "gp-7361",
+     "id": "pck_pension-7cbd6968ec5eb81e",
+     "identity_match": "reviewed_result_link",
+     "identity_note": "원문 글자는 '어팔마캐피탈매니져스'. 같은 날(2026-11-10) 같은 사업의 공식 결과(8803)와 인베스트조선 보도 기록(어펄마캐피탈매니져스코리아)이 맞아 이 사업에서만 어펄마캐피탈매니져스코리아(gp-7361)로 잇는다. 다른 사업과 다른 어펄마 법인에는 잇지 않는다.",
+     "name": "어펄마캐피탈매니져스코리아",
+     "name_as_written": "어팔마캐피탈매니져스",
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8803"
+    }
+   ],
+   "stored_value": [],
+   "evidence": [
+    {
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8803",
+     "quote": "총회연금재단 2026 위탁운용사 최종 선정 결과 공지 (2026-11-10)"
+    }
+   ],
+   "class": "나",
+   "until": "공식 결과 연결 코드(6312be0d, main에 없음)"
+  },
+  {
+   "program_id": "pck_pension-2026-a7f284bfb5591feb",
+   "field": "gp_tracks",
+   "kind": "hand_fix",
+   "value": {
+    "어펄마캐피탈매니져스코리아": "PE",
+    "크레센도에쿼티파트너스": "PE"
+   },
+   "stored_value": null,
+   "evidence": [
+    {
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8803",
+     "quote": "총회연금재단 2026 위탁운용사 최종 선정 결과 공지 (2026-11-10)"
+    }
+   ],
+   "class": "나",
+   "until": "공식 결과 연결 코드(6312be0d, main에 없음)"
+  },
+  {
+   "program_id": "pck_pension-2026-a7f284bfb5591feb",
+   "field": "manager_list_sources",
+   "kind": "hand_fix",
+   "value": {
+    "selected_gps": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8803"
+   },
+   "stored_value": null,
+   "evidence": [
+    {
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8803",
+     "quote": "총회연금재단 2026 위탁운용사 최종 선정 결과 공지 (2026-11-10)"
+    }
+   ],
+   "class": "나",
+   "until": "공식 결과 연결 코드(6312be0d, main에 없음)"
+  },
+  {
+   "program_id": "pck_pension-2026-a7f284bfb5591feb",
+   "field": "events",
+   "kind": "hand_fix",
+   "value": [
+    {
+     "date": "2026-10-22",
+     "title": "[총회연금재단] 2026년 하반기 대체투자 위탁운용사 선정 공고",
+     "type": "모집 공고",
+     "url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8782"
+    },
+    {
+     "date": "2026-11-10",
+     "title": "총회연금재단 2026 위탁운용사 최종 선정 결과 공지",
+     "type": "선정 결과",
+     "url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8803"
+    }
+   ],
+   "stored_value": [
+    {
+     "url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8782",
+     "date": "2026-10-22",
+     "type": "모집 공고",
+     "title": "[총회연금재단] 2026년 하반기 대체투자 위탁운용사 선정 공고"
+    }
+   ],
+   "evidence": [
+    {
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8803",
+     "quote": "총회연금재단 2026 위탁운용사 최종 선정 결과 공지 (2026-11-10)"
+    }
+   ],
+   "class": "나",
+   "until": "공식 결과 연결 코드(6312be0d, main에 없음)"
+  },
+  {
+   "program_id": "pck_pension-2026-a7f284bfb5591feb",
+   "field": "schedule_stages",
+   "kind": "hand_fix",
+   "value": [
+    {
+     "date": "2026-10-22",
+     "label": "모집 공고",
+     "original_label": "모집 공고",
+     "precision": "date",
+     "show_source": true,
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8782",
+     "stage": "announcement",
+     "status": "confirmed"
+    },
+    {
+     "date": "2026-10-29T17:00:00+09:00",
+     "label": "접수 마감",
+     "original_label": "접수 마감",
+     "precision": "datetime",
+     "show_source": true,
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8782",
+     "stage": "application",
+     "status": "announced_deadline"
+    },
+    {
+     "date": "2026-11-06",
+     "label": "1차 심사",
+     "original_label": "1차 평가(정량) 결과 발표",
+     "precision": "date",
+     "show_source": true,
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8782",
+     "stage": "screening",
+     "status": "planned"
+    },
+    {
+     "date": "2026-11-10",
+     "label": "2차 심사",
+     "original_label": "2차 평가 (정성, PT) 및 최종 선정",
+     "precision": "date",
+     "show_source": true,
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8782",
+     "stage": "interview",
+     "status": "planned"
+    },
+    {
+     "date": "2026-11-10",
+     "label": "선정 결과",
+     "original_label": "선정 결과",
+     "precision": "date",
+     "show_source": true,
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8803",
+     "stage": "selection",
+     "status": "confirmed"
+    }
+   ],
+   "stored_value": [
+    {
+     "date": "2026-10-22",
+     "label": "모집 공고",
+     "stage": "announcement",
+     "status": "confirmed",
+     "precision": "date",
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8782",
+     "show_source": true,
+     "original_label": "모집 공고"
+    },
+    {
+     "date": "2026-10-29T17:00:00+09:00",
+     "label": "접수 마감",
+     "stage": "application",
+     "status": "announced_deadline",
+     "precision": "datetime",
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8782",
+     "show_source": true,
+     "original_label": "접수 마감"
+    },
+    {
+     "date": "2026-11-06",
+     "label": "1차 심사",
+     "stage": "screening",
+     "status": "planned",
+     "precision": "date",
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8782",
+     "show_source": true,
+     "original_label": "1차 평가(정량) 결과 발표"
+    },
+    {
+     "date": "2026-11-10",
+     "label": "2차 심사",
+     "stage": "interview",
+     "status": "planned",
+     "precision": "date",
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8782",
+     "show_source": true,
+     "original_label": "2차 평가 (정성, PT) 및 최종 선정"
+    },
+    {
+     "date": "2026-11-10",
+     "label": "최종 선정",
+     "stage": "selection",
+     "status": "planned",
+     "precision": "date",
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8782",
+     "show_source": true,
+     "original_label": "2차 평가 (정성, PT) 및 최종 선정"
+    }
+   ],
+   "evidence": [
+    {
+     "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=8803",
+     "quote": "총회연금재단 2026 위탁운용사 최종 선정 결과 공지 (2026-11-10)"
+    }
+   ],
+   "class": "나",
+   "until": "공식 결과 연결 코드(6312be0d, main에 없음)"
+  },
+  {
+   "program_id": "kdb-2026-a3119e57d7265946",
+   "field": "events",
+   "kind": "batch1_review",
+   "value": [
+    {
+     "url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186557%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "date": "2026-07-08",
+     "type": "모집 공고",
+     "title": "『2026 회수시장 지원 세컨더리 펀드』위탁운용사(소형) 선정계획 재공고"
+    },
+    {
+     "type": "선정 결과",
+     "date": "2026-08-20",
+     "title": "선정 결과",
+     "url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D"
+    }
+   ],
+   "stored_value": [
+    {
+     "url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186557%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "date": "2026-07-08",
+     "type": "모집 공고",
+     "title": "『2026 회수시장 지원 세컨더리 펀드』위탁운용사(소형) 선정계획 재공고"
+    }
+   ],
+   "evidence": [
+    {
+     "review_file": "data/lp_program_official_result_reviews.json",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "quote": "<「2026 회수시장 지원 세컨더리 펀드(재공고)」 위탁운용사 선정 결과 > 지원분야 선정 운용사명 소형 컴퍼니케이파트너스"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "kdb-2026-a3119e57d7265946",
+   "field": "gp_tracks",
+   "kind": "batch1_review",
+   "value": {
+    "컴퍼니케이파트너스": "소형"
+   },
+   "stored_value": null,
+   "evidence": [
+    {
+     "review_file": "data/lp_program_official_result_reviews.json",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "quote": "<「2026 회수시장 지원 세컨더리 펀드(재공고)」 위탁운용사 선정 결과 > 지원분야 선정 운용사명 소형 컴퍼니케이파트너스"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "kdb-2026-a3119e57d7265946",
+   "field": "manager_list_sources",
+   "kind": "batch1_review",
+   "value": {
+    "selected_gps": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D"
+   },
+   "stored_value": null,
+   "evidence": [
+    {
+     "review_file": "data/lp_program_official_result_reviews.json",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "quote": "<「2026 회수시장 지원 세컨더리 펀드(재공고)」 위탁운용사 선정 결과 > 지원분야 선정 운용사명 소형 컴퍼니케이파트너스"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "kdb-2026-a3119e57d7265946",
+   "field": "schedule_stages",
+   "kind": "batch1_review",
+   "value": [
+    {
+     "date": "2026-07-08",
+     "label": "모집 공고",
+     "stage": "announcement",
+     "status": "confirmed",
+     "precision": "date",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186557%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "show_source": true,
+     "original_label": "모집 공고"
+    },
+    {
+     "date": "2026-07-27T14:00:00+09:00",
+     "label": "접수 마감",
+     "stage": "application",
+     "status": "announced_deadline",
+     "precision": "datetime",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186557%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "show_source": true,
+     "original_label": "접수 마감"
+    },
+    {
+     "stage": "selection",
+     "label": "선정 결과",
+     "original_label": "선정 결과",
+     "status": "confirmed",
+     "date": "2026-08-20",
+     "precision": "date",
+     "detail": "",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "show_source": true
+    }
+   ],
+   "stored_value": [
+    {
+     "date": "2026-07-08",
+     "label": "모집 공고",
+     "stage": "announcement",
+     "status": "confirmed",
+     "precision": "date",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186557%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "show_source": true,
+     "original_label": "모집 공고"
+    },
+    {
+     "date": "2026-07-27T14:00:00+09:00",
+     "label": "접수 마감",
+     "stage": "application",
+     "status": "announced_deadline",
+     "precision": "datetime",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186557%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "show_source": true,
+     "original_label": "접수 마감"
+    }
+   ],
+   "evidence": [
+    {
+     "review_file": "data/lp_program_official_result_reviews.json",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "quote": "<「2026 회수시장 지원 세컨더리 펀드(재공고)」 위탁운용사 선정 결과 > 지원분야 선정 운용사명 소형 컴퍼니케이파트너스"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "kdb-2026-a3119e57d7265946",
+   "field": "selected_gps",
+   "kind": "batch1_review",
+   "value": [
+    {
+     "name": "컴퍼니케이파트너스",
+     "id": "kdb-5133e886a77eb709",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "asset_scope": "PE·VC 공동 모집",
+     "identity_match": "reviewed_official_result"
+    }
+   ],
+   "stored_value": [],
+   "evidence": [
+    {
+     "review_file": "data/lp_program_official_result_reviews.json",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "quote": "<「2026 회수시장 지원 세컨더리 펀드(재공고)」 위탁운용사 선정 결과 > 지원분야 선정 운용사명 소형 컴퍼니케이파트너스"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "kdb-2026-a3119e57d7265946",
+   "field": "status",
+   "kind": "batch1_review",
+   "value": "선정 완료",
+   "stored_value": "접수 마감",
+   "evidence": [
+    {
+     "review_file": "data/lp_program_official_result_reviews.json",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0087&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22186923%22%2C%22ITR_BLB_ID%22%3A%22STD119%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR23N00%22%7D",
+     "quote": "<「2026 회수시장 지원 세컨더리 펀드(재공고)」 위탁운용사 선정 결과 > 지원분야 선정 운용사명 소형 컴퍼니케이파트너스"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "moel_iaci-2025-d14e8c856818a863",
+   "field": "commitment_label",
+   "kind": "batch1_review",
+   "value": "총 2,400억원",
+   "stored_value": "2,400억원",
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.moel.go.kr/info/astmgmt/employ/imchaeBbsView.do?bbs_seq=20250400085",
+     "quote_sha256": "16e670647fc4881da66cde7b0f13df70af809b5e49257e442d38d35c20a260a0"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "moel_iaci-2025-d14e8c856818a863",
+   "field": "fund_target_label",
+   "kind": "batch1_review",
+   "value": "대형 5,000억원 초과 · 중형 1,500억원 이상~5,000억원 이하",
+   "stored_value": "최소 1,500억원",
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.moel.go.kr/info/astmgmt/employ/imchaeBbsView.do?bbs_seq=20250400085",
+     "quote_sha256": "16e670647fc4881da66cde7b0f13df70af809b5e49257e442d38d35c20a260a0"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "moel_iaci-2025-d14e8c856818a863",
+   "field": "segments",
+   "kind": "batch1_review",
+   "value": [
+    {
+     "name": "대형",
+     "amount_krw": 120000000000,
+     "manager_count": "2개사",
+     "per_fund_amount_krw": 60000000000
+    },
+    {
+     "name": "중형",
+     "amount_krw": 120000000000,
+     "manager_count": "3개사",
+     "per_fund_amount_krw": 40000000000
+    }
+   ],
+   "stored_value": [
+    {
+     "name": "대형",
+     "amount_krw": 120000000000,
+     "manager_count": 2
+    },
+    {
+     "name": "중형",
+     "amount_krw": 120000000000,
+     "manager_count": 3
+    }
+   ],
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.moel.go.kr/info/astmgmt/employ/imchaeBbsView.do?bbs_seq=20250400085",
+     "quote_sha256": "16e670647fc4881da66cde7b0f13df70af809b5e49257e442d38d35c20a260a0"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "sema-2025-e9b39277c860b2fc",
+   "field": "commitment_amount_krw",
+   "kind": "batch1_review",
+   "value": 120000000000,
+   "stored_value": null,
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.sema.or.kr/sema/bbs/B0000022/view.do?nttId=126513&menuNo=200017&searchWrd=%ED%8E%80%EB%93%9C&searchCnd=1&optn1=S&pageIndex=1",
+     "quote_sha256": "ac4ddcbe21cbb93d2796fc7b1130450403a29a89ae002a559282cfcad702a6b1"
+    }
+   ],
+   "class": "나",
+   "until": "검토 기록(data/lp_program_term_reviews.json)이 지킨 값 장치에 막혀 저장되지 않음. 고침: a133ccec"
+  },
+  {
+   "program_id": "sema-2025-e9b39277c860b2fc",
+   "field": "commitment_label",
+   "kind": "batch1_review",
+   "value": "총 1,200억원",
+   "stored_value": null,
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.sema.or.kr/sema/bbs/B0000022/view.do?nttId=126513&menuNo=200017&searchWrd=%ED%8E%80%EB%93%9C&searchCnd=1&optn1=S&pageIndex=1",
+     "quote_sha256": "ac4ddcbe21cbb93d2796fc7b1130450403a29a89ae002a559282cfcad702a6b1"
+    }
+   ],
+   "class": "나",
+   "until": "검토 기록(data/lp_program_term_reviews.json)이 지킨 값 장치에 막혀 저장되지 않음. 고침: a133ccec"
+  },
+  {
+   "program_id": "sema-2025-e9b39277c860b2fc",
+   "field": "fund_target_label",
+   "kind": "batch1_review",
+   "value": "최소 500억원(바이오·헬스케어) · 펀드당 최소 2,000억원(크레딧)",
+   "stored_value": "최소 500억원",
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.sema.or.kr/sema/bbs/B0000022/view.do?nttId=126513&menuNo=200017&searchWrd=%ED%8E%80%EB%93%9C&searchCnd=1&optn1=S&pageIndex=1",
+     "quote_sha256": "ac4ddcbe21cbb93d2796fc7b1130450403a29a89ae002a559282cfcad702a6b1"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "sema-2025-e9b39277c860b2fc",
+   "field": "manager_count_label",
+   "kind": "batch1_review",
+   "value": "3개사",
+   "stored_value": null,
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.sema.or.kr/sema/bbs/B0000022/view.do?nttId=126513&menuNo=200017&searchWrd=%ED%8E%80%EB%93%9C&searchCnd=1&optn1=S&pageIndex=1",
+     "quote_sha256": "ac4ddcbe21cbb93d2796fc7b1130450403a29a89ae002a559282cfcad702a6b1"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "sema-2025-e9b39277c860b2fc",
+   "field": "per_fund_amount_krw",
+   "kind": "batch1_review",
+   "value": null,
+   "stored_value": 200000000000,
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.sema.or.kr/sema/bbs/B0000022/view.do?nttId=126513&menuNo=200017&searchWrd=%ED%8E%80%EB%93%9C&searchCnd=1&optn1=S&pageIndex=1",
+     "quote_sha256": "ac4ddcbe21cbb93d2796fc7b1130450403a29a89ae002a559282cfcad702a6b1"
+    }
+   ],
+   "class": "나",
+   "until": "검토 기록(data/lp_program_term_reviews.json)이 지킨 값 장치에 막혀 저장되지 않음. 고침: a133ccec"
+  },
+  {
+   "program_id": "sema-2025-e9b39277c860b2fc",
+   "field": "per_fund_qualifier",
+   "kind": "batch1_review",
+   "value": null,
+   "stored_value": "",
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.sema.or.kr/sema/bbs/B0000022/view.do?nttId=126513&menuNo=200017&searchWrd=%ED%8E%80%EB%93%9C&searchCnd=1&optn1=S&pageIndex=1",
+     "quote_sha256": "ac4ddcbe21cbb93d2796fc7b1130450403a29a89ae002a559282cfcad702a6b1"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "sema-2025-e9b39277c860b2fc",
+   "field": "segments",
+   "kind": "batch1_review",
+   "value": [
+    {
+     "name": "바이오·헬스케어",
+     "amount_krw": 20000000000,
+     "manager_count": "1개사",
+     "per_fund_amount_krw": 20000000000
+    },
+    {
+     "name": "크레딧",
+     "amount_krw": 100000000000,
+     "manager_count": "2개사",
+     "per_fund_amount_krw": 50000000000
+    }
+   ],
+   "stored_value": null,
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.sema.or.kr/sema/bbs/B0000022/view.do?nttId=126513&menuNo=200017&searchWrd=%ED%8E%80%EB%93%9C&searchCnd=1&optn1=S&pageIndex=1",
+     "quote_sha256": "ac4ddcbe21cbb93d2796fc7b1130450403a29a89ae002a559282cfcad702a6b1"
+    }
+   ],
+   "class": "나",
+   "until": "검토 기록(data/lp_program_term_reviews.json)이 지킨 값 장치에 막혀 저장되지 않음. 고침: a133ccec"
+  },
+  {
+   "program_id": "kdb-2021-0e09e216e5b59266",
+   "field": "fund_target_label",
+   "kind": "batch1_review",
+   "value": "펀드별 최소 1,000억원",
+   "stored_value": "최소 3,000억원",
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=471&str_type=1&tab=1",
+     "quote_sha256": "b0270a98a2b9a42582a5d77c84378c4ca6a2eda0f37ee44cc8ad603203e6c6dc"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "kdb-2020-3e5529c3639f2cac",
+   "field": "fund_target_label",
+   "kind": "batch1_review",
+   "value": "펀드당 최소 1,000억원(2개 합계 2,000억원 이상)",
+   "stored_value": "최소 2,000억원",
+   "evidence": [
+    {
+     "review_file": "data/lp_program_term_reviews.json",
+     "source_url": "https://www.kdb.co.kr/BOUBUF02N00.act?_mnuId=IHIHIR0089&_PARAM_NAME=NEXT_DATA&_PARM_DATA=%7B%22ITR_NAC_ID_MNG_SNO%22%3A%22163058%22%2C%22ITR_BLB_ID%22%3A%22SMR024%22%2C%22NAC_SNO%22%3A%22%22%2C%22FIRST_MENU_ID%22%3A%22CHBIPR25N00%22%7D",
+     "quote": "블라인드:펀드당 최소결성 1,000억원×2개, 출자비율 60% … (블라인드 펀드) 정책출자 1,200억원(재정 1,000, 산업은행 200)을 마중물로 2,000억원 이상의 펀드 조성 예정"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "ibk-2026-ad0cc4cea10d4090",
+   "field": "deadline",
+   "kind": "batch1_review",
+   "value": "2026-12-28T15:00:00+09:00",
+   "stored_value": null,
+   "evidence": [
+    {
+     "review_file": "data/lp_program_deadline_reviews.json",
+     "source_url": "https://www.ibk.co.kr/cyber/noticeDetailCyber.ibk?pageId=IR03010400&srno=317347",
+     "quote_sha256": "8be8cf28b3ee597540ce8d064f312642ca7854c53a6f74f49aca2cad6894870f"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "ibk-2026-ad0cc4cea10d4090",
+   "field": "schedule_stages",
+   "kind": "batch1_review",
+   "value": [
+    {
+     "date": "2026-12-04",
+     "label": "모집 공고",
+     "stage": "announcement",
+     "status": "confirmed",
+     "precision": "date",
+     "source_url": "https://www.ibk.co.kr/cyber/noticeDetailCyber.ibk?pageId=IR03010400&srno=317347",
+     "show_source": true,
+     "original_label": "모집 공고"
+    },
+    {
+     "stage": "deadline",
+     "label": "접수 마감",
+     "original_label": "접수 마감",
+     "status": "announced_deadline",
+     "date": "2026-12-28T15:00:00+09:00",
+     "precision": "datetime",
+     "detail": "",
+     "source_url": "https://www.ibk.co.kr/cyber/noticeDetailCyber.ibk?pageId=IR03010400&srno=317347",
+     "show_source": true
+    }
+   ],
+   "stored_value": [
+    {
+     "date": "2026-12-04",
+     "label": "모집 공고",
+     "stage": "announcement",
+     "status": "confirmed",
+     "precision": "date",
+     "source_url": "https://www.ibk.co.kr/cyber/noticeDetailCyber.ibk?pageId=IR03010400&srno=317347",
+     "show_source": true,
+     "original_label": "모집 공고"
+    }
+   ],
+   "evidence": [
+    {
+     "review_file": "data/lp_program_deadline_reviews.json",
+     "source_url": "https://www.ibk.co.kr/cyber/noticeDetailCyber.ibk?pageId=IR03010400&srno=317347",
+     "quote_sha256": "8be8cf28b3ee597540ce8d064f312642ca7854c53a6f74f49aca2cad6894870f"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "ibk-2026-ad0cc4cea10d4090",
+   "field": "status",
+   "kind": "batch1_review",
+   "value": "접수 중",
+   "stored_value": "모집 공고",
+   "evidence": [
+    {
+     "review_file": "data/lp_program_deadline_reviews.json",
+     "source_url": "https://www.ibk.co.kr/cyber/noticeDetailCyber.ibk?pageId=IR03010400&srno=317347",
+     "quote_sha256": "8be8cf28b3ee597540ce8d064f312642ca7854c53a6f74f49aca2cad6894870f"
+    }
+   ],
+   "class": "가",
+   "until": "기준 저장본이 이미 같은 값을 가짐. 그 값을 내는 저장 코드·검토 기록이 남는 동안은 아무 일도 하지 않고, 저장본이 이 값을 잃으면 이 값을 입힘"
+  },
+  {
+   "program_id": "kdb-2025-79489953d752a543",
+   "field": "list_commitment_label",
+   "kind": "public_wording",
+   "value": null,
+   "stored_value": "PE 부문 700억원",
+   "evidence": [
+    {
+     "source_url": "https://www.kdb.co.kr/fileView?groupId=892C1F4F-5603-D679-BD59-009141301FE0&fileId=2689C953-E4CC-52A5-BF3A-BFFD1AA555BB",
+     "sha256": "99b4c8fd2d0af9fca388e8c8c16ebb9a85d6900ac90cab19a094a9f0c9c8e57c",
+     "quote": "위탁운용금액:총1,000억원이내"
+    }
+   ],
+   "note": "12/29 값이 정확히 이것일 때만 공개본처럼 목록 금액 글을 비워 금액 글(PE 부문 700억원 (PE·VC 합계 1,000억원 이내))로 그린다. 12/31",
+   "only_if_stored": true,
+   "class": "나",
+   "until": "목록 금액 글 규칙(PE 부문 + 합계) 저장 코드에서"
+  },
+  {
+   "program_id": "moel_iaci-2023-bf7669be40d356ea",
+   "field": "list_commitment_label",
+   "kind": "public_wording",
+   "value": null,
+   "stored_value": "총 2,000억원 이내",
+   "evidence": [
+    {
+     "source_url": "https://www.moel.go.kr/common/downloadFile.do?file_seq=20230901021&bbs_seq=20230900691&bbs_id=27&file_ext=hwp",
+     "sha256": "a24358f36ee303daaec454bb7a03a31f0440626215ffb0331b49b824f9652cfd",
+     "quote_sha256": "3f29e1a507b21b44a85f40f880fc7c680f6c4ad8c93e721df54b761c36963a96"
+    }
+   ],
+   "note": "12/29 값이 정확히 이것일 때만 목록 금액 글을 비워 공개본처럼 '2,000억원'으로 그린다. 정식 공고문 첨부를 따른 12/26 재대조(lp_plan_values)를 지킴. 게시판 요약글의 '이내'는 쓰지 않음. 12/31",
+   "only_if_stored": true,
+   "class": "나",
+   "until": "첨부 공고문의 금액 글(총액 2,000억원, 한도어 없음)을 따르는 검토 기록(게시판 요약글의 '이내'를 빼는 형식)이 생기면"
+  },
+  {
+   "program_id": "ibk-2025-18fd0388efb1dbc2",
+   "field": "commitment_label",
+   "kind": "public_wording",
+   "value": "2,000억원 이내",
+   "stored_value": "2,000억원 이내 (PE·VC 합계)",
+   "only_if_stored": true,
+   "evidence": [
+    {
+     "source_url": "https://www.ibk.co.kr/common/download.ibk?fileName=%E3%80%8C2025%20IBK%20%ED%98%81%EC%8B%A0%ED%8E%80%EB%93%9C%E3%80%8D%EC%9C%84%ED%83%81%EC%9A%B4%EC%9A%A9%EC%82%AC%20%EC%84%A0%EC%A0%95%EA%B3%84%ED%9A%8D%20%EA%B3%B5%EA%B3%A0.pdf&fullName=fup/finemall/general/news/2025101017042715896148292692945.pdf&seq=316524&category=null",
+     "sha256": "1e8c526aad909b1aa85e319a8c64c953b04180c7f7954c16a8d6da3f4c2aa890",
+     "quote_sha256": "c5a5759a13d00bd69524c79125594e39563762b8a5f8e1e750a20889f7c4a7e8"
+    }
+   ],
+   "note": "저장 글이 정확히 '2,000억원 이내 (PE·VC 합계)'일 때만 공개본 글 '2,000억원 이내'로 되돌린다. '(PE·VC 합계)'는 저장 단계 규칙(6249326e)이 붙인 말로 원문 구절이 없음. 12/31",
+   "class": "나",
+   "until": "'PE·VC 합계' 문구 결정(연휴 뒤) 뒤 저장 코드에서"
+  }
+ ],
+ "programs": [
+  {
+   "program": {
+    "asset_scope": "PE",
+    "basic_publication": true,
+    "checked_at": "2026-11-15T03:58:09.609533+00:00",
+    "commitment_amount_krw": 100000000000,
+    "commitment_label": "총 1,000억원 이내",
+    "events": [
+     {
+      "date": "2022-03-22",
+      "title": "2022년 캠코 자본확충형 기업지원펀드(PEF) 운용사 선정계획 공고",
+      "type": "모집 공고",
+      "url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=6966&ptIdx=380&mId=0701010000"
+     },
+     {
+      "date": "2022-05-23",
+      "title": "2022년 캠코 자본확충형 기업지원펀드(PEF) 운용사 선정 결과",
+      "type": "선정 결과",
+      "url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=7569&ptIdx=380&mId=0701010000"
+     }
+    ],
+    "extraction_evidence": {
+     "manager_count": [
+      {
+       "sha256": "f2626f110228e9168bb5ba6d9dfbea65b582815d6cd64ae760b1c78e6438837c",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000005696&fileSn=0",
+       "quote_sha256": "f33a28480b5c9c3122ce5ce2240561775a5da56ab8892266740fe9d3a54293ac"
+      }
+     ],
+     "pe_track": [
+      {
+       "sha256": "f2626f110228e9168bb5ba6d9dfbea65b582815d6cd64ae760b1c78e6438837c",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000005696&fileSn=0",
+       "quote_sha256": "98b4885f800c15fc4afa62cfeb04948d1385967b77454f6c83903214a0ecb9f9"
+      },
+      {
+       "sha256": "f2626f110228e9168bb5ba6d9dfbea65b582815d6cd64ae760b1c78e6438837c",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000005696&fileSn=0",
+       "quote_sha256": "0519b8f5669d0fb3a5624e67423849f42310e56f7bc2217b7795291999a566d8"
+      },
+      {
+       "sha256": "f2626f110228e9168bb5ba6d9dfbea65b582815d6cd64ae760b1c78e6438837c",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000005696&fileSn=0",
+       "quote_sha256": "8a0b941db00659a6a86e7a5e7b4726d01a8f30f18f7bd34c07fdbfe9b558a59a"
+      }
+     ],
+     "schedule_selection": [
+      {
+       "sha256": "f2626f110228e9168bb5ba6d9dfbea65b582815d6cd64ae760b1c78e6438837c",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000005696&fileSn=0",
+       "quote_sha256": "71230e18d9f8db3e1296e13e1e303d3dfae780498db97ff4b768bd886ac2fe32"
+      }
+     ],
+     "total": [
+      {
+       "sha256": "f2626f110228e9168bb5ba6d9dfbea65b582815d6cd64ae760b1c78e6438837c",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000005696&fileSn=0",
+       "quote_sha256": "93452093727ebb39d27b98e1bcd1a93520136c4de2e29cddbbfa11bc7fdefd0f"
+      }
+     ]
+    },
+    "gp_tracks": {
+     "제이케이엘파트너스": "PE"
+    },
+    "id": "kamco-2022-3be15ac01a4bdcd3",
+    "institution_id": "kamco",
+    "institution_name": "한국자산관리공사",
+    "manager_count": 1,
+    "manager_count_label": "1개사",
+    "manager_list_sources": {
+     "selected_gps": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=7569&ptIdx=380&mId=0701010000"
+    },
+    "publication_version": 1,
+    "schedule_stages": [
+     {
+      "date": "2022-03-22",
+      "label": "모집 공고",
+      "original_label": "모집 공고",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=6966&ptIdx=380&mId=0701010000",
+      "stage": "announcement",
+      "status": "confirmed"
+     },
+     {
+      "date": "2022-05-23",
+      "label": "선정 결과",
+      "original_label": "선정 결과",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=7569&ptIdx=380&mId=0701010000",
+      "stage": "selection",
+      "status": "confirmed"
+     }
+    ],
+    "selected_gps": [
+     {
+      "asset_scope": "PE",
+      "id": "kamco-f551720d6a51e68c",
+      "identity_match": "official_result_body",
+      "name": "제이케이엘파트너스",
+      "source_url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=7569&ptIdx=380&mId=0701010000"
+     }
+    ],
+    "source_program_key": "kamco:2022:6bf0e6c15972f4db:",
+    "status": "선정 완료",
+    "title": "2022년 캠코 자본확충형 기업지원펀드(PEF) 운용사 선정계획 공고"
+   },
+   "evidence": [
+    {
+     "type": "모집 공고",
+     "date": "2022-03-22",
+     "url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=6966&ptIdx=380&mId=0701010000"
+    },
+    {
+     "type": "선정 결과",
+     "date": "2022-05-23",
+     "url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=7569&ptIdx=380&mId=0701010000"
+    }
+   ],
+   "class": "나",
+   "until": "고정된 원문 묶음으로 이력 가져오기(build_pinned_import)를 하면 저장본에 남는다. 운영 DB 쓰기라 지금은 하지 않고 이 파일로 둔다(12/31 결정)."
+  },
+  {
+   "program": {
+    "asset_scope": "PE",
+    "basic_publication": true,
+    "checked_at": "2026-11-15T03:58:09.609533+00:00",
+    "commitment_amount_krw": 50000000000,
+    "commitment_label": "500억원",
+    "deadline": "2024-10-18T15:00:00+09:00",
+    "deadline_precision": "datetime",
+    "events": [
+     {
+      "date": "2024-09-13",
+      "title": "캠코 주력산업 자본확충형 기업지원펀드(PEF) 운용사 선정계획 공고",
+      "type": "모집 공고",
+      "url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=19286&ptIdx=380&mId=0701010000"
+     },
+     {
+      "date": "2024-11-25",
+      "title": "캠코 주력산업 자본확충형 기업지원펀드(PEF) 운용사 선정 결과",
+      "type": "선정 결과",
+      "url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=20247&ptIdx=380&mId=0701010000"
+     }
+    ],
+    "extraction_evidence": {
+     "deadline": [
+      {
+       "sha256": "02809397cdb5b946b37e63a8316a19184edaee4a7f434f5fadeac417a5647b96",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000010049&fileSn=0",
+       "quote_sha256": "2f228d8dda885d0d836450a240960316d1373226a14a58ef91a297797aa5d415"
+      }
+     ],
+     "pe_track": [
+      {
+       "sha256": "02809397cdb5b946b37e63a8316a19184edaee4a7f434f5fadeac417a5647b96",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000010049&fileSn=0",
+       "quote_sha256": "98b4885f800c15fc4afa62cfeb04948d1385967b77454f6c83903214a0ecb9f9"
+      },
+      {
+       "sha256": "02809397cdb5b946b37e63a8316a19184edaee4a7f434f5fadeac417a5647b96",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000010049&fileSn=0",
+       "quote_sha256": "b271f0045d6588ad8d499a0dc73c9cddb22a9bec38af35ebf8b68ca65a32b42b"
+      },
+      {
+       "sha256": "02809397cdb5b946b37e63a8316a19184edaee4a7f434f5fadeac417a5647b96",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000010049&fileSn=0",
+       "quote_sha256": "943b3de4afa08cf5b9a2f7fecefdb08006d9b9e9729443e8048d48836d6d0526"
+      }
+     ],
+     "schedule_selection": [
+      {
+       "sha256": "02809397cdb5b946b37e63a8316a19184edaee4a7f434f5fadeac417a5647b96",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000010049&fileSn=0",
+       "quote_sha256": "8b29d608da04afe9654d0c87bd5212abe06facdd199875b388a73f55f1a000d1"
+      }
+     ],
+     "total": [
+      {
+       "sha256": "02809397cdb5b946b37e63a8316a19184edaee4a7f434f5fadeac417a5647b96",
+       "source_url": "https://www.kamco.or.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000000010049&fileSn=0",
+       "quote_sha256": "4b6233fc7e05a16d0573a79ab10dda741c16a65a2b85590d1332224b569247ea"
+      }
+     ]
+    },
+    "gp_tracks": {
+     "엘비프라이빗에쿼티": "PE",
+     "한국투자프라이빗에쿼티": "PE"
+    },
+    "id": "kamco-2024-7cc3bf4c0b55ad34",
+    "institution_id": "kamco",
+    "institution_name": "한국자산관리공사",
+    "manager_list_sources": {
+     "selected_gps": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=20247&ptIdx=380&mId=0701010000"
+    },
+    "publication_version": 1,
+    "schedule_stages": [
+     {
+      "date": "2024-09-13",
+      "label": "모집 공고",
+      "original_label": "모집 공고",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=19286&ptIdx=380&mId=0701010000",
+      "stage": "announcement",
+      "status": "confirmed"
+     },
+     {
+      "date": "2024-10-18T15:00:00+09:00",
+      "label": "접수 마감",
+      "original_label": "접수 마감",
+      "precision": "datetime",
+      "show_source": true,
+      "source_url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=19286&ptIdx=380&mId=0701010000",
+      "stage": "application",
+      "status": "announced_deadline"
+     },
+     {
+      "date": "2024-11-25",
+      "label": "선정 결과",
+      "original_label": "선정 결과",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=20247&ptIdx=380&mId=0701010000",
+      "stage": "selection",
+      "status": "confirmed"
+     }
+    ],
+    "selected_gps": [
+     {
+      "asset_scope": "PE",
+      "id": "kamco-398444f21018d02b",
+      "identity_match": "official_result_body",
+      "name": "한국투자프라이빗에쿼티",
+      "source_url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=20247&ptIdx=380&mId=0701010000"
+     },
+     {
+      "asset_scope": "PE",
+      "id": "kamco-fe876deccd94345c",
+      "identity_match": "official_result_body",
+      "name": "엘비프라이빗에쿼티",
+      "source_url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=20247&ptIdx=380&mId=0701010000"
+     }
+    ],
+    "source_program_key": "kamco:2024:1bc7c9f0984cc12e:",
+    "status": "선정 완료",
+    "title": "캠코 주력산업 자본확충형 기업지원펀드(PEF) 운용사 선정계획 공고"
+   },
+   "evidence": [
+    {
+     "type": "모집 공고",
+     "date": "2024-09-13",
+     "url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=19286&ptIdx=380&mId=0701010000"
+    },
+    {
+     "type": "선정 결과",
+     "date": "2024-11-25",
+     "url": "https://www.kamco.or.kr/portal/bbs/view.do?bIdx=20247&ptIdx=380&mId=0701010000"
+    }
+   ],
+   "class": "나",
+   "until": "고정된 원문 묶음으로 이력 가져오기(build_pinned_import)를 하면 저장본에 남는다. 운영 DB 쓰기라 지금은 하지 않고 이 파일로 둔다(12/31 결정)."
+  },
+  {
+   "program": {
+    "id": "kgrowth-2026-tech-7-ecosystem",
+    "institution_id": "kgrowth",
+    "institution_name": "한국성장금융",
+    "title": "2026 기술혁신전문펀드 7호 · 산업 생태계",
+    "display_title": "2026 기술혁신전문펀드 7호 · 산업 생태계",
+    "asset_scope": "기관전용 사모펀드·벤처·신기술조합",
+    "status": "모집 공고",
+    "events": [
+     {
+      "date": "2026-12-23",
+      "title": "【선정공고】「기술혁신전문펀드 7호」3차 (산업 생태계 펀드) 위탁운용사 선정계획 공고",
+      "type": "모집 공고",
+      "url": "https://www.kgrowth.or.kr/notice_view.asp?idx=1147&str_type=1&tab=1"
+     }
+    ],
+    "schedule_stages": [
+     {
+      "stage": "announcement",
+      "label": "모집 공고",
+      "original_label": "모집 공고",
+      "date": "2026-12-23",
+      "precision": "date",
+      "status": "confirmed",
+      "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=1147&str_type=1&tab=1",
+      "show_source": true
+     },
+     {
+      "stage": "application",
+      "label": "접수 마감",
+      "original_label": "접수 마감",
+      "date": "2027-02-10T16:00:00+09:00",
+      "precision": "datetime",
+      "status": "announced_deadline",
+      "source_url": "https://www.kgrowth.or.kr/notice_view.asp?idx=1147&str_type=1&tab=1",
+      "show_source": true
+     }
+    ],
+    "selected_gps": [],
+    "shortlisted_gps": [],
+    "gp_tracks": {},
+    "commitment_amount_krw": 165000000000,
+    "commitment_label": "1,650억원 이내",
+    "commitment_detail": "이 중 현대차그룹미래차성장펀드 50억원",
+    "contribution_note": "미래 모빌리티는 현대차그룹미래차성장펀드와 공동출자. 공동출자자가 빠지면 펀드당 중형 320억원, 소형 140억원",
+    "manager_count_label": "8개사",
+    "segments": [
+     {
+      "name": "미래 모빌리티 · 중형",
+      "amount_krw": 35000000000,
+      "manager_count": 1,
+      "per_fund_amount_krw": 35000000000
+     },
+     {
+      "name": "미래 모빌리티 · 소형",
+      "amount_krw": 30000000000,
+      "manager_count": 2,
+      "per_fund_amount_krw": 15000000000
+     },
+     {
+      "name": "혁신바이오",
+      "amount_krw": 60000000000,
+      "manager_count": 3,
+      "per_fund_amount_krw": 20000000000
+     },
+     {
+      "name": "공급망·산업안보(희소금속·희토류)",
+      "amount_krw": 40000000000,
+      "manager_count": 2,
+      "per_fund_amount_krw": 20000000000
+     }
+    ],
+    "deadline": "2027-02-10T16:00:00+09:00",
+    "primary_investment": {
+     "text": "분야별 주목적 투자: 미래차, 첨단바이오·바이오소부장, 희소금속·희토류 공급망",
+     "items": [
+      "미래모빌리티: 미래차 분야·미래차 전환계획 기업의 R&D·사업화에 최소결성금액의 60% 이상(배터리 관련 분야 30% 이상) 투자",
+      "혁신바이오: 첨단바이오·바이오소부장 기업의 R&D·사업화에 최소결성금액의 60% 이상 투자",
+      "공급망·산업안보: 희소금속·희토류 공급망 방파제 기업의 R&D·사업화에 최소결성금액의 50% 이상 투자",
+      "공통: 최근 5년 내 산업부 R&D 과제 수행 기업에 최소결성금액의 30% 이상, 우수기술기업에 투자집행금액의 80% 이상 투자"
+     ]
+    },
+    "review_evidence": {
+     "commitment_amount_krw": {
+      "value": 165000000000,
+      "source_id": "1147",
+      "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=1147&SelType=Notice1",
+      "page": 1,
+      "quote_sha256": "77bfd0dc0db6836027d29324c633ebb7e1d1372cde8b41c48c6d990fc967ed8c"
+     },
+     "commitment_label": {
+      "value": "1,650억원 이내",
+      "source_id": "1147",
+      "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=1147&SelType=Notice1",
+      "page": 1,
+      "quote_sha256": "77bfd0dc0db6836027d29324c633ebb7e1d1372cde8b41c48c6d990fc967ed8c"
+     },
+     "commitment_detail": {
+      "value": "이 중 현대차그룹미래차성장펀드 50억원",
+      "source_id": "1147",
+      "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=1147&SelType=Notice1",
+      "page": 1,
+      "quote_sha256": "77bfd0dc0db6836027d29324c633ebb7e1d1372cde8b41c48c6d990fc967ed8c"
+     },
+     "contribution_note": {
+      "value": "미래 모빌리티는 현대차그룹미래차성장펀드와 공동출자. 공동출자자가 빠지면 펀드당 중형 320억원, 소형 140억원",
+      "source_id": "1147",
+      "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=1147&SelType=Notice1",
+      "page": 1,
+      "quote_sha256": "77bfd0dc0db6836027d29324c633ebb7e1d1372cde8b41c48c6d990fc967ed8c"
+     },
+     "manager_count_label": {
+      "value": "8개사",
+      "source_id": "1147",
+      "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=1147&SelType=Notice1",
+      "page": 1,
+      "quote_sha256": "108a58450038053a951b03fcc0516ff23e6e77adf25e85054341666135ff7d89"
+     },
+     "segments": {
+      "value": [
+       {
+        "name": "미래 모빌리티 · 중형",
+        "amount_krw": 35000000000,
+        "manager_count": 1,
+        "per_fund_amount_krw": 35000000000
+       },
+       {
+        "name": "미래 모빌리티 · 소형",
+        "amount_krw": 30000000000,
+        "manager_count": 2,
+        "per_fund_amount_krw": 15000000000
+       },
+       {
+        "name": "혁신바이오",
+        "amount_krw": 60000000000,
+        "manager_count": 3,
+        "per_fund_amount_krw": 20000000000
+       },
+       {
+        "name": "공급망·산업안보(희소금속·희토류)",
+        "amount_krw": 40000000000,
+        "manager_count": 2,
+        "per_fund_amount_krw": 20000000000
+       }
+      ],
+      "source_id": "1147",
+      "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=1147&SelType=Notice1",
+      "page": 1,
+      "quote_sha256": "108a58450038053a951b03fcc0516ff23e6e77adf25e85054341666135ff7d89"
+     },
+     "deadline": {
+      "value": "2027-02-10T16:00:00+09:00",
+      "source_id": "1147",
+      "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=1147&SelType=Notice1",
+      "page": 2,
+      "quote_sha256": "ea46689aa3d165c14636290d350e7cd27dbe73a6fd33e2245364151145ba71b5"
+     },
+     "primary_investment": {
+      "value": {
+       "text": "분야별 주목적 투자: 미래차, 첨단바이오·바이오소부장, 희소금속·희토류 공급망",
+       "items": [
+        "미래모빌리티: 미래차 분야·미래차 전환계획 기업의 R&D·사업화에 최소결성금액의 60% 이상(배터리 관련 분야 30% 이상) 투자",
+        "혁신바이오: 첨단바이오·바이오소부장 기업의 R&D·사업화에 최소결성금액의 60% 이상 투자",
+        "공급망·산업안보: 희소금속·희토류 공급망 방파제 기업의 R&D·사업화에 최소결성금액의 50% 이상 투자",
+        "공통: 최근 5년 내 산업부 R&D 과제 수행 기업에 최소결성금액의 30% 이상, 우수기술기업에 투자집행금액의 80% 이상 투자"
+       ]
+      },
+      "source_id": "1147",
+      "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=1147&SelType=Notice1",
+      "page": 3,
+      "quote_sha256": "f859c50268ec23b4cb49db4918cb7d46132b1811226fdbd6788c992263c6fa4a"
+     },
+     "asset_scope": {
+      "value": "기관전용 사모펀드·벤처·신기술조합",
+      "source_id": "1147",
+      "attachment_url": "https://www.kgrowth.or.kr/down_file.asp?idx=1147&SelType=Notice1",
+      "page": 2,
+      "quote_sha256": "e8435cb986c36b02e7c4b5fb6c68d6d96e86a5aa954b19d33929d4a19e2719e8"
+     }
+    }
+   },
+   "evidence": [
+    {
+     "type": "모집 공고",
+     "date": "2026-12-23",
+     "url": "https://www.kgrowth.or.kr/notice_view.asp?idx=1147&str_type=1&tab=1"
+    }
+   ],
+   "class": "나",
+   "until": "main의 data/kgrowth_program_reviews.json(900b87cd)이 다음 정기 저장에서 넣음(12/31 16:11 실행은 그 전 코드)"
+  },
+  {
+   "program": {
+    "asset_scope": "PE",
+    "basic_publication": true,
+    "checked_at": "2026-12-31T00:18:15+09:00",
+    "commitment_amount_krw": 200000000000,
+    "commitment_label": "총 2,000억원 이내",
+    "deadline": "2021-08-23T17:00:00+09:00",
+    "deadline_precision": "datetime",
+    "events": [
+     {
+      "date": "2021-08-06",
+      "title": "(우정사업본부 공고 제2021-100호) 우체국금융(예금, 보험) 2021년도 국내 PEF 위탁운용사 선정 공고",
+      "type": "모집 공고",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=167"
+     },
+     {
+      "date": "2021-11-11",
+      "title": "우체국금융 2021년 국내 PEF 위탁운용사 최종선정 결과",
+      "type": "선정 결과",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=183"
+     }
+    ],
+    "extraction_evidence": {
+     "deadline": [
+      {
+       "quote": "5.제안서접수마감일:2021.8.23.(월)17:00",
+       "sha256": "6f9c148ef46e0c80f8326da032809525b956a4ddcc8c72dd7d90e7cacaf8ff94",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=167"
+      }
+     ],
+     "manager_count": [
+      {
+       "quote": "1.투자규모:총2,000억원이내(3개사내외)",
+       "sha256": "6f9c148ef46e0c80f8326da032809525b956a4ddcc8c72dd7d90e7cacaf8ff94",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=167"
+      }
+     ],
+     "mother_fund_commitment": [
+      {
+       "quote": "1.투자규모:총2,000억원이내(3개사내외)",
+       "sha256": "6f9c148ef46e0c80f8326da032809525b956a4ddcc8c72dd7d90e7cacaf8ff94",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=167"
+      }
+     ],
+     "selected_gps": [
+      {
+       "quote": "-위탁운용사:이음프라이빗에쿼티,크레센도에쿼티파트너스,프리미어파트너스",
+       "sha256": "5cf111f01a888621105f0e9cd82f994516aeb2a9d01cdcbc6e13e76530234cc3",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=183"
+      }
+     ]
+    },
+    "gp_tracks": {
+     "이음프라이빗에쿼티": "국내 PEF",
+     "크레센도에쿼티파트너스": "국내 PEF",
+     "프리미어파트너스": "국내 PEF"
+    },
+    "id": "koreapost-2021-c849958ac520230e",
+    "institution_id": "koreapost",
+    "institution_name": "우정사업본부",
+    "manager_count_label": "3개사 내외",
+    "manager_list_sources": {
+     "selected_gps": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=183"
+    },
+    "publication_version": 1,
+    "schedule_stages": [
+     {
+      "date": "2021-08-06",
+      "label": "모집 공고",
+      "original_label": "모집 공고",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=167",
+      "stage": "announcement",
+      "status": "confirmed"
+     },
+     {
+      "date": "2021-08-23T17:00:00+09:00",
+      "label": "접수 마감",
+      "original_label": "접수 마감",
+      "precision": "datetime",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=167",
+      "stage": "application",
+      "status": "announced_deadline"
+     },
+     {
+      "date": "2021-11-11",
+      "label": "선정 결과",
+      "original_label": "선정 결과",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=183",
+      "stage": "selection",
+      "status": "confirmed"
+     }
+    ],
+    "selected_gps": [
+     {
+      "asset_scope": "PE",
+      "id": "koreapost-ae3d6e1665d89408",
+      "identity_match": "official_result_body",
+      "name": "이음프라이빗에쿼티",
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=183"
+     },
+     {
+      "asset_scope": "PE",
+      "id": "koreapost-8300bdae4be6210c",
+      "identity_match": "official_result_body",
+      "name": "크레센도에쿼티파트너스",
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=183"
+     },
+     {
+      "asset_scope": "PE",
+      "id": "koreapost-8da254c7ae85b561",
+      "identity_match": "official_result_body",
+      "name": "프리미어파트너스",
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=183"
+     }
+    ],
+    "source_program_key": "verified:koreapost-2021-pef",
+    "status": "선정 완료",
+    "title": "우체국금융(예금, 보험) 2021년도 국내 PEF 위탁운용사 선정 공고"
+   },
+   "evidence": [
+    {
+     "type": "모집 공고",
+     "date": "2021-08-06",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=167"
+    },
+    {
+     "type": "선정 결과",
+     "date": "2021-11-11",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=183"
+    }
+   ],
+   "class": "나",
+   "until": "고정된 원문 묶음으로 이력 가져오기(build_pinned_import)를 하면 저장본에 남는다. 운영 DB 쓰기라 지금은 하지 않고 이 파일로 둔다(12/31 결정)."
+  },
+  {
+   "program": {
+    "asset_scope": "PE",
+    "basic_publication": true,
+    "checked_at": "2026-12-31T00:18:35+09:00",
+    "commitment_amount_krw": 200000000000,
+    "commitment_label": "총 2,000억원 이내",
+    "deadline": "2022-05-11T17:00:00+09:00",
+    "deadline_precision": "datetime",
+    "events": [
+     {
+      "date": "2022-04-27",
+      "title": "2022년 우체국보험 국내 공동투자 펀드 위탁운용사 선정 공고(우정사업본부 공고 제2022-105호)",
+      "type": "모집 공고",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=198"
+     },
+     {
+      "date": "2022-05-25",
+      "title": "우체국보험 국내 공동투자펀드 위탁운용사 선정 정량평가 결과",
+      "type": "서류심사 결과",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=205"
+     },
+     {
+      "date": "2022-06-10",
+      "title": "국내 공동투자 펀드 위탁운용사 우선협상대상자 선정 경과 알림",
+      "type": "우선협상대상자",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=208"
+     }
+    ],
+    "extraction_evidence": {
+     "deadline": [
+      {
+       "quote": "5.제안서접수마감일:2022.5.11.(수)17:00",
+       "sha256": "f2fd6462f54dd409e8400c4b32817472a868d8d3b6b156b6bb42ffae09494506",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=198"
+      }
+     ],
+     "manager_count": [
+      {
+       "quote": "1.투자규모:총2,000억원이내(1개사선정)",
+       "sha256": "f2fd6462f54dd409e8400c4b32817472a868d8d3b6b156b6bb42ffae09494506",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=198"
+      }
+     ],
+     "mother_fund_commitment": [
+      {
+       "quote": "1.투자규모:총2,000억원이내(1개사선정)",
+       "sha256": "f2fd6462f54dd409e8400c4b32817472a868d8d3b6b156b6bb42ffae09494506",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=198"
+      }
+     ],
+     "selected_gps": [
+      {
+       "quote": "-우선협상대상자:대신프라이빗에쿼티",
+       "sha256": "74bb0560b7150aefd0831bcecb2d4cf500626fb40cd2ba84c958ebee09280f9b",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=208"
+      }
+     ]
+    },
+    "gp_tracks": {
+     "대신프라이빗에쿼티": "국내 PEF"
+    },
+    "id": "koreapost-2022-1b3f3369a12c9f35",
+    "institution_id": "koreapost",
+    "institution_name": "우정사업본부",
+    "manager_count_label": "1개사",
+    "manager_list_sources": {
+     "preferred_gps": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=208"
+    },
+    "preferred_gps": [
+     "대신프라이빗에쿼티"
+    ],
+    "publication_version": 1,
+    "schedule_stages": [
+     {
+      "date": "2022-04-27",
+      "label": "모집 공고",
+      "original_label": "모집 공고",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=198",
+      "stage": "announcement",
+      "status": "confirmed"
+     },
+     {
+      "date": "2022-05-11T17:00:00+09:00",
+      "label": "접수 마감",
+      "original_label": "접수 마감",
+      "precision": "datetime",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=198",
+      "stage": "application",
+      "status": "announced_deadline"
+     },
+     {
+      "date": "2022-05-25",
+      "detail": "2차 정성평가 대상 개별 통지(명단 비공개)",
+      "label": "1차 심사 결과",
+      "original_label": "서류심사 결과",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=205",
+      "stage": "screening",
+      "status": "confirmed"
+     },
+     {
+      "date": "2022-06-10",
+      "label": "우선협상대상자",
+      "original_label": "우선협상대상자",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=208",
+      "stage": "selection",
+      "status": "confirmed"
+     }
+    ],
+    "selected_gps": [],
+    "source_program_key": "verified:koreapost-2022-ins-coinvest",
+    "status": "우선협상대상자",
+    "title": "2022년 우체국보험 국내 공동투자 펀드 위탁운용사 선정 공고"
+   },
+   "evidence": [
+    {
+     "type": "모집 공고",
+     "date": "2022-04-27",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=198"
+    },
+    {
+     "type": "서류심사 결과",
+     "date": "2022-05-25",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=205"
+    },
+    {
+     "type": "우선협상대상자",
+     "date": "2022-06-10",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=208"
+    }
+   ],
+   "class": "나",
+   "until": "고정된 원문 묶음으로 이력 가져오기(build_pinned_import)를 하면 저장본에 남는다. 운영 DB 쓰기라 지금은 하지 않고 이 파일로 둔다(12/31 결정)."
+  },
+  {
+   "program": {
+    "asset_scope": "PE",
+    "basic_publication": true,
+    "checked_at": "2026-12-31T00:19:16+09:00",
+    "commitment_amount_krw": 400000000000,
+    "commitment_label": "총 4,000억원 이내",
+    "deadline": "2023-09-20T15:00:00+09:00",
+    "deadline_precision": "datetime",
+    "events": [
+     {
+      "date": "2023-09-06",
+      "title": "2023년 우체국금융 국내 PEF 위탁운용사 선정 공고",
+      "type": "모집 공고",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=250"
+     },
+     {
+      "date": "2023-10-10",
+      "title": "우체국금융 국내 PEF 위탁운용사 선정 1차 정량평가 결과 안내",
+      "type": "서류심사 결과",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=253"
+     },
+     {
+      "date": "2023-10-27",
+      "title": "우체국금융 국내 PEF 위탁운용사 선정 우선협상대상자 선정 결과 안내",
+      "type": "우선협상대상자",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=254"
+     }
+    ],
+    "extraction_evidence": {
+     "deadline": [
+      {
+       "quote": "6.제안서접수마감일:2023.9.20.(수)15:00",
+       "sha256": "32f46263b62824267104f477c7ccf18996a80e90cad3ed8a578acb15fbea9211",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=250"
+      }
+     ],
+     "manager_count": [
+      {
+       "quote": "2.선정운용사수:2~3개",
+       "sha256": "32f46263b62824267104f477c7ccf18996a80e90cad3ed8a578acb15fbea9211",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=250"
+      }
+     ],
+     "mother_fund_commitment": [
+      {
+       "quote": "1.투자규모:총4,000억원이내(보험,예금각2,000억원)",
+       "sha256": "32f46263b62824267104f477c7ccf18996a80e90cad3ed8a578acb15fbea9211",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=250"
+      }
+     ],
+     "selected_gps": [
+      {
+       "quote": "-우선협상대상자:맥쿼리자산운용,IMMPE,한앤컴퍼니등3개사(가나다순)",
+       "sha256": "a7ca5c379b5d074b329c859d7bfebad6760db35464146c7f22178b65b8da418b",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=254"
+      }
+     ]
+    },
+    "gp_tracks": {
+     "IMM PE": "국내 블라인드 PEF",
+     "맥쿼리자산운용": "국내 블라인드 PEF",
+     "한앤컴퍼니": "국내 블라인드 PEF"
+    },
+    "id": "koreapost-2023-7b7246810cb162c0",
+    "institution_id": "koreapost",
+    "institution_name": "우정사업본부",
+    "manager_count_label": "2~3개",
+    "manager_list_sources": {
+     "preferred_gps": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=254"
+    },
+    "preferred_gps": [
+     "맥쿼리자산운용",
+     "IMM PE",
+     "한앤컴퍼니"
+    ],
+    "publication_version": 1,
+    "schedule_stages": [
+     {
+      "date": "2023-09-06",
+      "label": "모집 공고",
+      "original_label": "모집 공고",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=250",
+      "stage": "announcement",
+      "status": "confirmed"
+     },
+     {
+      "date": "2023-09-20T15:00:00+09:00",
+      "label": "접수 마감",
+      "original_label": "접수 마감",
+      "precision": "datetime",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=250",
+      "stage": "application",
+      "status": "announced_deadline"
+     },
+     {
+      "date": "2023-10-10",
+      "detail": "2차 정성평가 대상 개별 통지(명단 비공개)",
+      "label": "1차 심사 결과",
+      "original_label": "서류심사 결과",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=253",
+      "stage": "screening",
+      "status": "confirmed"
+     },
+     {
+      "date": "2023-10-27",
+      "label": "우선협상대상자",
+      "original_label": "우선협상대상자",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=254",
+      "stage": "selection",
+      "status": "confirmed"
+     }
+    ],
+    "selected_gps": [],
+    "source_program_key": "verified:koreapost-2023-pef",
+    "status": "우선협상대상자",
+    "title": "2023년 우체국금융 국내 PEF 위탁운용사 선정 공고"
+   },
+   "evidence": [
+    {
+     "type": "모집 공고",
+     "date": "2023-09-06",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=250"
+    },
+    {
+     "type": "서류심사 결과",
+     "date": "2023-10-10",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=253"
+    },
+    {
+     "type": "우선협상대상자",
+     "date": "2023-10-27",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=254"
+    }
+   ],
+   "class": "나",
+   "until": "고정된 원문 묶음으로 이력 가져오기(build_pinned_import)를 하면 저장본에 남는다. 운영 DB 쓰기라 지금은 하지 않고 이 파일로 둔다(12/31 결정)."
+  },
+  {
+   "program": {
+    "asset_scope": "크레딧",
+    "basic_publication": true,
+    "checked_at": "2026-12-31T00:18:55+09:00",
+    "commitment_amount_krw": 100000000000,
+    "commitment_label": "총 1,000억원 내외",
+    "deadline": "2023-05-04T17:00:00+09:00",
+    "deadline_precision": "datetime",
+    "events": [
+     {
+      "date": "2023-04-21",
+      "title": "2023년도 우체국보험 국내 메자닌 전략 위탁운용사 선정 공고(우정사업본부 공고 제2023-38호)",
+      "type": "모집 공고",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=223"
+     },
+     {
+      "date": "2023-05-22",
+      "title": "우체국보험 국내사모 메자닌 전략 위탁운용사 선정 정량평가 결과",
+      "type": "서류심사 결과",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=225"
+     },
+     {
+      "date": "2023-06-02",
+      "title": "우체국보험 국내사모 메자닌 전략 위탁운용사 우선협상대상자 선정 결과 알림",
+      "type": "우선협상대상자",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=228"
+     }
+    ],
+    "extraction_evidence": {
+     "deadline": [
+      {
+       "quote": "6.제안서접수마감일:2023.5.4.(목)17:00",
+       "sha256": "0d32c64e3457e78e74104d3b71030f3fb114e8a11cfcfbe882feab9f1ecdaaa6",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=223"
+      }
+     ],
+     "manager_count": [
+      {
+       "quote": "2.선정운용사수:2개내외",
+       "sha256": "0d32c64e3457e78e74104d3b71030f3fb114e8a11cfcfbe882feab9f1ecdaaa6",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=223"
+      }
+     ],
+     "mother_fund_commitment": [
+      {
+       "quote": "1.투자규모:총1,000억원내외",
+       "sha256": "0d32c64e3457e78e74104d3b71030f3fb114e8a11cfcfbe882feab9f1ecdaaa6",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=223"
+      }
+     ],
+     "selected_gps": [
+      {
+       "quote": "-우선협상대상자:도미누스인베스트먼트,글랜우드크레딧2개사",
+       "sha256": "197dd711e64e5f0c712ac3d87b988ca94d2c0bb95024f62250d18a2d803ddb4b",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=228"
+      }
+     ]
+    },
+    "gp_tracks": {
+     "글랜우드크레딧": "국내사모 메자닌 전략",
+     "도미누스인베스트먼트": "국내사모 메자닌 전략"
+    },
+    "id": "koreapost-2023-a08096beac09460f",
+    "institution_id": "koreapost",
+    "institution_name": "우정사업본부",
+    "manager_count_label": "2개 내외",
+    "manager_list_sources": {
+     "preferred_gps": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=228"
+    },
+    "preferred_gps": [
+     "도미누스인베스트먼트",
+     "글랜우드크레딧"
+    ],
+    "publication_version": 1,
+    "schedule_stages": [
+     {
+      "date": "2023-04-21",
+      "label": "모집 공고",
+      "original_label": "모집 공고",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=223",
+      "stage": "announcement",
+      "status": "confirmed"
+     },
+     {
+      "date": "2023-05-04T17:00:00+09:00",
+      "label": "접수 마감",
+      "original_label": "접수 마감",
+      "precision": "datetime",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=223",
+      "stage": "application",
+      "status": "announced_deadline"
+     },
+     {
+      "date": "2023-05-22",
+      "detail": "2차 정성평가 대상 개별 통지(명단 비공개)",
+      "label": "1차 심사 결과",
+      "original_label": "서류심사 결과",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=225",
+      "stage": "screening",
+      "status": "confirmed"
+     },
+     {
+      "date": "2023-06-02",
+      "label": "우선협상대상자",
+      "original_label": "우선협상대상자",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=228",
+      "stage": "selection",
+      "status": "confirmed"
+     }
+    ],
+    "selected_gps": [],
+    "source_program_key": "verified:koreapost-2023-ins-mezz",
+    "status": "우선협상대상자",
+    "title": "2023년도 우체국보험 국내 메자닌 전략 위탁운용사 선정 공고"
+   },
+   "evidence": [
+    {
+     "type": "모집 공고",
+     "date": "2023-04-21",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=223"
+    },
+    {
+     "type": "서류심사 결과",
+     "date": "2023-05-22",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=225"
+    },
+    {
+     "type": "우선협상대상자",
+     "date": "2023-06-02",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=228"
+    }
+   ],
+   "class": "나",
+   "until": "고정된 원문 묶음으로 이력 가져오기(build_pinned_import)를 하면 저장본에 남는다. 운영 DB 쓰기라 지금은 하지 않고 이 파일로 둔다(12/31 결정)."
+  },
+  {
+   "program": {
+    "asset_scope": "크레딧",
+    "basic_publication": true,
+    "checked_at": "2026-12-31T00:19:47+09:00",
+    "commitment_amount_krw": 200000000000,
+    "commitment_label": "총 2,000억원 이내",
+    "deadline": "2024-10-25T15:00:00+09:00",
+    "deadline_precision": "datetime",
+    "events": [
+     {
+      "date": "2024-10-14",
+      "title": "2024년 우체국보험 국내 선순위 인수금융 공동투자 전략 위탁운용사 선정 공고",
+      "type": "모집 공고",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=316"
+     },
+     {
+      "date": "2024-11-21",
+      "title": "우체국보험 국내 선순위 인수금융 공동투자 전략 위탁운용사 선정 공고",
+      "type": "서류심사 결과",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=322"
+     },
+     {
+      "date": "2024-11-27",
+      "title": "우체국보험 국내 선순위 인수금융 공동투자 전략 위탁운용사 선정 우선협상대상자 선정 결과 안내",
+      "type": "우선협상대상자",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=323"
+     }
+    ],
+    "extraction_evidence": {
+     "deadline": [
+      {
+       "quote": "6.제안서접수마감일:2024.10.25.(금)15:00",
+       "sha256": "b21028c94bc04babfd5cd945b792b1cb5935af38820dac09a210144116789fed",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=316"
+      }
+     ],
+     "manager_count": [
+      {
+       "quote": "2.선정운용사수:2개",
+       "sha256": "b21028c94bc04babfd5cd945b792b1cb5935af38820dac09a210144116789fed",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=316"
+      }
+     ],
+     "mother_fund_commitment": [
+      {
+       "quote": "1.투자규모:총2,000억원이내",
+       "sha256": "b21028c94bc04babfd5cd945b792b1cb5935af38820dac09a210144116789fed",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=316"
+      }
+     ],
+     "selected_gps": [
+      {
+       "quote": "-우선협상대상자:신한자산운용,흥국자산운용2개사(가나다순)",
+       "sha256": "17ef425a62c1751f565af8cb9e76cd02e1c9920ca6564b63553882d3bd6226e4",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=323"
+      }
+     ]
+    },
+    "gp_tracks": {
+     "신한자산운용": "선순위 인수금융 공동투자 전략",
+     "흥국자산운용": "선순위 인수금융 공동투자 전략"
+    },
+    "id": "koreapost-2024-908aac343ff1a44e",
+    "institution_id": "koreapost",
+    "institution_name": "우정사업본부",
+    "manager_count_label": "2개",
+    "manager_list_sources": {
+     "preferred_gps": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=323"
+    },
+    "preferred_gps": [
+     "신한자산운용",
+     "흥국자산운용"
+    ],
+    "publication_version": 1,
+    "schedule_stages": [
+     {
+      "date": "2024-10-14",
+      "label": "모집 공고",
+      "original_label": "모집 공고",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=316",
+      "stage": "announcement",
+      "status": "confirmed"
+     },
+     {
+      "date": "2024-10-25T15:00:00+09:00",
+      "label": "접수 마감",
+      "original_label": "접수 마감",
+      "precision": "datetime",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=316",
+      "stage": "application",
+      "status": "announced_deadline"
+     },
+     {
+      "date": "2024-11-21",
+      "detail": "2차 정성평가 대상 개별 통지(명단 비공개)",
+      "label": "1차 심사 결과",
+      "original_label": "서류심사 결과",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=322",
+      "stage": "screening",
+      "status": "confirmed"
+     },
+     {
+      "date": "2024-11-27",
+      "label": "우선협상대상자",
+      "original_label": "우선협상대상자",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=323",
+      "stage": "selection",
+      "status": "confirmed"
+     }
+    ],
+    "selected_gps": [],
+    "source_program_key": "verified:koreapost-2024-ins-senior-af",
+    "status": "우선협상대상자",
+    "title": "2024년 우체국보험 국내 선순위 인수금융 공동투자 전략 위탁운용사 선정 공고"
+   },
+   "evidence": [
+    {
+     "type": "모집 공고",
+     "date": "2024-10-14",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=316"
+    },
+    {
+     "type": "서류심사 결과",
+     "date": "2024-11-21",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=322"
+    },
+    {
+     "type": "우선협상대상자",
+     "date": "2024-11-27",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=323"
+    }
+   ],
+   "class": "나",
+   "until": "고정된 원문 묶음으로 이력 가져오기(build_pinned_import)를 하면 저장본에 남는다. 운영 DB 쓰기라 지금은 하지 않고 이 파일로 둔다(12/31 결정)."
+  },
+  {
+   "program": {
+    "asset_scope": "PE",
+    "basic_publication": true,
+    "checked_at": "2026-12-31T00:19:36+09:00",
+    "commitment_amount_krw": 100000000000,
+    "commitment_label": "총 1,000억원 이내",
+    "deadline": "2024-09-06T15:00:00+09:00",
+    "deadline_precision": "datetime",
+    "events": [
+     {
+      "date": "2024-08-26",
+      "title": "2024년 우체국보험 국내 PEF 위탁운용사 선정 공고",
+      "type": "모집 공고",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=310"
+     },
+     {
+      "date": "2024-09-27",
+      "title": "우체국보험 국내 PEF 위탁운용사 선정 1차 정량평가 결과 안내",
+      "type": "서류심사 결과",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=311"
+     },
+     {
+      "date": "2024-10-29",
+      "title": "우체국보험 국내 PEF 위탁운용사 선정 우선협상대상자 선정 결과 안내",
+      "type": "우선협상대상자",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=317"
+     }
+    ],
+    "extraction_evidence": {
+     "deadline": [
+      {
+       "quote": "6.제안서접수마감일:2024.9.6.(금)15:00",
+       "sha256": "b98a961b0276b96e9c760ac59a9af74c127f9d8713893499e4ed002a837c7a05",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=310"
+      }
+     ],
+     "manager_count": [
+      {
+       "quote": "2.선정운용사수:2~3개",
+       "sha256": "b98a961b0276b96e9c760ac59a9af74c127f9d8713893499e4ed002a837c7a05",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=310"
+      }
+     ],
+     "mother_fund_commitment": [
+      {
+       "quote": "1.투자규모:총1,000억원이내",
+       "sha256": "b98a961b0276b96e9c760ac59a9af74c127f9d8713893499e4ed002a837c7a05",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=310"
+      }
+     ],
+     "selected_gps": [
+      {
+       "quote": "-우선협상대상자:VIG파트너스,JKL파트너스,프리미어파트너스3개사(가나다순)",
+       "sha256": "5599c2e7b2a8c22e50a6175c3010b12afc3d8a034935549ba6808bc29cca1dc4",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=317"
+      }
+     ]
+    },
+    "gp_tracks": {
+     "JKL파트너스": "국내 PEF",
+     "VIG파트너스": "국내 PEF",
+     "프리미어파트너스": "국내 PEF"
+    },
+    "id": "koreapost-2024-ae65bc06abe0fae3",
+    "institution_id": "koreapost",
+    "institution_name": "우정사업본부",
+    "manager_count_label": "2~3개",
+    "manager_list_sources": {
+     "preferred_gps": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=317"
+    },
+    "preferred_gps": [
+     "VIG파트너스",
+     "JKL파트너스",
+     "프리미어파트너스"
+    ],
+    "publication_version": 1,
+    "schedule_stages": [
+     {
+      "date": "2024-08-26",
+      "label": "모집 공고",
+      "original_label": "모집 공고",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=310",
+      "stage": "announcement",
+      "status": "confirmed"
+     },
+     {
+      "date": "2024-09-06T15:00:00+09:00",
+      "label": "접수 마감",
+      "original_label": "접수 마감",
+      "precision": "datetime",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=310",
+      "stage": "application",
+      "status": "announced_deadline"
+     },
+     {
+      "date": "2024-09-27",
+      "detail": "2차 정성평가 대상 개별 통지(명단 비공개)",
+      "label": "1차 심사 결과",
+      "original_label": "서류심사 결과",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=311",
+      "stage": "screening",
+      "status": "confirmed"
+     },
+     {
+      "date": "2024-10-29",
+      "label": "우선협상대상자",
+      "original_label": "우선협상대상자",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=317",
+      "stage": "selection",
+      "status": "confirmed"
+     }
+    ],
+    "selected_gps": [],
+    "source_program_key": "verified:koreapost-2024-ins-pef",
+    "status": "우선협상대상자",
+    "title": "2024년 우체국보험 국내 PEF 위탁운용사 선정 공고"
+   },
+   "evidence": [
+    {
+     "type": "모집 공고",
+     "date": "2024-08-26",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=310"
+    },
+    {
+     "type": "서류심사 결과",
+     "date": "2024-09-27",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=311"
+    },
+    {
+     "type": "우선협상대상자",
+     "date": "2024-10-29",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=317"
+    }
+   ],
+   "class": "나",
+   "until": "고정된 원문 묶음으로 이력 가져오기(build_pinned_import)를 하면 저장본에 남는다. 운영 DB 쓰기라 지금은 하지 않고 이 파일로 둔다(12/31 결정)."
+  },
+  {
+   "program": {
+    "asset_scope": "크레딧",
+    "basic_publication": true,
+    "checked_at": "2026-12-31T00:20:17+09:00",
+    "commitment_amount_krw": 300000000000,
+    "commitment_label": "총 3,000억원 이내",
+    "deadline": "2025-10-29T15:00:00+09:00",
+    "deadline_precision": "datetime",
+    "events": [
+     {
+      "date": "2025-10-17",
+      "title": "[우정사업본부 공고 2025-102호] 2025년 우체국금융 국내 선순위 인수금융 위탁운용사 선정 공고",
+      "type": "모집 공고",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=392"
+     },
+     {
+      "date": "2025-11-10",
+      "title": "2025년 우체국금융 국내 선순위 인수금융 위탁운용사 선정 정량평가 결과 안내",
+      "type": "서류심사 결과",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=395"
+     },
+     {
+      "date": "2025-12-01",
+      "title": "2025년 우체국금융 국내 선순위 인수금융 위탁운용사 선정 우선협상대상자 안내",
+      "type": "우선협상대상자",
+      "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=398"
+     }
+    ],
+    "extraction_evidence": {
+     "deadline": [
+      {
+       "quote": "4.제안서접수마감일:2025.10.29.(수)15시",
+       "sha256": "ecef52b2525ff419341f471824ab601afad4c55d3566d59a9fcf8ba0cf118433",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=392"
+      }
+     ],
+     "manager_count": [
+      {
+       "quote": "2.선정운용사수:2개운용사",
+       "sha256": "ecef52b2525ff419341f471824ab601afad4c55d3566d59a9fcf8ba0cf118433",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=392"
+      }
+     ],
+     "mother_fund_commitment": [
+      {
+       "quote": "1.투자규모:총3,000억원이내(우체국예금·보험)",
+       "sha256": "ecef52b2525ff419341f471824ab601afad4c55d3566d59a9fcf8ba0cf118433",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=392"
+      }
+     ],
+     "selected_gps": [
+      {
+       "quote": "-하나대체투자자산운용,흥국자산운용(가나다순)",
+       "sha256": "27e0aa6adc0e2142c82a6b7e7801e9bfda35744bce05bd8270f6eaa93ddeea87",
+       "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=398"
+      }
+     ]
+    },
+    "gp_tracks": {
+     "하나대체투자자산운용": "국내 선순위 인수금융",
+     "흥국자산운용": "국내 선순위 인수금융"
+    },
+    "id": "koreapost-2025-c6ab4f3dd2c5572f",
+    "institution_id": "koreapost",
+    "institution_name": "우정사업본부",
+    "manager_count_label": "2개 운용사",
+    "manager_list_sources": {
+     "preferred_gps": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=398"
+    },
+    "preferred_gps": [
+     "하나대체투자자산운용",
+     "흥국자산운용"
+    ],
+    "publication_version": 1,
+    "schedule_stages": [
+     {
+      "date": "2025-10-17",
+      "label": "모집 공고",
+      "original_label": "모집 공고",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=392",
+      "stage": "announcement",
+      "status": "confirmed"
+     },
+     {
+      "date": "2025-10-29T15:00:00+09:00",
+      "label": "접수 마감",
+      "original_label": "접수 마감",
+      "precision": "datetime",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=392",
+      "stage": "application",
+      "status": "announced_deadline"
+     },
+     {
+      "date": "2025-11-10",
+      "detail": "2차 정성평가 대상 개별 통지(명단 비공개)",
+      "label": "1차 심사 결과",
+      "original_label": "서류심사 결과",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=395",
+      "stage": "screening",
+      "status": "confirmed"
+     },
+     {
+      "date": "2025-12-01",
+      "label": "우선협상대상자",
+      "original_label": "우선협상대상자",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=398",
+      "stage": "selection",
+      "status": "confirmed"
+     }
+    ],
+    "selected_gps": [],
+    "source_program_key": "verified:koreapost-2025-senior-af",
+    "status": "우선협상대상자",
+    "title": "2025년 우체국금융 국내 선순위 인수금융 위탁운용사 선정 공고"
+   },
+   "evidence": [
+    {
+     "type": "모집 공고",
+     "date": "2025-10-17",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=392"
+    },
+    {
+     "type": "서류심사 결과",
+     "date": "2025-11-10",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=395"
+    },
+    {
+     "type": "우선협상대상자",
+     "date": "2025-12-01",
+     "url": "https://www.kpasset.go.kr/board.es?mid=a10510000000&bid=0042&act=view&list_no=398"
+    }
+   ],
+   "class": "나",
+   "until": "고정된 원문 묶음으로 이력 가져오기(build_pinned_import)를 하면 저장본에 남는다. 운영 DB 쓰기라 지금은 하지 않고 이 파일로 둔다(12/31 결정)."
+  },
+  {
+   "program": {
+    "asset_scope": "PE",
+    "basic_publication": true,
+    "checked_at": "2026-12-31T00:17:48+09:00",
+    "deadline": "2024-06-14T17:00:00+09:00",
+    "deadline_precision": "datetime",
+    "events": [
+     {
+      "date": "2024-05-29",
+      "title": "[마감] 총회연금재단 2024 위탁운용사 선정공고",
+      "type": "모집 공고",
+      "url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7839"
+     },
+     {
+      "date": "2024-07-23",
+      "title": "총회연금재단 2024 위탁운용사 선정결과 공지",
+      "type": "선정 결과",
+      "url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7857"
+     }
+    ],
+    "extraction_evidence": {
+     "deadline": [
+      {
+       "quote": "5.접수마감:2024.06.14(금)17:00까지",
+       "sha256": "808b58d4732bb2f76a807172d917a4f6893eb02bab4301d3d988e3360ca86b8b",
+       "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7839"
+      }
+     ],
+     "selected_gps": [
+      {
+       "quote": "1)PEF3개사",
+       "sha256": "37177eebb64e16e8fc4de6100c8ecaa7b93c57f698a3877760730873d4b0d3c5",
+       "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7857"
+      }
+     ]
+    },
+    "gp_tracks": {
+     "IMM인베스트먼트": "PEF",
+     "IMM프라이빗에쿼티": "PEF",
+     "도미누스인베스트먼트": "PEF"
+    },
+    "id": "pck_pension-2024-32181619a42b0536",
+    "institution_id": "pck_pension",
+    "institution_name": "총회연금재단",
+    "manager_list_sources": {
+     "selected_gps": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7857"
+    },
+    "publication_version": 1,
+    "schedule_stages": [
+     {
+      "date": "2024-05-29",
+      "label": "모집 공고",
+      "original_label": "모집 공고",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7839",
+      "stage": "announcement",
+      "status": "confirmed"
+     },
+     {
+      "date": "2024-06-14T17:00:00+09:00",
+      "label": "접수 마감",
+      "original_label": "접수 마감",
+      "precision": "datetime",
+      "show_source": true,
+      "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7839",
+      "stage": "application",
+      "status": "announced_deadline"
+     },
+     {
+      "date": "2024-07-23",
+      "label": "선정 결과",
+      "original_label": "선정 결과",
+      "precision": "date",
+      "show_source": true,
+      "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7857",
+      "stage": "selection",
+      "status": "confirmed"
+     }
+    ],
+    "selected_gps": [
+     {
+      "asset_scope": "PE",
+      "id": "pck_pension-36a92d8e3879b2ac",
+      "identity_match": "official_result_body",
+      "name": "IMM프라이빗에쿼티",
+      "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7857"
+     },
+     {
+      "asset_scope": "PE",
+      "id": "pck_pension-1dc5b5fbb631eaa7",
+      "identity_match": "official_result_body",
+      "name": "도미누스인베스트먼트",
+      "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7857"
+     },
+     {
+      "asset_scope": "PE",
+      "id": "pck_pension-66a9ece314352ef2",
+      "identity_match": "official_result_body",
+      "name": "IMM인베스트먼트",
+      "source_url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7857"
+     }
+    ],
+    "source_program_key": "verified:pck_pension-2024-pef",
+    "status": "선정 완료",
+    "title": "총회연금재단 2024 위탁운용사 선정공고"
+   },
+   "evidence": [
+    {
+     "type": "모집 공고",
+     "date": "2024-05-29",
+     "url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7839"
+    },
+    {
+     "type": "선정 결과",
+     "date": "2024-07-23",
+     "url": "https://www.pension.or.kr/modu/s_board/read.asp?board_seq=1&board_sub_seq=1&seq=7857"
+    }
+   ],
+   "class": "나",
+   "until": "고정된 원문 묶음으로 이력 가져오기(build_pinned_import)를 하면 저장본에 남는다. 운영 DB 쓰기라 지금은 하지 않고 이 파일로 둔다(12/31 결정)."
+  }
+ ],
+ "screen_hide": [
+  {
+   "program_id": "kdb-2020-3e5529c3639f2cac",
+   "field": "funding_plan",
+   "key": "lead_institution_own_planned_krw",
+   "expected": 20000000000,
+   "note": "12/29 저장 코드가 더한 산업은행 몫. 원문 대조 전이라 화면에 그리지 않는다(저장본 값은 지우지 않음). 연휴 뒤 결정. 12/31",
+   "class": "결정 대기",
+   "until": "산업은행 몫을 원문과 대조한 뒤(12/31 결정)"
+  },
+  {
+   "program_id": "kdb-2021-0e09e216e5b59266",
+   "field": "funding_plan",
+   "key": "lead_institution_own_planned_krw",
+   "expected": 30000000000,
+   "note": "12/29 저장 코드가 더한 산업은행 몫. 원문 대조 전이라 화면에 그리지 않는다(저장본 값은 지우지 않음). 연휴 뒤 결정. 12/31",
+   "class": "결정 대기",
+   "until": "산업은행 몫을 원문과 대조한 뒤(12/31 결정)"
+  },
+  {
+   "program_id": "kdb-2023-09a6dbae0ccb3508",
+   "field": "funding_plan",
+   "key": "lead_institution_own_planned_krw",
+   "expected": 10000000000,
+   "note": "12/29 저장 코드가 더한 산업은행 몫. 원문 대조 전이라 화면에 그리지 않는다(저장본 값은 지우지 않음). 연휴 뒤 결정. 12/31",
+   "class": "결정 대기",
+   "until": "산업은행 몫을 원문과 대조한 뒤(12/31 결정)"
+  },
+  {
+   "program_id": "kdb-2023-35e4db50998db4e3",
+   "field": "funding_plan",
+   "key": "lead_institution_own_planned_krw",
+   "expected": 159000000000,
+   "note": "12/29 저장 코드가 더한 산업은행 몫. 원문 대조 전이라 화면에 그리지 않는다(저장본 값은 지우지 않음). 연휴 뒤 결정. 12/31",
+   "class": "결정 대기",
+   "until": "산업은행 몫을 원문과 대조한 뒤(12/31 결정)"
+  },
+  {
+   "program_id": "kdb-2023-67dd26fec722f376",
+   "field": "funding_plan",
+   "key": "lead_institution_own_planned_krw",
+   "expected": 290000000000,
+   "note": "12/29 저장 코드가 더한 산업은행 몫. 원문 대조 전이라 화면에 그리지 않는다(저장본 값은 지우지 않음). 연휴 뒤 결정. 12/31",
+   "class": "결정 대기",
+   "until": "산업은행 몫을 원문과 대조한 뒤(12/31 결정)"
+  }
+ ],
+ "reported_new_allowed": [
+  "kbiz-2026-72a332d5e0ff991d"
+ ],
+ "_reported_note": "kbiz-2026-72a3의 보도 결과는 공개본 data/lp_reported_results.json에 있고 12/29 저장본에는 없다(저장 코드가 옛 파일을 읽음)."
+}

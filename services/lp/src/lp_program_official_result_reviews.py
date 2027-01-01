@@ -16,6 +16,11 @@ import json
 import re
 from pathlib import Path
 
+try:
+    from . import lp_review_guard as guard
+except ImportError:
+    import lp_review_guard as guard
+
 ENTRIES = Path(__file__).resolve().parents[3] / 'data' / 'lp_program_official_result_reviews.json'
 FIELDS = {'program_id', 'institution_id', 'original_url', 'result_url', 'notice_number', 'announced_date',
           'evidence', 'managers', 'reviewed_at', 'reviewed_by'}
@@ -60,20 +65,27 @@ def load(path=ENTRIES):
     return entries
 
 
-def apply(programs, entries):
-    """Attach the reviewed official roster in place; return the ids that changed."""
+def apply(programs, entries, holds=None):
+    """Attach the reviewed official roster in place; return the ids that changed.
+
+    With a `holds` list (publication), a review that no longer fits its program is left off that
+    program and listed; the others still publish (lp_review_guard)."""
     changed = []
     for program in programs:
         entry = entries.get(program['id'])
         if not entry or program.get('selected_gps'):
             continue
-        if program['institution_id'] != entry['institution_id']:
-            raise ValueError('Reviewed result institution differs')
+        why = guard.mismatch(program, entry['institution_id'], entry['original_url'])
+        if why:
+            guard.stop_or_hold(holds, program['id'], f'검토한 선정 결과를 붙이지 않음 ({why}, 검토 {entry.get("reviewed_at", "")})',
+                               'Reviewed result institution differs' if why == 'institution differs'
+                               else 'Reviewed result original is not one of its notices')
+            continue
         events = program.get('events') or []
-        if entry['original_url'] not in {e.get('url') for e in events}:
-            raise ValueError('Reviewed result original is not one of its notices')
         if entry['announced_date'] <= max(e['date'] for e in events if e.get('url') == entry['original_url']):
-            raise ValueError('Reviewed result is not later than its notice')
+            guard.stop_or_hold(holds, program['id'], f'검토한 선정 결과가 공고보다 늦지 않아 붙이지 않음 ({entry["announced_date"]})',
+                               'Reviewed result is not later than its notice')
+            continue
         url, day = entry['result_url'], entry['announced_date']
         if url not in {e.get('url') for e in events}:
             program['events'] = events + [{'type': '선정 결과', 'date': day, 'title': '선정 결과', 'url': url}]

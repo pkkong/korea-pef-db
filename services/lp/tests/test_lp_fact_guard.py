@@ -491,7 +491,7 @@ class ReviewedOffering(unittest.TestCase):
     def test_publication_gives_the_guard_the_reviews_it_applied(self):
         source = (Path(__file__).resolve().parents[1] / 'src' / 'publish_lp_programs.py').read_text()
         guard_at = source.index('fact_guard.keep_previous(')
-        self.assertLess(source.index('term_reviews.apply(data[\'programs\'], reviewed_terms)'), guard_at)
+        self.assertLess(source.index('term_reviews.apply(data[\'programs\'], reviewed_terms, holds=review_holds)'), guard_at)
         self.assertIn('reviewed=term_reviews.amount_reviews(reviewed_terms)', source[guard_at:guard_at + 400])
 
 

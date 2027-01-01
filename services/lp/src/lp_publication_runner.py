@@ -83,7 +83,7 @@ def validate_receipt(raw):
     counts = {'programs', 'notices', 'review', 'institution_notices', 'institution_validation_errors',
               'history_notices', 'history_validation_errors',
               'shared_notices', 'shared_originals', 'shared_offering_terms'}
-    keys = counts | {'run_id', 'programs_sha256', 'program_ids', 'program_aliases', 'program_withdrawals', 'programs_by_institution', 'institution_institutions', 'shared_institutions'}
+    keys = counts | {'run_id', 'programs_sha256', 'program_ids', 'program_aliases', 'program_withdrawals', 'programs_by_institution', 'institution_institutions', 'shared_institutions', 'institution_shrinks'}
     if (not isinstance(value, dict) or set(value) != keys or not isinstance(value.get('run_id'), str)
             or not re.fullmatch('[0-9a-f]{24}', value['run_id'])):
         raise ValueError('Unexpected publisher success receipt fields')
@@ -115,7 +115,7 @@ def validate_receipt(raw):
                    or type(v) is not int or not 0 <= v <= value['programs'] for k, v in distribution.items())
             or sum(distribution.values()) != value['programs']):
         raise ValueError('Publisher institution counts differ')
-    for key in ('institution_institutions', 'shared_institutions'):
+    for key in ('institution_institutions', 'shared_institutions', 'institution_shrinks'):
         values = value[key]
         if (not isinstance(values, list) or len(values) > 100
                 or any(not isinstance(v, str) or not re.fullmatch('[a-z][a-z0-9_]{0,79}', v) for v in values)

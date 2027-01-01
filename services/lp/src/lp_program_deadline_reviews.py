@@ -14,6 +14,11 @@ import json
 import re
 from pathlib import Path
 
+try:
+    from . import lp_review_guard as guard
+except ImportError:
+    import lp_review_guard as guard
+
 ENTRIES = Path(__file__).resolve().parents[3] / 'data' / 'lp_program_deadline_reviews.json'
 FIELDS = {'program_id', 'institution_id', 'source_url', 'evidence', 'deadline', 'reviewed_at', 'reviewed_by'}
 DEADLINE = re.compile(r'(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):00\+09:00')
@@ -53,17 +58,31 @@ def load(path=ENTRIES):
     return entries
 
 
-def apply(programs, entries):
-    """Set the reviewed deadline in place; return the ids that changed."""
+def apply(programs, entries, holds=None):
+    """Set the reviewed deadline in place; return the ids that changed.
+
+    With a `holds` list (publication), a review that no longer fits its program, or one overtaken by a
+    newer notice whose deadline differs, is left off that program and listed (lp_review_guard)."""
     changed = []
     for program in programs:
         entry = entries.get(program['id'])
         if not entry:
             continue
-        if program['institution_id'] != entry['institution_id']:
-            raise ValueError('Reviewed deadline institution differs')
-        if entry['source_url'] not in {e.get('url') for e in program.get('events') or []}:
-            raise ValueError('Reviewed deadline original is not one of its notices')
+        why = guard.mismatch(program, entry['institution_id'], entry['source_url'])
+        if why:
+            guard.stop_or_hold(holds, program['id'], f'검토한 마감을 입히지 않음 ({why}, 검토 {entry["reviewed_at"]})',
+                               'Reviewed deadline institution differs' if why == 'institution differs'
+                               else 'Reviewed deadline original is not one of its notices')
+            continue
+        if holds is not None:
+            side, reason = guard.decide(program, entry['source_url'], entry['reviewed_at'], entry['deadline'],
+                                        program.get('deadline'),
+                                        guard.sources(program, guard.DEADLINE_EVIDENCE, 'deadline_source_url'),
+                                        guard.same_deadline, '마감')
+            if reason:
+                holds.append(guard.hold(program['id'], reason))
+            if side == 'read':
+                continue
         program['deadline'] = entry['deadline']
         stages = [s for s in program.get('schedule_stages') or [] if s.get('stage') != 'deadline']
         stages.insert(min(1, len(stages)), {

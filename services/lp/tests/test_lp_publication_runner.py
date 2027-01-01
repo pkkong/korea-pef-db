@@ -20,7 +20,7 @@ def receipt():
             'programs_by_institution': {'sample': 2}, 'notices': 3, 'review': 0,
             'institution_notices': 4, 'institution_validation_errors': 0, 'history_notices': 0, 'history_validation_errors': 0,
             'institution_institutions': ['sample'], 'shared_notices': 2, 'shared_originals': 1,
-            'shared_offering_terms': 1, 'shared_institutions': ['sample']}
+            'shared_offering_terms': 1, 'shared_institutions': ['sample'], 'institution_shrinks': []}
 
 
 class BinaryOutput:

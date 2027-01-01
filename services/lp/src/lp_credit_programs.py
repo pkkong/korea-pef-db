@@ -18,6 +18,11 @@ import json
 from pathlib import Path
 import re
 
+try:
+    from . import lp_review_guard as guard
+except ImportError:
+    import lp_review_guard as guard
+
 ENTRIES = Path(__file__).resolve().parents[3] / 'data' / 'lp_credit_programs.json'
 CREDIT_SCOPE_LABEL = '크레딧'
 
@@ -56,17 +61,22 @@ def load(path=ENTRIES):
     return entries
 
 
-def apply(programs, entries):
-    """Relabel public credit programs in place; return the ids that were labelled."""
+def apply(programs, entries, holds=None):
+    """Relabel public credit programs in place; return the ids that were labelled.
+
+    With a `holds` list (publication), a review that no longer fits its program is left off that
+    program and listed; the others still publish (lp_review_guard)."""
     labelled = []
     for program in programs:
         entry = entries.get(program['id'])
         if not entry:
             continue
-        if program['institution_id'] != entry['institution_id']:
-            raise ValueError('Credit program institution differs')
-        if entry['source_url'] not in {e.get('url') for e in program.get('events') or []}:
-            raise ValueError('Credit program original is not one of its notices')
+        why = guard.mismatch(program, entry['institution_id'], entry['source_url'])
+        if why:
+            guard.stop_or_hold(holds, program['id'], f'검토한 크레딧 표시를 입히지 않음 ({why})',
+                               'Credit program institution differs' if why == 'institution differs'
+                               else 'Credit program original is not one of its notices')
+            continue
         program['asset_scope'] = CREDIT_SCOPE_LABEL
         program['credit_strategy'] = {'text': entry['strategy'], 'source_url': entry['source_url']}
         if not any(program.get(k) for k in AMOUNT_FIELDS):

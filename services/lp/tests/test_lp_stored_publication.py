@@ -24,8 +24,9 @@ class FakeConn:
     """Answers the three read-only statements the check sends, from an in-memory state."""
 
     def __init__(self, run_id='run-new', ids=('a', 'b'), aliases=None, withdrawals=None, pages=None, empty=False,
-                 kept=(), programs=None):
+                 kept=(), programs=None, withdrawal_checks=None):
         self.run_id, self.ids, self.empty, self.kept = run_id, list(ids), empty, list(kept)
+        self.withdrawal_checks = withdrawal_checks
         self.programs = PROGRAMS if programs is None else programs
         self.aliases = {'old-a': 'a'} if aliases is None else aliases
         self.withdrawals = {'gone': {}} if withdrawals is None else withdrawals
@@ -49,7 +50,7 @@ class FakeConn:
             # jsonb hands the programs back with its own key order; the fingerprint must not care.
             programs = json.loads(json.dumps([dict(sorted(p.items(), reverse=True)) for p in self.programs]))
             return Result([(self.run_id, '2026-12-31 00:00:00+00', self.ids, self.aliases, self.withdrawals,
-                            self.kept, programs)])
+                            self.kept, programs, self.withdrawal_checks)])
         if 'unnest' in sql:
             names, markers = params
             return Result([(n,) for n, m in sorted(zip(names, markers)) if m not in self.pages.get(n, '')])

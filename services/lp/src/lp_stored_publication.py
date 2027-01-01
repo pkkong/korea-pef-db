@@ -45,7 +45,8 @@ def content_fingerprint(programs) -> str:
 
 
 def read_state(conn, page_markers=()):
-    """{run_id, updated_at, program_ids, program_aliases, program_withdrawals, missing_pages, kept_previous_facts}.
+    """{run_id, updated_at, program_ids, program_aliases, program_withdrawals, missing_pages, kept_previous_facts,
+    program_withdrawal_checks}.
 
     Use a connection from connect(), whose transactions are read only.
 
@@ -58,11 +59,12 @@ def read_state(conn, page_markers=()):
         f"COALESCE(data->'program_aliases', '{{}}'::jsonb), "
         f"COALESCE(data->'program_withdrawals', '{{}}'::jsonb), "
         f"COALESCE(data->'kept_previous_facts', '[]'::jsonb), "
-        f"COALESCE(data->'programs', '[]'::jsonb) "
+        f"COALESCE(data->'programs', '[]'::jsonb), "
+        f"COALESCE(data->'program_withdrawal_checks', '{{}}'::jsonb) "
         f"FROM {STATE} WHERE id=1").fetchone()
     if row is None:
         raise StoredMismatch('No stored LP publication')
-    run_id, updated_at, ids, aliases, withdrawals, kept, programs = row
+    run_id, updated_at, ids, aliases, withdrawals, kept, programs, withdrawal_checks = row
     names = [name for name, _ in page_markers]
     markers = [marker for _, marker in page_markers]
     missing = []
@@ -76,6 +78,7 @@ def read_state(conn, page_markers=()):
     return {'run_id': run_id, 'updated_at': updated_at, 'program_ids': list(ids or []),
             'program_aliases': dict(aliases or {}), 'program_withdrawals': sorted(withdrawals or []),
             'missing_pages': missing, 'kept_previous_facts': list(kept or []),
+            'program_withdrawal_checks': dict(withdrawal_checks or {}),
             'programs_sha256': content_fingerprint(programs or [])}
 
 
@@ -110,7 +113,8 @@ def compare(expected: dict, stored: dict) -> dict:
     if problems:
         raise StoredMismatch('; '.join(problems))
     return {'run_id': stored['run_id'], 'updated_at': stored['updated_at'], 'programs': len(got),
-            'fingerprint': fingerprint(got), 'kept_previous_facts': stored.get('kept_previous_facts', [])}
+            'fingerprint': fingerprint(got), 'kept_previous_facts': stored.get('kept_previous_facts', []),
+            'program_withdrawal_checks': stored.get('program_withdrawal_checks', {})}
 
 
 def connect(url):

@@ -33,6 +33,7 @@ import lp_program_term_reviews as term_reviews
 import lp_program_deadline_reviews as deadline_reviews
 import lp_program_official_result_reviews as official_results
 import lp_fact_guard as fact_guard
+import lp_board_shrink as board_shrink
 from lp_state_storage import CACHE_ENV, last_cache_event, load_cache_cipher, pack_state, read_packed_state, remember_evidence, unpack_state
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -601,6 +602,8 @@ def prepare(current, report, gp_profiles=None):
         shared=reuse_native_originals(shared,growth_notices+official_notices,report['checked_at'])
     data.update(update_shared_catalog(current, shared, report['checked_at']))
     data.update(update_institution_catalog(current, report.get('institution_collection'), report['checked_at']))
+    for line in board_shrink.summary_lines(data['institution_collection_coverage']):
+        print(f'::warning title=LP 확인 필요한 줄어듦::{line}', file=sys.stderr)
     data.update(update_history_catalog(current, (report.get('institution_collection') or {}).get('history_import'),
                                        report['checked_at']))
     seen_urls = {n['url'] for n in data['discovery_candidates']}
@@ -611,21 +614,39 @@ def prepare(current, report, gp_profiles=None):
     data['basic_publication_holds'] = basic_holds
     # A reviewed scope error leaves the lists; its old URL explains why.
     institution_names = {p['institution_id']: p.get('institution_name', '') for p in current.get('programs', [])}
-    data['programs'], data['program_withdrawals'] = withdrawals.apply(current, data['programs'], withdrawals.load())
+    reviewed_withdrawals = withdrawals.load()
+    data['programs'], data['program_withdrawals'] = withdrawals.apply(current, data['programs'], reviewed_withdrawals)
+    # Each withdrawal's attachment fingerprint is matched with the originals this run read or keeps. A
+    # changed original keeps the program withdrawn and asks for a review; it never stops the other
+    # institutions' save. The counts reach the run summary through the stored check.
+    held_notices = [*growth_read, *((report.get('institution_collection') or {}).get('notices') or []),
+                    *((report.get('shared_collection') or {}).get('notices') or []),
+                    *(n for source in (report.get('priority_sources') or {}).values()
+                      for n in ((source or {}).get('notices') or []) if isinstance(source, dict))]
+    for key in ('priority_notices', 'supporting_notices', 'institution_notices', 'shared_notices', 'history_notices'):
+        held_notices += data.get(key) or []
+    data['program_withdrawal_checks'] = withdrawals.verify(reviewed_withdrawals, held_notices)
+    data['program_holds'] = data.get('program_holds', []) + [
+        {'program_id': program_id, 'reason': withdrawals.CHANGED_REASON}
+        for program_id in data['program_withdrawal_checks']['changed']]
     # Reviewed PE credit leagues stay public but are labelled `크레딧` (user decision 2026-12-04).
-    credit_programs.apply(data['programs'], credit_programs.load())
+    # A review that no longer fits one program, or that a newer notice overtook, is listed for that
+    # program only; every other program still publishes (lp_review_guard, 2027-01-01).
+    review_holds = []
+    credit_programs.apply(data['programs'], credit_programs.load(), holds=review_holds)
     # Offering figures a reviewer corrected against the original (e.g. 과기공 2025 상반기).
     reviewed_terms = term_reviews.load()
-    term_reviews.apply(data['programs'], reviewed_terms)
+    term_reviews.apply(data['programs'], reviewed_terms, holds=review_holds)
     # A limit word a reader left out of a label, restored from the original (e.g. '총 1,500억원 이내').
     # One program's label that no longer fits holds that program only; the others still publish.
     _, label_holds = term_reviews.apply_labels(data['programs'], term_reviews.load_labels())
-    for hold in label_holds:
-        print(f"::warning title=LP 검토 표시 글 건너뜀::{hold['program_id']}: {hold['reason']}", file=sys.stderr)
     # Submission deadlines a reviewer read from the original (e.g. 2026 IBK 혁신펀드).
-    deadline_reviews.apply(data['programs'], deadline_reviews.load())
+    deadline_reviews.apply(data['programs'], deadline_reviews.load(), holds=review_holds)
     # Official result notices a reviewer tied to their call (e.g. 산업은행 세컨더리 소형 재공고).
-    official_results.apply(data['programs'], official_results.load())
+    official_results.apply(data['programs'], official_results.load(), holds=review_holds)
+    label_holds = review_holds + label_holds
+    for hold in label_holds:
+        print(f"::warning title=LP 검토 값 건너뜀::{hold['program_id']}: {hold['reason']}", file=sys.stderr)
     # A published deadline, amount, result or manager never disappears without a reviewed reason:
     # the program keeps its previous version and is listed as '확인 필요' (lp_fact_guard).
     # A loss stands only when a new original read in this run gave the new value, or its title says the
@@ -1061,6 +1082,9 @@ def print_receipt(run_id, report, data):
                       'institution_notices':len(data.get('institution_notices',[])),
                       'institution_validation_errors':sum(h.get('stage')=='institution_validation' for h in data.get('institution_collection_holds',[])),
                       'institution_institutions':sorted({n['institution_id'] for n in data.get('institution_notices',[])}),
+                      # Boards whose checked notices fell to half their baseline or less (run summary only).
+                      'institution_shrinks':sorted(k for k,c in (data.get('institution_collection_coverage') or {}).items()
+                                                   if isinstance(c,dict) and c.get('shrink')),
                       'history_notices':len(data.get('history_notices',[])),
                       'history_validation_errors':len(data.get('history_notice_holds',[])),
                       'shared_notices':len(data.get('shared_notices',[])),

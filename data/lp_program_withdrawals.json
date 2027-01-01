@@ -11,6 +11,28 @@
       "evidence": "1. 선정 개요 (1) 벤처펀드 항 목 내 용 위탁운용금액 … (PEF 부문 없음)",
       "reviewed_at": "2026-12-03",
       "reviewed_by": "Claude"
+    },
+    {
+      "program_id": "ibk-2024-c9b6a442662014b6",
+      "institution_id": "ibk",
+      "title": "「K-바이오·백신 펀드」 위탁운용사 선정계획 공고",
+      "reason": "모태펀드(한국벤처투자)가 주관한 공고이고 기업은행은 공동출자자로만 참여해 출자사업 목록에서 내렸습니다.",
+      "source_url": "https://www.ibk.co.kr/cyber/noticeDetailCyber.ibk?pageId=IR03010400&srno=315849",
+      "attachment_url": "https://www.ibk.co.kr/common/download.ibk?fileName=%28%EB%B6%99%EC%9E%84%29%20%EB%AA%A8%ED%83%9C%ED%8E%80%EB%93%9C%28%EB%B3%B4%EA%B1%B4%EA%B3%84%EC%A0%95%29%202024%EB%85%84%2012%EC%9B%94%20%EC%88%98%EC%8B%9C%20%EC%B6%9C%EC%9E%90%EC%82%AC%EC%97%85%20%EA%B3%84%ED%9A%8D%20%EA%B3%B5%EA%B3%A0.pdf&fullName=fup/finemall/general/news/2024122017002145860555292394947.pdf&seq=315849&category=null",
+      "attachment_sha256": "fc9e48049cc83cbff3c77ebc88cd9b0327a4ab6c8797a2f15adef5b4b79b9ae3",
+      "evidence_sha256": "71b5650e94ac84bb927464bc819033dd03b498c6522fa5b020bc64fb78bf7c66",
+      "reviewed_at": "2026-12-31"
+    },
+    {
+      "program_id": "kexim-2026-cd0f5e73635aca54",
+      "institution_id": "kexim",
+      "title": "「임상3상 특화펀드」 위탁운용사 선정계획 공고",
+      "reason": "모태펀드(한국벤처투자)가 주관한 공고이고 수출입은행은 공동출자자로만 참여해 출자사업 목록에서 내렸습니다.",
+      "source_url": "https://www.koreaexim.go.kr/HPHKBI039M01/114023",
+      "attachment_url": "https://www.koreaexim.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=114023&fileTy=ATTACH&fileNo=1",
+      "attachment_sha256": "e0946155f9d4be5c1adffeca4625e88896eeb6a7caa3885b9f3155f26f098cd1",
+      "evidence_sha256": "aa895b9cf81b54fb99ee017478e8976f2bffa2f310a36e21276f6ff8973417f1",
+      "reviewed_at": "2026-12-31"
     }
   ]
 }

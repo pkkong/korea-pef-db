@@ -26,6 +26,7 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener
 try:
     from .lp_offering_policy import procurement_reason
     from . import lp_board_adapter_nh as nh
+    from . import lp_board_shrink as shrink
     from . import lp_board_adapter_suhyup as suhyup
     from . import lp_board_adapter_cwma as cwma
     from .lp_pdf_ocr import OcrUnavailable, recognize_pdf
@@ -54,6 +55,7 @@ try:
 except ImportError:
     from lp_offering_policy import procurement_reason
     import lp_board_adapter_nh as nh
+    import lp_board_shrink as shrink
     import lp_board_adapter_suhyup as suhyup
     import lp_board_adapter_cwma as cwma
     from lp_pdf_ocr import OcrUnavailable, recognize_pdf
@@ -867,9 +869,13 @@ def update_catalog(current, incoming, checked_at):
                           'error': '못 읽음: 스캔 원문을 다시 읽을 OCR이 없는 실행기; 직전 자료 유지'})
         except (ValueError, KeyError, TypeError) as exc:
             holds.append({'stage': 'institution_validation', 'url': raw.get('url'), 'error': str(exc)})
+    previous = current.get('institution_collection_coverage') or {}
+    coverage = copy.deepcopy((incoming or {}).get('coverage', previous))
+    if incoming:
+        # Judged here, at publication, against the stored baseline of each board (lp_board_shrink).
+        coverage = shrink.judge_all(previous, coverage, str(checked_at)[:10])
     return {'institution_notices': list(retained.values()), 'institution_collection_holds': holds,
-            'institution_collection_coverage': copy.deepcopy((incoming or {}).get('coverage',
-                                                            current.get('institution_collection_coverage', {})))}
+            'institution_collection_coverage': coverage}
 
 
 def merge_eif_ocio_report(report, eif, *, missing_reason='EIF OCIO collection artifact is missing'):

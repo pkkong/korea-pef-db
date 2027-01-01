@@ -166,6 +166,18 @@ def main() -> None:
             raise SystemExit(1) from None
         print(f"Stored LP state matches this run {result['run_id']} ({result['programs']} programs, "
               f"fingerprint {result['fingerprint'][:16]}, stored {result['updated_at']})")
+        # Withdrawn programs whose original changed or could not be matched: counts and ids, never silent.
+        try:
+            from . import lp_program_withdrawals as withdrawals
+        except ImportError:
+            import lp_program_withdrawals as withdrawals
+        checks = result.get('program_withdrawal_checks') or {}
+        if checks.get('changed'):
+            print(f"::warning title=LP withdrawn program original changed ({len(checks['changed'])})::"
+                  + ', '.join(checks['changed']) + ' - 다시 검토 필요, 내린 상태 유지')
+        if checks.get('unchecked'):
+            print(f"::warning title=LP withdrawn program not matched with an original ({len(checks['unchecked'])})::"
+                  + ', '.join(checks['unchecked']))
         # Stored, but these programs kept their previous version: a fact would have disappeared.
         # Longest-kept first, with the number of days once it is more than one.
         try:
@@ -176,7 +188,8 @@ def main() -> None:
             print(line)
         # The morning list, for the run summary after the save result (internal: never on a public page).
         write_result(args.result, result='matched', run_id=result['run_id'], programs=result['programs'],
-                     kept_markdown=fact_guard.summary_markdown(result.get('kept_previous_facts', [])) + '\n')
+                     kept_markdown=fact_guard.summary_markdown(result.get('kept_previous_facts', [])) + '\n'
+                     + withdrawals.summary_markdown(checks) + '\n')
         return
     try:
         result = verify(publication, baseline_ids, args.static_url.strip())

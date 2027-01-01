@@ -79,6 +79,18 @@ class Summary(unittest.TestCase):
         self.assertEqual(text.splitlines()[2], '**되읽기: 일치**')
         self.assertLess(text.index('되읽기'), text.index('### LP 판단 필요 0건'))
 
+    def test_withdrawn_programs_whose_original_changed_or_was_not_matched_are_counted(self):
+        found = {'run_id': 'run-new', 'programs': 1, 'fingerprint': 'f' * 64, 'updated_at': '2026-12-31 07:11:39+00',
+                 'program_withdrawal_checks': {'matched': ['ibk-2024-a'], 'changed': ['kexim-2026-b'],
+                                               'unchecked': ['nps-2025-c']}}
+        with tempfile.TemporaryDirectory() as folder:
+            code, text = self.run_steps(folder, STORED, lambda *_: found)
+        self.assertEqual(code, 0)
+        self.assertIn('### LP 내린 사업 원문 확인: 맞음 1건', text)
+        self.assertIn('원문이 바뀜, 다시 검토 필요: 1건 (kexim-2026-b)', text)
+        self.assertIn('가진 원문이 없어 맞춰 보지 못함: 1건 (nps-2025-c)', text)
+        self.assertLess(text.index('되읽기'), text.index('내린 사업 원문 확인'))
+
     def test_a_different_stored_state(self):
         def differs(*_):
             raise StoredMismatch('stored run is run-old, this run is run-new')

@@ -132,12 +132,15 @@ def build_report(growth=None, priority=None, institution=None, publication=None,
             row.update(hold_counts([h for h in objects(report.get('holds')) if isinstance(h, dict) and h.get('institution_id') == iid]))
             observed = all(bool(objects(c.get('listing_pages'))) and count(c.get('detail_count')) is not None
                            and count(c.get('attachment_count')) is not None for c in channel_coverage)
+            # A board the publication judged sharply down against its baseline is not 'ok' (lp_board_shrink).
+            row['shrink'] = bool(set(active_channels.get(iid, [iid])) & set(objects((publication or {}).get('institution_shrinks'))))
             row.update(body_count=sum(c['detail_count'] for c in channel_coverage) if observed else None,
                        stored_attachment_count=sum(c['attachment_count'] for c in channel_coverage) if observed else None,
                        listing_count=sum(len(objects(c.get('listing_pages'))) for c in channel_coverage))
         if report.get('error') or report.get('errors'):
             row['source_errors'] += 1
         row['source_health'] = ('weekly_only' if not daily else 'error' if row['source_errors'] or row['unknown_holds']
+                                else 'shrunk' if observed and row.get('shrink')
                                 else 'ok' if observed and row['checked_at'] else 'not_observed')
         if not observed:
             row['body_count'] = row['stored_attachment_count'] = None
@@ -183,7 +186,7 @@ def markdown(report):
              '이번 실행의 관측치이며 시장 수집률·완성도 점수가 아닙니다.', '',
              '| 기관 | 주기 | 출처 상태 | 본문 | 보조 본문 | 저장 첨부 | 출처 오류 | 첨부 보류 | 접근 제한 | 원문 빈 양식 | 공개 사업 |',
              '|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|']
-    labels = {'daily': '매일', 'weekly': '주간', 'ok': '정상', 'error': '오류',
+    labels = {'daily': '매일', 'weekly': '주간', 'ok': '정상', 'error': '오류', 'shrunk': '확인 필요한 줄어듦',
               'not_observed': '미관측', 'weekly_only': '주간 탐색'}
     for row in report['institutions']:
         keys = ('name','frequency','source_health','body_count','supporting_body_count','stored_attachment_count',
