@@ -14,6 +14,7 @@ schedule that arrives after the watchdog's run does not collect the same slot ag
 """
 import argparse
 import datetime as dt
+import functools
 import json
 import os
 import subprocess
@@ -44,6 +45,10 @@ READ_TRIES, READ_PAUSE = 3, 5
 
 class WatchdogError(Exception):
     pass
+
+
+class Unsettled(WatchdogError):
+    """A well-formed listing whose count and rows disagree: GitHub was still changing it."""
 
 
 def timestamp(value):
@@ -159,6 +164,22 @@ def patient(api, pause=time.sleep):
     return call
 
 
+def settled(read):
+    """Read a whole listing again when its count and its rows disagree (2027-01-01 07:19: one such answer
+    failed the check). `patient` cannot see this: each answer by itself was good. Reading only, never a start."""
+    @functools.wraps(read)
+    def again(*args):
+        for left in range(READ_TRIES - 1, -1, -1):
+            try:
+                return read(*args)
+            except Unsettled:
+                if not left:
+                    raise
+                time.sleep(READ_PAUSE)
+    return again
+
+
+@settled
 def read_runs(endpoint, api):
     rows = []
     for page in (1, 2):
@@ -171,11 +192,12 @@ def read_runs(endpoint, api):
         rows.extend(batch)
         if len(batch) < 100:
             if len(rows) < data['total_count']:
-                raise WatchdogError('incomplete run listing')
+                raise Unsettled('incomplete run listing')
             return rows
     raise WatchdogError('run listing page limit')
 
 
+@settled
 def recent_collection_runs(endpoint, api, now):
     # The most recent page is enough to establish whether this window has
     # started and to inspect the latest prior failure, even after a weekend.
@@ -183,9 +205,10 @@ def recent_collection_runs(endpoint, api, now):
     if not isinstance(data,dict) or type(data.get('total_count')) is not int:
         raise WatchdogError('invalid collection listing')
     rows=data.get('workflow_runs')
-    if (not isinstance(rows,list) or data['total_count']<0
-            or len(rows)!=min(data['total_count'],100)):
-        raise WatchdogError('incomplete collection listing')
+    if not isinstance(rows,list) or data['total_count']<0:
+        raise WatchdogError('invalid collection listing')
+    if len(rows)!=min(data['total_count'],100):
+        raise Unsettled('incomplete collection listing')
     dates=[validate_run(r,now)[1] for r in rows]
     if dates!=sorted(dates,reverse=True):
         raise WatchdogError('unordered collection listing')

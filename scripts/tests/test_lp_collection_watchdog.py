@@ -216,10 +216,36 @@ class WatchdogTests(unittest.TestCase):
             def api(endpoint, **kw):
                 calls.append(kw)
                 return payload
-            with self.assertRaises(w.WatchdogError):
+            with self.assertRaises(w.WatchdogError), patch.object(w.time, 'sleep'):
                 self.invoke(api)
             self.assertLessEqual(len(calls), 3)
             self.assertFalse(any(calls))
+
+    def test_a_listing_that_disagrees_with_its_count_is_read_again_and_never_starts_twice(self):
+        for listing in ('/workflows/' + w.WORKFLOW + '/runs?', '/runs?status=queued', '/runs?status=in_progress'):
+            for wrong in (1, w.READ_TRIES - 1, w.READ_TRIES):
+                with self.subTest(listing=listing, wrong=wrong):
+                    good, left = FakeAPI(), [wrong]
+                    def api(endpoint, **kw):
+                        if listing in endpoint and not kw and left[0]:
+                            left[0] -= 1
+                            return {'total_count': 1, 'workflow_runs': []}
+                        return good(endpoint, **kw)
+                    with patch.object(w.time, 'sleep') as slept:
+                        if wrong < w.READ_TRIES:
+                            self.assertEqual(self.invoke(api, dry_run=False)['decision'], 'dispatched')
+                        else:
+                            with self.assertRaisesRegex(w.WatchdogError, '^incomplete'):
+                                self.invoke(api, dry_run=False)
+                    self.assertEqual([c.args for c in slept.call_args_list],
+                                     [(w.READ_PAUSE,)] * min(wrong, w.READ_TRIES - 1))
+                    self.assertEqual(sum(bool(kw) for _, kw in good.calls), 1 if wrong < w.READ_TRIES else 0)
+
+    def test_a_malformed_listing_is_not_read_again(self):
+        for payload in ({}, {'total_count': '1', 'workflow_runs': []}, {'total_count': 1, 'workflow_runs': None}):
+            with patch.object(w.time, 'sleep') as slept, self.assertRaises(w.WatchdogError):
+                self.invoke(lambda endpoint, **kw: payload, dry_run=False)
+            slept.assert_not_called()
         with patch.object(w.subprocess, 'run', side_effect=OSError('secret detail')):
             with self.assertRaisesRegex(w.WatchdogError, '^GitHub API unavailable$'):
                 self.invoke(w.gh_api)
